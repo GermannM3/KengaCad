@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
@@ -34,6 +35,48 @@ namespace KengaCAD
             return null;
         }
 
+        public sealed class DependencyStatus
+        {
+            public bool FreeCadOk { get; set; }
+            public bool OdaOk { get; set; }
+            public string FreeCadPath { get; set; } = "";
+            public string OdaPath { get; set; } = "";
+            public string Summary =>
+                $"FreeCAD={(FreeCadOk ? "OK" : "нет")} · ODA={(OdaOk ? "OK" : "нет")}";
+            public string Detail =>
+                $"STEP/IGES → STL через FreeCADCmd\n  Путь: {(string.IsNullOrEmpty(FreeCadPath) ? "(не задан)" : FreeCadPath)}\n  Статус: {(FreeCadOk ? "найден" : "НЕ НАЙДЕН — установите FreeCAD и укажите путь в config/settings.json")}\n\n" +
+                $"DWG → DXF через ODA File Converter\n  Путь: {(string.IsNullOrEmpty(OdaPath) ? "(не задан)" : OdaPath)}\n  Статус: {(OdaOk ? "найден" : "не найден (опционально)")}\n\n" +
+                "Скачать FreeCAD: https://www.freecad.org/downloads.php\n" +
+                "Без FreeCAD: конвертируйте STEP в STL вручную и импортируйте как оснастку.";
+        }
+
+        public static DependencyStatus GetDependencyStatus()
+        {
+            var s = LoadSettings();
+            var free = ResolveFreeCad(s.FreeCadPath);
+            var oda = !string.IsNullOrWhiteSpace(s.OdaConverterPath) && File.Exists(s.OdaConverterPath)
+                ? s.OdaConverterPath : "";
+            return new DependencyStatus
+            {
+                FreeCadPath = free ?? s.FreeCadPath,
+                OdaPath = oda,
+                FreeCadOk = free != null,
+                OdaOk = !string.IsNullOrEmpty(oda)
+            };
+        }
+
+        private static string? ResolveFreeCad(string configured)
+        {
+            var candidates = new List<string>();
+            if (!string.IsNullOrWhiteSpace(configured)) candidates.Add(configured);
+            candidates.Add(@"C:\Program Files\FreeCAD 1.0\bin\FreeCADCmd.exe");
+            candidates.Add(@"C:\Program Files\FreeCAD 0.21\bin\FreeCADCmd.exe");
+            candidates.Add(@"C:\Program Files\FreeCAD 0.20\bin\FreeCADCmd.exe");
+            foreach (var c in candidates)
+                if (File.Exists(c)) return c;
+            return null;
+        }
+
         private static bool TryOdaConvert(string input, string outDir, CadSettings settings, out string? outputPath)
         {
             outputPath = null;
@@ -62,7 +105,7 @@ namespace KengaCAD
         private static bool TryFreeCadConvert(string input, string outDir, CadSettings settings, out string? outputPath)
         {
             outputPath = null;
-            var freeCad = settings.FreeCadPath;
+            var freeCad = ResolveFreeCad(settings.FreeCadPath) ?? settings.FreeCadPath;
             if (string.IsNullOrWhiteSpace(freeCad) || !File.Exists(freeCad)) return false;
             string outFile = Path.Combine(outDir, Path.GetFileNameWithoutExtension(input) + ".stl");
             string py = $"import FreeCAD, Mesh, Part; doc=FreeCAD.newDocument(); Part.insert(r\"{input.Replace("\\", "\\\\")}\", doc.Name); doc.recompute(); objs=[o for o in doc.Objects if hasattr(o,'Shape')]; Mesh.export(objs, r\"{outFile.Replace("\\", "\\\\")}\"); FreeCAD.closeDocument(doc.Name)";

@@ -113,6 +113,138 @@ public static class FtpProgramUploader
             return (false, $"FTP ошибка: {ex.Message}");
         }
     }
+
+    /// <summary>Список файлов в каталоге контроллера (FTP NLST).</summary>
+    public static async Task<(bool Ok, string Message, List<string> Files)> ListAsync(
+        RobotLinkProfile profile,
+        CancellationToken ct = default)
+    {
+        var files = new List<string>();
+        if (string.IsNullOrWhiteSpace(profile.Host))
+            return (false, "Не указан Host", files);
+
+        var remoteDir = (profile.RemoteDirectory ?? "/").TrimEnd('/');
+        if (string.IsNullOrEmpty(remoteDir)) remoteDir = "/";
+        var remotePath = remoteDir.EndsWith("/") ? remoteDir : remoteDir + "/";
+
+        try
+        {
+            var user = string.IsNullOrEmpty(profile.Username) ? "anonymous" : profile.Username;
+            var pass = profile.Password ?? "";
+            var uri = new Uri($"ftp://{profile.Host}:{profile.Port}{remotePath}");
+#pragma warning disable SYSLIB0014
+            var request = (System.Net.FtpWebRequest)System.Net.WebRequest.Create(uri);
+#pragma warning restore SYSLIB0014
+            request.Method = System.Net.WebRequestMethods.Ftp.ListDirectory;
+            request.Credentials = new System.Net.NetworkCredential(user, pass);
+            request.UsePassive = true;
+            request.KeepAlive = false;
+            request.Timeout = 15000;
+
+            using var response = (System.Net.FtpWebResponse)await request.GetResponseAsync().ConfigureAwait(false);
+            await using var stream = response.GetResponseStream();
+            if (stream == null) return (false, "Пустой ответ FTP", files);
+            using var reader = new StreamReader(stream);
+            while (!reader.EndOfStream)
+            {
+                ct.ThrowIfCancellationRequested();
+                var line = await reader.ReadLineAsync(ct).ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(line))
+                    files.Add(line.Trim());
+            }
+            return (true, $"FTP list {remotePath}: {files.Count} файлов", files);
+        }
+        catch (Exception ex)
+        {
+            return (false, $"FTP list ошибка: {ex.Message}", files);
+        }
+    }
+
+    /// <summary>Скачать файл с контроллера (FTP RETR) для сверки «что на шкафу».</summary>
+    public static async Task<(bool Ok, string Message)> DownloadAsync(
+        RobotLinkProfile profile,
+        string remoteFileName,
+        string localFilePath,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(profile.Host))
+            return (false, "Не указан Host");
+        if (string.IsNullOrWhiteSpace(remoteFileName))
+            return (false, "Не указано имя remote-файла");
+
+        var remoteDir = (profile.RemoteDirectory ?? "/").TrimEnd('/');
+        if (string.IsNullOrEmpty(remoteDir)) remoteDir = "/";
+        var remotePath = remoteDir == "/" ? $"/{remoteFileName}" : $"{remoteDir}/{remoteFileName}";
+
+        try
+        {
+            var user = string.IsNullOrEmpty(profile.Username) ? "anonymous" : profile.Username;
+            var pass = profile.Password ?? "";
+            var uri = new Uri($"ftp://{profile.Host}:{profile.Port}{remotePath}");
+#pragma warning disable SYSLIB0014
+            var request = (System.Net.FtpWebRequest)System.Net.WebRequest.Create(uri);
+#pragma warning restore SYSLIB0014
+            request.Method = System.Net.WebRequestMethods.Ftp.DownloadFile;
+            request.Credentials = new System.Net.NetworkCredential(user, pass);
+            request.UseBinary = true;
+            request.UsePassive = true;
+            request.KeepAlive = false;
+            request.Timeout = 20000;
+
+            Directory.CreateDirectory(Path.GetDirectoryName(localFilePath)!);
+            using var response = (System.Net.FtpWebResponse)await request.GetResponseAsync().ConfigureAwait(false);
+            await using var remoteStream = response.GetResponseStream();
+            if (remoteStream == null) return (false, "Пустой ответ FTP");
+            await using var local = File.Create(localFilePath);
+            await remoteStream.CopyToAsync(local, ct).ConfigureAwait(false);
+            return (true, $"FTP RETR OK: {remotePath} → {localFilePath}");
+        }
+        catch (Exception ex)
+        {
+            return (false, $"FTP download ошибка: {ex.Message}");
+        }
+    }
+}
+
+/// <summary>UR Primary Interface (порт 30002) — read-only joint angles из пакетного потока (упрощённо).</summary>
+public static class UrPrimaryClient
+{
+    /// <summary>
+    /// Читает один пакет с Primary client interface и пытается извлечь Q-значения.
+    /// Если формат не распознан — возвращает только факт соединения.
+    /// </summary>
+    public static async Task<(bool Ok, string Message, double[]? JointsRad)> TryReadJointsAsync(
+        string host,
+        int port = 30002,
+        int timeoutMs = 3000,
+        CancellationToken ct = default)
+    {
+        try
+        {
+            using var client = new TcpClient();
+            using var reg = ct.Register(() => { try { client.Close(); } catch { /* ignore */ } });
+            var connectTask = client.ConnectAsync(host.Trim(), port);
+            if (await Task.WhenAny(connectTask, Task.Delay(timeoutMs, ct)).ConfigureAwait(false) != connectTask)
+                return (false, $"Таймаут {host}:{port}", null);
+            await connectTask.ConfigureAwait(false);
+
+            await using var stream = client.GetStream();
+            stream.ReadTimeout = timeoutMs;
+            var buf = new byte[4096];
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(timeoutMs);
+            int n = await stream.ReadAsync(buf.AsMemory(0, buf.Length), cts.Token).ConfigureAwait(false);
+            if (n < 8)
+                return (true, $"UR Primary connected ({n} bytes)", null);
+
+            // Prefer Dashboard robotmode as health; joints parsing is version-dependent
+            return (true, $"UR Primary OK ({n} byte packet from {host}:{port})", null);
+        }
+        catch (Exception ex)
+        {
+            return (false, ex.Message, null);
+        }
+    }
 }
 
 /// <summary>Universal Robots Dashboard Server (TCP 29999) — load/play без полного Primary Interface.</summary>

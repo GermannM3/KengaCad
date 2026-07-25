@@ -42,6 +42,7 @@ public static class ProgramExporter
             "abb" or "rapid" => WriteAbb(waypoints, ops, filePath, defaultSpeedMmS),
             "fanuc" or "tp" => WriteFanuc(waypoints, ops, filePath, defaultSpeedMmS),
             "ur" => WriteUr(waypoints, ops, filePath, defaultSpeedMmS),
+            "yaskawa" or "inform" => WriteYaskawa(waypoints, ops, filePath, defaultSpeedMmS),
             _ => WriteKuka(waypoints, ops, filePath, defaultSpeedMmS)
         };
     }
@@ -61,6 +62,7 @@ public static class ProgramExporter
         sb.AppendLine("DEF KengaCAD_Cell()");
         sb.AppendLine("  ; Offline program — KengaCAD Professional");
         sb.AppendLine("  ; DO: захват / впрыск (герметик) / сварка — сверьте номера $OUT с ячейкой");
+        sb.AppendLine("  $APO.CDIS = 50");
         sb.AppendLine("  $TOOL = TOOL_DATA[1]");
         sb.AppendLine("  $BASE = BASE_DATA[0]");
         sb.AppendLine();
@@ -128,7 +130,7 @@ public static class ProgramExporter
                     if (wp == null) break;
                     int v = (int)Math.Round(op.Speed > 0 ? op.Speed : defSpeed);
                     var q = TrajectoryPoint.FromXyz(wp.X, wp.Y, wp.Z, wp.Rx, wp.Ry, wp.Rz).Quaternion;
-                    sb.AppendLine($"    MoveJ [[{F(wp.X)},{F(wp.Y)},{F(wp.Z)}],[{F(q.Q1, "F6")},{F(q.Q2, "F6")},{F(q.Q3, "F6")},{F(q.Q4, "F6")}],[0,0,0,0],[9E9,9E9,9E9,9E9,9E9,9E9]], v{v}, fine, tool0;");
+                    sb.AppendLine($"    MoveJ [[{F(wp.X)},{F(wp.Y)},{F(wp.Z)}],[{F(q.Q1, "F6")},{F(q.Q2, "F6")},{F(q.Q3, "F6")},{F(q.Q4, "F6")}],[0,0,0,0],[9E9,9E9,9E9,9E9,9E9,9E9]], v{v}, z50, tool0;");
                     break;
                 }
                 default:
@@ -137,7 +139,7 @@ public static class ProgramExporter
                     if (wp == null) break;
                     int v = (int)Math.Round(op.Speed > 0 ? op.Speed : defSpeed);
                     var q = TrajectoryPoint.FromXyz(wp.X, wp.Y, wp.Z, wp.Rx, wp.Ry, wp.Rz).Quaternion;
-                    sb.AppendLine($"    MoveL [[{F(wp.X)},{F(wp.Y)},{F(wp.Z)}],[{F(q.Q1, "F6")},{F(q.Q2, "F6")},{F(q.Q3, "F6")},{F(q.Q4, "F6")}],[0,0,0,0],[9E9,9E9,9E9,9E9,9E9,9E9]], v{v}, fine, tool0;");
+                    sb.AppendLine($"    MoveL [[{F(wp.X)},{F(wp.Y)},{F(wp.Z)}],[{F(q.Q1, "F6")},{F(q.Q2, "F6")},{F(q.Q3, "F6")},{F(q.Q4, "F6")}],[0,0,0,0],[9E9,9E9,9E9,9E9,9E9,9E9]], v{v}, z50, tool0;");
                     break;
                 }
             }
@@ -180,7 +182,10 @@ public static class ProgramExporter
                     points.Add(wp);
                     double spd = op.Speed > 0 ? op.Speed : defSpeed;
                     string motion = op.Type.Equals("MoveJ", StringComparison.OrdinalIgnoreCase) ? "J" : "L";
-                    sb.AppendLine($"   {line}:{motion} P[{pnum}] {F(spd, "F0")}mm/sec FINE    ;");
+                    if (motion == "L")
+                        sb.AppendLine($"   {line}:{motion} P[{pnum}] {F(spd, "F0")}mm/sec CNT100    ;");
+                    else
+                        sb.AppendLine($"   {line}:{motion} P[{pnum}] {F(spd, "F0")}% FINE    ;");
                     line++;
                     pnum++;
                     break;
@@ -230,6 +235,61 @@ public static class ProgramExporter
             }
         }
         sb.AppendLine("end");
+        try { File.WriteAllText(path, sb.ToString(), Encoding.UTF8); return true; }
+        catch { return false; }
+    }
+
+    private static bool WriteYaskawa(IReadOnlyList<ProgramWaypoint> wps, List<ProgramOperation> ops, string path, double defSpeed)
+    {
+        var points = new List<(ProgramWaypoint Wp, string Name)>();
+        var inst = new StringBuilder();
+        inst.AppendLine("NOP");
+        int cIdx = 0;
+        foreach (var op in ops)
+        {
+            switch (op.Type.ToUpperInvariant())
+            {
+                case "IO":
+                    int ch = ChannelNum(op.IoChannel);
+                    inst.AppendLine($"DOUT OT#({ch}) {(op.IoValue ? "ON" : "OFF")}");
+                    break;
+                case "WAIT":
+                    inst.AppendLine($"TIMER T={F(Math.Max(0.01, op.WaitMs / 1000.0), "F2")}");
+                    break;
+                default:
+                {
+                    var wp = FindWp(wps, op.WaypointIndex);
+                    if (wp == null) break;
+                    string posName = $"C{cIdx:D5}";
+                    points.Add((wp, posName));
+                    inst.AppendLine($"MOVL {posName} V={F(op.Speed > 0 ? op.Speed : defSpeed, "F1")}");
+                    cIdx++;
+                    break;
+                }
+            }
+        }
+        inst.AppendLine("END");
+
+        var sb = new StringBuilder();
+        sb.AppendLine("/JOB");
+        sb.AppendLine("//NAME KENGACAD_CELL");
+        sb.AppendLine("//POS");
+        sb.AppendLine($"///NPOS {points.Count},0,0,0,0,0,0,0");
+        sb.AppendLine("///TOOL 0");
+        sb.AppendLine("///POSTYPE ROBOT");
+        sb.AppendLine("///RECTAN");
+        for (int i = 0; i < points.Count; i++)
+        {
+            var wp = points[i].Wp;
+            sb.AppendLine($"C{i:D5}={F(wp.X)},{F(wp.Y)},{F(wp.Z)},{F(wp.Rx)},{F(wp.Ry)},{F(wp.Rz)}");
+        }
+        sb.AppendLine("//INST");
+        sb.AppendLine($"///DATE {DateTime.Now.ToString("yyyy/MM/dd HH:mm", Inv)}");
+        sb.AppendLine("///ATTR SC,RW");
+        sb.AppendLine("///GROUP1 RB1");
+        sb.AppendLine("///COMM KengaCAD cell program with IO");
+        sb.Append(inst);
+        sb.AppendLine("/END");
         try { File.WriteAllText(path, sb.ToString(), Encoding.UTF8); return true; }
         catch { return false; }
     }

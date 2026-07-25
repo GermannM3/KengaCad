@@ -25,6 +25,32 @@ jobs:
           dotnet-version: '8.0.x'
       - run: dotnet build KengaCAD.Core/KengaCAD.Core.csproj -c Release --nologo
 
+  smoke-core:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: UxSmoke (export + ru-RU locale)
+        run: dotnet run --project tools/UxSmoke/UxSmoke.csproj -c Release
+      - name: OemSmoke (workcell + reach + planner)
+        run: dotnet run --project tools/OemSmoke/OemSmoke.csproj -c Release
+      - name: MenuSmoke (ribbon tags + extrude + AI templates)
+        run: dotnet run --project tools/MenuSmoke/MenuSmoke.csproj -c Release
+
+  test-legacy-export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Program export smoke (Linux / Astra parity)
+        run: python _legacy/tests/test_program_export.py
+      - name: OEM core Python mirror
+        run: python _legacy/tests/test_oem_core.py
+
   build-android:
     runs-on: windows-latest
     steps:

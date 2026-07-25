@@ -3,8 +3,8 @@
 //POS
 ///NPOS {{ points.size }},0,0,0,0,0,0,0
 ///TOOL 0
-///POSTYPE PULSE
-///PULSE
+///POSTYPE ROBOT
+///RECTAN
 {{ for pt in points }}
 C{{ for.index0 | string.format "D5" }}={{ pt.x | math.format "F3" }},{{ pt.y | math.format "F3" }},{{ pt.z | math.format "F3" }},{{ pt.rx | math.format "F3" }},{{ pt.ry | math.format "F3" }},{{ pt.rz | math.format "F3" }}
 {{ end }}

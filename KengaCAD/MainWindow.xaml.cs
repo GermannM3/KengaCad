@@ -138,6 +138,56 @@ namespace KengaCAD
             UpdateCamera();
             InitializeJogPanel();
             AppendOutput("KengaCAD запущен. Интерфейс готов.");
+            Loaded += MainWindow_FirstRunLoaded;
+        }
+
+        private void MainWindow_FirstRunLoaded(object sender, RoutedEventArgs e)
+        {
+            Loaded -= MainWindow_FirstRunLoaded;
+            if (FirstRunSettings.ShouldShow())
+            {
+                var wiz = new FirstRunWindow { Owner = this };
+                if (wiz.ShowDialog() == true)
+                {
+                    var data = wiz.Result;
+                    if (!string.IsNullOrEmpty(data.RobotName))
+                        LoadRobotPreset(data.RobotName);
+                    if (!string.IsNullOrEmpty(data.ShopBrand))
+                    {
+                        for (int i = 0; i < ShopBrandCombo.Items.Count; i++)
+                        {
+                            if (ShopBrandCombo.Items[i] is ComboBoxItem cbi &&
+                                string.Equals(cbi.Content?.ToString(), data.ShopBrand, StringComparison.OrdinalIgnoreCase))
+                            {
+                                ShopBrandCombo.SelectedIndex = i;
+                                break;
+                            }
+                        }
+                    }
+                    if (!string.IsNullOrEmpty(data.RobotHost))
+                        ShopHostTextBox.Text = data.RobotHost;
+                    FirstRunSettings.MarkCompleted(data);
+                }
+            }
+
+            if (_currentRobotDef == null && string.IsNullOrEmpty(_currentRobotName))
+                LoadDefaultRobotScene();
+        }
+
+        private void LoadDefaultRobotScene()
+        {
+            var demo = RobotLibrary.Robots.FirstOrDefault();
+            if (demo != null)
+            {
+                int idx = RobotPresetComboBox.Items.IndexOf(demo.DisplayName);
+                if (idx >= 0) RobotPresetComboBox.SelectedIndex = idx;
+                else LoadRobotPreset(demo.DisplayName);
+            }
+            else
+                LoadRobotPreset("Демо (6 осей)");
+            if (_workcellObjects.Count == 0)
+                AddWorkcellObject(WorkcellType.Table);
+            AppendOutput("3D: загружена демо-модель робота. Jog-пульт справа, блок «Цех» слева.");
         }
 
         private void InitializeJogPanel()
@@ -992,18 +1042,31 @@ namespace KengaCAD
             if (cmd == "VIEWFRONT") { ViewFront_Click(sender, e); return; }
             if (cmd == "VIEWLEFT") { ViewLeft_Click(sender, e); return; }
             if (cmd == "VIEW3D") { ViewIso_Click(sender, e); return; }
+            if (cmd == "WS_2D") { ApplyWorkspaceMode("2D"); return; }
+            if (cmd == "WS_3D") { ApplyWorkspaceMode("3D"); return; }
+            if (cmd == "WS_SPLIT") { ApplyWorkspaceMode("SPLIT"); return; }
+            if (cmd == "EXTRUDE") { ExtrudeSelectedProfile(); return; }
+            if (cmd == "AI_SETTINGS") { ShowAiSettings(); return; }
+            if (cmd == "AI_GENERATE" || cmd == "AI_TEMPLATES") { ShowAiCad(); return; }
             if (cmd == "IMPORTSTEP") { ImportFile("STEP", "STEP (*.stp;*.step)|*.stp;*.step"); return; }
             if (cmd == "IMPORTIGES") { ImportFile("IGES", "IGES (*.igs;*.iges)|*.igs;*.iges"); return; }
             if (cmd == "IMPORTSTL") { ImportFile("STL", "STL (*.stl)|*.stl"); return; }
             if (cmd == "IMPORTOBJ") { ImportFile("OBJ", "OBJ (*.obj)|*.obj"); return; }
             if (cmd == "IMPORTGLTF") { ImportFile("glTF", "glTF (*.gltf;*.glb)|*.gltf;*.glb"); return; }
             if (cmd == "CHECKCOLLISION") { RunCollisionCheck(); return; }
-            if (cmd == "SELFCOLLISION") { RunSelfCollisionCheck(); return; }
+            if (cmd == "VALIDATE") { RunProgramValidation(); return; }
+            if (cmd == "REPLAN") { RunReplanCollisions(); return; }
+            if (cmd == "CADSTATUS") { ShowCadDepsStatus(); return; }
+            if (cmd == "SAVECELL") { SaveWorkcellScene(); return; }
+            if (cmd == "LOADCELL") { LoadWorkcellScene(); return; }
             if (cmd == "CYCLETIME") { ShowCycleTime(); return; }
+            if (cmd == "SELFCOLLISION") { RunSelfCollisionCheck(); return; }
             if (cmd == "ADDTABLE") { AddWorkcellObject(WorkcellType.Table); return; }
             if (cmd == "ADDFIXTURE") { AddWorkcellObject(WorkcellType.Fixture); return; }
             if (cmd == "ADDFENCE") { AddWorkcellObject(WorkcellType.Fence); return; }
             if (cmd == "ADDCONVEYOR") { AddWorkcellObject(WorkcellType.Conveyor); return; }
+            if (cmd == "ADDPED") { AddLibraryWorkcell("pedestal"); return; }
+            if (cmd == "ADDTOOLSTAND") { AddLibraryWorkcell("toolstand"); return; }
             if (cmd == "ADDROBOT") { AddRobotInstance(); return; }
             if (cmd == "CLEARWORKCELL") { ClearWorkcell(); return; }
             if (cmd == "EXPORTPDF") { ExportPdfDrawing(); return; }
@@ -1346,6 +1409,72 @@ namespace KengaCAD
         private void ExportUR_Executed(object sender, RoutedEventArgs e)
             => ExportShopBrand("ur", "UR Script (*.script;*.urp)|*.script;*.urp|All (*.*)|*.*", "KengaCAD_Cell.script");
 
+        private bool ConfirmExportValidationGate()
+        {
+            if (_programWaypoints.Count == 0) return true;
+            var robot = _currentRobotDef ?? RobotLibrary.Robots.FirstOrDefault()
+                ?? new RobotDefinition
+                {
+                    Name = "demo",
+                    DhParams = _currentDh,
+                    JointMin = _jointMinLimits,
+                    JointMax = _jointMaxLimits,
+                    MaxReachMm = 800
+                };
+            var report = ProgramValidator.Validate(
+                _programWaypoints.ToList(),
+                _programOperations.ToList(),
+                robot,
+                BuildAabbObstacles(),
+                _jointAngles.ToArray(),
+                blockOnCollision: true);
+            if (report.Ok) return true;
+            var proceed = MessageBox.Show(
+                "Проверка не пройдена — экспорт на робот рискован:\n\n" +
+                report.Summary + "\n\n" +
+                string.Join("\n", report.Errors.Take(8)) +
+                "\n\nВсё равно экспортировать?\n(Рекомендуется «Обойти» на вкладке Симуляция.)",
+                "Валидация",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning);
+            if (proceed != MessageBoxResult.Yes)
+            {
+                StatusText.Text = "Экспорт отменён: " + report.Summary;
+                AppendOutput(StatusText.Text);
+                return false;
+            }
+            return true;
+        }
+
+        private bool WriteShopProgramToPath(string brand, string path)
+        {
+            if (_programWaypoints.Count > 0)
+                return ProgramExporter.Export(brand, _programWaypoints.ToList(), _programOperations.ToList(), path);
+
+            var pts = GetActiveTrajectory();
+            return brand switch
+            {
+                "abb" => Postprocessors.ExportAbbRapid(pts, path),
+                "fanuc" => Postprocessors.ExportFanucTp(pts, path),
+                "ur" => Postprocessors.ExportUrScript(pts, path),
+                "yaskawa" => Postprocessors.ExportYaskawaInform(pts, path),
+                _ => Postprocessors.ExportKukaKrl(pts, path)
+            };
+        }
+
+        private string CurrentShopBrandKey()
+        {
+            var brand = (ShopBrandCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "KUKA";
+            return brand.ToLowerInvariant() switch
+            {
+                "abb" => "abb",
+                "fanuc" => "fanuc",
+                "yaskawa" => "yaskawa",
+                "ur" => "ur",
+                _ => "kuka"
+            };
+        }
+
         private void ExportShopBrand(string brand, string filter, string defaultName)
         {
             if (_programWaypoints.Count == 0 && GetActiveTrajectory().Count == 0)
@@ -1355,31 +1484,51 @@ namespace KengaCAD
             }
 
             EnsureMoveOpsFromWaypoints();
+            if (!ConfirmExportValidationGate()) return;
+
             var dlg = new SaveFileDialog { Filter = filter, FileName = defaultName };
             if (dlg.ShowDialog() != true) return;
 
-            bool ok;
-            if (_programWaypoints.Count > 0)
-                ok = ProgramExporter.Export(brand, _programWaypoints.ToList(), _programOperations.ToList(), dlg.FileName);
-            else
-            {
-                var pts = GetActiveTrajectory();
-                ok = brand switch
-                {
-                    "abb" => Postprocessors.ExportAbbRapid(pts, dlg.FileName),
-                    "fanuc" => Postprocessors.ExportFanucTp(pts, dlg.FileName),
-                    "ur" => Postprocessors.ExportUrScript(pts, dlg.FileName),
-                    _ => Postprocessors.ExportKukaKrl(pts, dlg.FileName)
-                };
-            }
-
+            var ok = WriteShopProgramToPath(brand, dlg.FileName);
             if (ok)
             {
                 _lastExportPath = dlg.FileName;
-                StatusText.Text = $"Экспорт ({brand}): {dlg.FileName} — можно «Залить FTP»";
+                StatusText.Text = $"Экспорт ({brand}): {dlg.FileName} — можно «На флешку» или FTP";
             }
             else StatusText.Text = "Ошибка экспорта.";
             AppendOutput(StatusText.Text);
+        }
+
+        private void ShopUsbExport_Click(object sender, RoutedEventArgs e)
+        {
+            if (_programWaypoints.Count == 0 && GetActiveTrajectory().Count == 0)
+            {
+                MessageBox.Show(
+                    "Нет точек программы.\nДобавьте TCP-точки или нарисуйте траекторию, затем снова «На флешку».",
+                    "Флешка", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            EnsureMoveOpsFromWaypoints();
+            if (!ConfirmExportValidationGate()) return;
+
+            var brandKey = CurrentShopBrandKey();
+            var brandDisplay = (ShopBrandCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "KUKA";
+            var dlg = new UsbExportWindow(brandKey, brandDisplay, path => WriteShopProgramToPath(brandKey, path))
+            {
+                Owner = this
+            };
+            if (dlg.ShowDialog() == true && !string.IsNullOrEmpty(dlg.WrittenPath))
+            {
+                _lastExportPath = dlg.WrittenPath;
+                ShopStatusText.Text = "Флешка готова: " + dlg.WrittenPath;
+                StatusText.Text = ShopStatusText.Text;
+                AppendOutput(ShopStatusText.Text);
+                MessageBox.Show(
+                    "Программа записана на флешку вместе с README_KengaCAD.txt.\n\n" +
+                    "Дальше: извлеките USB → вставьте в терминал/шкаф → Load штатным меню бренда.",
+                    "На флешку", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
         }
 
         private void EnsureMoveOpsFromWaypoints()
@@ -1431,9 +1580,15 @@ namespace KengaCAD
                     "KUKA" => "/R1/Program",
                     "ABB" => "/",
                     "Fanuc" => "/",
+                    "Yaskawa" => "/",
+                    "UR" => "/",
                     _ => "/"
                 };
             }
+            var hint = RobotLinkPresets.All.FirstOrDefault(p =>
+                string.Equals(p.Brand, brand, StringComparison.OrdinalIgnoreCase));
+            if (ShopStatusText != null && !string.IsNullOrEmpty(hint.Hint))
+                ShopStatusText.Text = hint.Hint;
         }
 
         private async void ShopProbe_Click(object sender, RoutedEventArgs e)
@@ -1453,9 +1608,27 @@ namespace KengaCAD
             {
                 case "ABB": ExportShopBrand("abb", "ABB RAPID (*.mod)|*.mod|All (*.*)|*.*", "KengaCAD_Cell.mod"); break;
                 case "Fanuc": ExportShopBrand("fanuc", "Fanuc TP (*.ls)|*.ls|All (*.*)|*.*", "KengaCAD_Cell.ls"); break;
+                case "Yaskawa": ExportShopBrand("yaskawa", "Yaskawa INFORM (*.jbi)|*.jbi|All (*.*)|*.*", "KengaCAD_Cell.jbi"); break;
                 case "UR": ExportShopBrand("ur", "UR Script (*.script)|*.script|All (*.*)|*.*", "KengaCAD_Cell.script"); break;
                 default: ExportShopBrand("kuka", "KUKA KRL (*.src;*.krl)|*.src;*.krl|All (*.*)|*.*", "KengaCAD_Cell.src"); break;
             }
+        }
+
+        private void ShopSaveProfile_Click(object sender, RoutedEventArgs e)
+        {
+            var p = BuildShopProfile();
+            if (string.IsNullOrWhiteSpace(p.Host))
+            {
+                MessageBox.Show("Укажите IP контроллера перед сохранением.", "Цех", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            p.Name = $"{p.Brand}_{p.Host}";
+            var list = RobotLinkStore.Load();
+            list.RemoveAll(x => string.Equals(x.Name, p.Name, StringComparison.OrdinalIgnoreCase));
+            list.Add(p);
+            RobotLinkStore.Save(list);
+            ShopStatusText.Text = $"Профиль сохранён: {p.Name}";
+            AppendOutput(ShopStatusText.Text);
         }
 
         private async void ShopUploadFtp_Click(object sender, RoutedEventArgs e)
@@ -1472,6 +1645,37 @@ namespace KengaCAD
                 MessageBox.Show("Укажите IP контроллера.", "Цех", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
+
+            if (p.Protocol == RobotLinkProtocol.UrDashboard)
+            {
+                ShopStatusText.Text = $"UR Dashboard → {p.Host}:{p.Port}…";
+                try
+                {
+                    await using var ur = new UrDashboardClient();
+                    if (!await ur.ConnectAsync(p.Host, p.Port))
+                    {
+                        ShopStatusText.Text = ur.LastError ?? "Не удалось подключиться к UR Dashboard";
+                        MessageBox.Show(ShopStatusText.Text, "UR", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                    var progName = System.IO.Path.GetFileNameWithoutExtension(_lastExportPath);
+                    var loadResp = await ur.LoadAsync(progName + ".urp");
+                    ShopStatusText.Text = loadResp;
+                    AppendOutput($"UR load: {loadResp}");
+                    MessageBox.Show(
+                        "UR: программа загружается через Dashboard (load).\n\n" +
+                        "Убедитесь, что файл .urp уже на роботе (USB/SFTP) или используйте teach pendant.\n\n" +
+                        loadResp,
+                        "UR Dashboard", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                catch (Exception ex)
+                {
+                    ShopStatusText.Text = ex.Message;
+                    MessageBox.Show(ex.Message, "UR", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+                return;
+            }
+
             ShopStatusText.Text = $"FTP → {p.Host}…";
             var (ok, msg) = await FtpProgramUploader.UploadAsync(p, _lastExportPath);
             ShopStatusText.Text = msg;
@@ -1715,40 +1919,28 @@ namespace KengaCAD
 
         private void BuildRobotVisualInto(ModelVisual3D parent, RobotInstance inst, bool isActive)
         {
-            var fk = RobotKinematics.FkFull(inst.JointAngles, inst.Dh);
-            var links = fk.LinkPositions;
-            var brand = inst.BrandColor;
-            if (!isActive)
+            RobotVisualBuilder.Build(
+                parent,
+                inst,
+                isActive,
+                (x, y, z) => MapRobotFk(x, y, z),
+                AddCylinder,
+                AddSphere,
+                AddTube);
+            BuildProgramPathOverlay(parent, inst);
+        }
+
+        private void BuildProgramPathOverlay(ModelVisual3D parent, RobotInstance inst)
+        {
+            if (_programWaypoints.Count < 2) return;
+            var mat = new DiffuseMaterial(new SolidColorBrush(Color.FromRgb(0, 220, 180)));
+            for (int i = 1; i < _programWaypoints.Count; i++)
             {
-                brand = Color.FromRgb(
-                    (byte)(brand.R * 0.55 + 80),
-                    (byte)(brand.G * 0.55 + 80),
-                    (byte)(brand.B * 0.55 + 80));
-            }
-
-            var matBase = new DiffuseMaterial(new SolidColorBrush(Color.FromRgb(60, 60, 70)));
-            var matJoint = new DiffuseMaterial(new SolidColorBrush(Color.FromRgb(
-                (byte)Math.Min(255, brand.R + 40),
-                (byte)Math.Min(255, brand.G + 40),
-                (byte)Math.Min(255, brand.B + 40))));
-            var matArm = new DiffuseMaterial(new SolidColorBrush(brand));
-            var matTool = new DiffuseMaterial(new SolidColorBrush(Color.FromRgb(200, 60, 60)));
-
-            AddCylinder(parent, new Point3D(0, 0, 0), 70, 28, 32, matBase);
-
-            for (int i = 0; i < links.Count; i++)
-            {
-                var p = links[i];
-                var p3 = MapRobotFk(p.X, p.Y, p.Z);
-                double jointR = i == 0 ? 36 : (i < links.Count - 1 ? 28 : 18);
-                double tubeR = i < links.Count - 1 ? 16 : 11;
-                var mat = i == links.Count - 1 ? matTool : matJoint;
-                AddSphere(parent, p3, jointR, 24, mat);
-
-                Point3D from = i > 0
-                    ? MapRobotFk(links[i - 1].X, links[i - 1].Y, links[i - 1].Z)
-                    : new Point3D(0, 0, 28);
-                AddTube(parent, from, p3, tubeR, 16, matArm);
+                var a = _programWaypoints[i - 1];
+                var b = _programWaypoints[i];
+                var p0 = MapRobotFk(a.X - inst.BaseCad.X, a.Y - inst.BaseCad.Y, a.Z - inst.BaseCad.Z);
+                var p1 = MapRobotFk(b.X - inst.BaseCad.X, b.Y - inst.BaseCad.Y, b.Z - inst.BaseCad.Z);
+                AddTube(parent, p0, p1, 4, 8, mat);
             }
         }
 
@@ -3089,16 +3281,200 @@ namespace KengaCAD
 
         private void ResetView_Click(object sender, RoutedEventArgs e) => ViewIso_Click(sender, e);
 
-        private void ThreeDOnlyCheckBox_Checked(object sender, RoutedEventArgs e) => Apply3DOnlyMode(true);
-        private void ThreeDOnlyCheckBox_Unchecked(object sender, RoutedEventArgs e) => Apply3DOnlyMode(false);
+        private bool _applyingWorkspace;
 
-        private void Apply3DOnlyMode(bool only3D)
+        private void ThreeDOnlyCheckBox_Checked(object sender, RoutedEventArgs e)
         {
-            DrawingCanvasHost.Visibility = only3D ? Visibility.Collapsed : Visibility.Visible;
-            DrawingColumnDefinition.Width = only3D ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
-            SceneColumnDefinition.Width = only3D ? new GridLength(1, GridUnitType.Star) : new GridLength(460);
-            StatusText.Text = only3D ? "Режим только 3D включён" : "Режим только 3D выключен";
+            if (!_applyingWorkspace) ApplyWorkspaceMode("3D");
+        }
+        private void ThreeDOnlyCheckBox_Unchecked(object sender, RoutedEventArgs e)
+        {
+            if (!_applyingWorkspace) ApplyWorkspaceMode("SPLIT");
+        }
+        private void Workspace2D_Click(object sender, RoutedEventArgs e) => ApplyWorkspaceMode("2D");
+        private void WorkspaceSplit_Click(object sender, RoutedEventArgs e) => ApplyWorkspaceMode("SPLIT");
+
+        private void Apply3DOnlyMode(bool only3D) => ApplyWorkspaceMode(only3D ? "3D" : "SPLIT");
+
+        /// <summary>AutoCAD-like workspaces: 2D drafting / 3D modeling / split.</summary>
+        private void ApplyWorkspaceMode(string mode)
+        {
+            if (_applyingWorkspace) return;
+            _applyingWorkspace = true;
+            try
+            {
+                mode = (mode ?? "SPLIT").ToUpperInvariant();
+                switch (mode)
+                {
+                    case "2D":
+                        DrawingCanvasHost.Visibility = Visibility.Visible;
+                        DrawingColumnDefinition.Width = new GridLength(1, GridUnitType.Star);
+                        SceneColumnDefinition.Width = new GridLength(0);
+                        if (ViewportBorder != null) ViewportBorder.Visibility = Visibility.Collapsed;
+                        if (ThreeDOnlyCheckBox != null) ThreeDOnlyCheckBox.IsChecked = false;
+                        StatusText.Text = "Workspace: 2D Drafting";
+                        break;
+                    case "3D":
+                        DrawingCanvasHost.Visibility = Visibility.Collapsed;
+                        DrawingColumnDefinition.Width = new GridLength(0);
+                        SceneColumnDefinition.Width = new GridLength(1, GridUnitType.Star);
+                        if (ViewportBorder != null) ViewportBorder.Visibility = Visibility.Visible;
+                        if (ThreeDOnlyCheckBox != null) ThreeDOnlyCheckBox.IsChecked = true;
+                        StatusText.Text = "Workspace: 3D Modeling";
+                        break;
+                    default:
+                        DrawingCanvasHost.Visibility = Visibility.Visible;
+                        DrawingColumnDefinition.Width = new GridLength(1, GridUnitType.Star);
+                        SceneColumnDefinition.Width = new GridLength(460);
+                        if (ViewportBorder != null) ViewportBorder.Visibility = Visibility.Visible;
+                        if (ThreeDOnlyCheckBox != null) ThreeDOnlyCheckBox.IsChecked = false;
+                        StatusText.Text = "Workspace: Split (2D + 3D)";
+                        break;
+                }
+                AppendOutput(StatusText.Text);
+            }
+            finally
+            {
+                _applyingWorkspace = false;
+            }
+        }
+
+        private void ShowAiSettings()
+        {
+            var w = new AiSettingsWindow { Owner = this };
+            if (w.ShowDialog() == true)
+            {
+                StatusText.Text = "AI CAD: настройки сохранены";
+                AppendOutput(StatusText.Text);
+            }
+        }
+
+        private void ShowAiCad()
+        {
+            var w = new AiCadWindow { Owner = this };
+            if (w.ShowDialog() != true) return;
+
+            if (w.Tag is string stlPath && System.IO.File.Exists(stlPath))
+            {
+                try
+                {
+                    var stl = StlLoader.Load(stlPath);
+                    AddMeshToWorkcell(stl.Mesh, w.ResultName ?? "AI_Part");
+                    ApplyWorkspaceMode("3D");
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(ex.Message, "AI CAD", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            }
+
+            if (w.ResultMesh != null)
+            {
+                var mesh = MeshDataConverter.ToMeshGeometry3D(w.ResultMesh);
+                AddMeshToWorkcell(mesh, w.ResultName ?? "Шаблон");
+                ApplyWorkspaceMode("3D");
+            }
+        }
+
+        private void AddMeshToWorkcell(MeshGeometry3D mesh, string name)
+        {
+            var visual = new ModelVisual3D
+            {
+                Content = new GeometryModel3D(mesh, new DiffuseMaterial(new SolidColorBrush(Color.FromRgb(100, 140, 180))))
+                {
+                    BackMaterial = new DiffuseMaterial(new SolidColorBrush(Color.FromRgb(80, 110, 140)))
+                }
+            };
+            var wc = new WorkcellObject
+            {
+                Name = name,
+                Type = WorkcellType.ImportedMesh,
+                X = _robotBaseCad.X + 400,
+                Y = _robotBaseCad.Y,
+                Z = 0,
+                Color = Color.FromRgb(100, 140, 180)
+            };
+            MeshGeometryHelper.ApplyBoundsToWorkcell(wc, mesh, _robotBaseCad.X + 400, _robotBaseCad.Y, 0);
+            wc.CollisionMesh = mesh;
+            _workcellObjects.Add(wc);
+            WorkcellModel3D.Children.Add(visual);
+            var b = MeshGeometryHelper.ComputeBounds(mesh);
+            visual.Transform = new TranslateTransform3D(
+                wc.X - (b.MinX + b.MaxX) * 0.5,
+                -(wc.Y + (b.MinY + b.MaxY) * 0.5),
+                wc.Z - b.MinZ);
+            SyncScene3D();
+            RefreshProjectTree();
+            StatusText.Text = $"В ячейку: {name}";
             AppendOutput(StatusText.Text);
+        }
+
+        private void ExtrudeSelectedProfile()
+        {
+            var selected = _entities.Where(e => e.IsSelected).ToList();
+            if (selected.Count == 0)
+            {
+                // fallback: last closed shape
+                selected = _entities.Where(e => e is RectangleEntity or CircleEntity or PolylineEntity).TakeLast(1).ToList();
+            }
+            if (selected.Count == 0)
+            {
+                MessageBox.Show(
+                    "Выберите замкнутый контур (прямоугольник, круг или замкнутую полилинию),\nзатем EXTRUDE.",
+                    "EXTRUDE", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            var dlg = new ExtrudeHeightDialog { Owner = this };
+            if (dlg.ShowDialog() != true) return;
+            double h = dlg.HeightMm;
+
+            MeshData? meshData = null;
+            string err = "";
+            string name = "Extrude";
+
+            foreach (var ent in selected)
+            {
+                if (ent is RectangleEntity rect)
+                {
+                    var r = ProfileExtruder.ExtrudeRectangle(rect.X0, rect.Y0, rect.X1, rect.Y1, h);
+                    meshData = r.Mesh; err = r.Error; name = "Extrude_Rect";
+                    if (!r.Ok) { MessageBox.Show(err, "EXTRUDE"); return; }
+                    break;
+                }
+                if (ent is CircleEntity cir)
+                {
+                    var r = ProfileExtruder.ExtrudeCircle(cir.Center.X, cir.Center.Y, cir.Radius, h);
+                    meshData = r.Mesh; err = r.Error; name = "Extrude_Circle";
+                    if (!r.Ok) { MessageBox.Show(err, "EXTRUDE"); return; }
+                    break;
+                }
+                if (ent is PolylineEntity poly)
+                {
+                    var pts = poly.Points.Select(p => (p.X, p.Y)).ToList();
+                    if (!ProfileExtruder.IsClosedPolyline(pts))
+                    {
+                        MessageBox.Show(
+                            "Полилиния не замкнута (REGION).\nСомкните контур или используйте прямоугольник/круг.",
+                            "EXTRUDE", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                    var r = ProfileExtruder.ExtrudeClosedPolyline(pts, h);
+                    meshData = r.Mesh; err = r.Error; name = "Extrude_Poly";
+                    if (!r.Ok) { MessageBox.Show(err, "EXTRUDE"); return; }
+                    break;
+                }
+            }
+
+            if (meshData == null)
+            {
+                MessageBox.Show("Не удалось выдавить выбранный объект.", "EXTRUDE");
+                return;
+            }
+
+            AddMeshToWorkcell(MeshDataConverter.ToMeshGeometry3D(meshData), name);
+            ApplyWorkspaceMode("3D");
         }
 
         private void ResetRobotBase_Click(object sender, RoutedEventArgs e)
@@ -3270,6 +3646,24 @@ namespace KengaCAD
             }
         }
 
+        private void AddLibraryWorkcell(string kind)
+        {
+            double bx = _robotBaseCad.X + 500;
+            double by = _robotBaseCad.Y;
+            WorkcellObject obj = kind switch
+            {
+                "pedestal" => WorkcellObject.CreateRobotPedestal(bx, by),
+                "toolstand" => WorkcellObject.CreateToolStand(bx + 300, by + 200),
+                _ => WorkcellObject.CreateTable(bx, by)
+            };
+            obj.Name = $"{obj.Name} {_workcellObjects.Count + 1}";
+            _workcellObjects.Add(obj);
+            RebuildWorkcell3D();
+            RefreshProjectTree();
+            AppendOutput($"Workcell: {obj.Name}");
+            StatusText.Text = $"Workcell: {obj.Name}";
+        }
+
         private void AddWorkcellObject(WorkcellType type)
         {
             double bx = _robotBaseCad.X + 500;
@@ -3342,6 +3736,32 @@ namespace KengaCAD
             var fk = RobotKinematics.FkFull(_jointAngles, _currentDh);
             var links = fk.LinkPositions.Select(p => (p.X + _robotBaseCad.X, p.Y + _robotBaseCad.Y, p.Z)).ToList();
             hits.AddRange(CollisionDetector.CheckRobotVsObstacles(links, _workcellObjects));
+
+            // robot ↔ robot
+            if (_robotInstances.Count >= 2)
+            {
+                for (int i = 0; i < _robotInstances.Count; i++)
+                {
+                    for (int j = i + 1; j < _robotInstances.Count; j++)
+                    {
+                        var a = _robotInstances[i];
+                        var b = _robotInstances[j];
+                        var fa = RobotKinematics.FkFull(a.JointAngles, a.Dh).LinkPositions;
+                        var fb = RobotKinematics.FkFull(b.JointAngles, b.Dh).LinkPositions;
+                        var rr = CoreCollision.CheckRobotVsRobot(
+                            fa, a.BaseCad, a.Name, fb, b.BaseCad, b.Name);
+                        foreach (var h in rr)
+                            hits.Add(new CollisionHit
+                            {
+                                Step = h.Step,
+                                ObjectA = h.Message,
+                                ObjectB = "robot↔robot",
+                                Point = (h.X, h.Y, h.Z)
+                            });
+                    }
+                }
+            }
+
             if (hits.Count == 0)
             {
                 StatusText.Text = "Коллизии: не обнаружены";
@@ -3354,6 +3774,226 @@ namespace KengaCAD
                 AppendOutput($"  шаг {h.Step}: {h.ObjectA} ↔ {h.ObjectB} ({h.Point.X:F0},{h.Point.Y:F0},{h.Point.Z:F0})");
             if (hits.Count > 10)
                 AppendOutput($"  ... ещё {hits.Count - 10}");
+        }
+
+        private List<AabbObstacle> BuildAabbObstacles()
+            => _workcellObjects.Where(o => o.Visible)
+                .Select(o => new AabbObstacle(o.Name, o.X, o.Y, o.Z, o.SizeX, o.SizeY, o.SizeZ))
+                .ToList();
+
+        private void RunProgramValidation()
+        {
+            EnsureMoveOpsFromWaypoints();
+            var robot = _currentRobotDef ?? RobotLibrary.Robots.FirstOrDefault()
+                ?? new RobotDefinition { Name = "demo", DhParams = _currentDh, JointMin = _jointMinLimits, JointMax = _jointMaxLimits, MaxReachMm = 800 };
+            var report = ProgramValidator.Validate(
+                _programWaypoints.ToList(),
+                _programOperations.ToList(),
+                robot,
+                BuildAabbObstacles(),
+                _jointAngles.ToArray());
+            StatusText.Text = "Проверка: " + report.Summary;
+            AppendOutput(StatusText.Text);
+            foreach (var e in report.Errors.Take(12)) AppendOutput("  ERR " + e);
+            foreach (var w in report.Warnings.Take(8)) AppendOutput("  WRN " + w);
+            BuildRobot3D();
+        }
+
+        private void RunReplanCollisions()
+        {
+            EnsureMoveOpsFromWaypoints();
+            if (_programWaypoints.Count == 0)
+            {
+                StatusText.Text = "Нет точек программы для объезда";
+                return;
+            }
+            var robot = _currentRobotDef ?? RobotLibrary.Robots.FirstOrDefault()
+                ?? new RobotDefinition { Name = "demo", DhParams = _currentDh, JointMin = _jointMinLimits, JointMax = _jointMaxLimits, MaxReachMm = 800 };
+            var plan = MotionPlanner.ReplanProgram(
+                _programWaypoints.ToList(),
+                _programOperations.ToList(),
+                robot,
+                BuildAabbObstacles(),
+                _jointAngles.ToArray());
+            if (!plan.Ok)
+            {
+                StatusText.Text = "Обойти: " + plan.Message;
+                AppendOutput(StatusText.Text);
+                return;
+            }
+            _programWaypoints.Clear();
+            foreach (var wp in plan.ViaWaypoints) _programWaypoints.Add(wp);
+            _programOperations.Clear();
+            foreach (var op in plan.Operations) _programOperations.Add(op);
+            RefreshWaypointsGrid();
+            RefreshOperationsGrid();
+            BuildRobot3D();
+            StatusText.Text = "Обойти: " + plan.Message;
+            AppendOutput(StatusText.Text);
+        }
+
+        private void ShowCadDepsStatus()
+        {
+            var s = ExternalCadConverter.GetDependencyStatus();
+            StatusText.Text = s.Summary;
+            AppendOutput("CAD deps: " + s.Summary);
+            MessageBox.Show(s.Detail, "CAD dependencies", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+
+        private void SaveWorkcellScene()
+        {
+            var dlg = new SaveFileDialog { Filter = "KengaCAD cell (*.kengacell)|*.kengacell|JSON (*.json)|*.json", FileName = "cell.kengacell" };
+            if (dlg.ShowDialog() != true) return;
+            var scene = BuildWorkcellSceneDto();
+            scene.Save(dlg.FileName);
+            StatusText.Text = "Ячейка сохранена: " + dlg.FileName;
+            AppendOutput(StatusText.Text);
+        }
+
+        private void LoadWorkcellScene()
+        {
+            var dlg = new OpenFileDialog { Filter = "KengaCAD cell (*.kengacell;*.json)|*.kengacell;*.json" };
+            if (dlg.ShowDialog() != true) return;
+            try
+            {
+                var scene = WorkcellScene.Load(dlg.FileName);
+                ApplyWorkcellSceneDto(scene);
+                StatusText.Text = "Ячейка загружена: " + dlg.FileName;
+                AppendOutput(StatusText.Text);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Ячейка", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private WorkcellScene BuildWorkcellSceneDto()
+        {
+            var scene = new WorkcellScene { Name = "Cell" };
+            foreach (var r in _robotInstances)
+            {
+                scene.Robots.Add(new WorkcellRobotInstance
+                {
+                    Id = r.Id,
+                    RobotDefinitionId = r.Definition?.Id ?? "demo",
+                    DisplayName = r.Name,
+                    BaseX = r.BaseCad.X,
+                    BaseY = r.BaseCad.Y,
+                    BaseZ = r.BaseCad.Z,
+                    JointsDeg = r.JointAngles.ToArray()
+                });
+            }
+            foreach (var o in _workcellObjects)
+            {
+                scene.Obstacles.Add(new WorkcellObstacleDto
+                {
+                    Id = o.Id,
+                    Name = o.Name,
+                    Type = o.Type.ToString(),
+                    X = o.X, Y = o.Y, Z = o.Z,
+                    SizeX = o.SizeX, SizeY = o.SizeY, SizeZ = o.SizeZ,
+                    Visible = o.Visible
+                });
+            }
+            if (_programWaypoints.Count > 0)
+            {
+                scene.Program = new ProgramFileDto
+                {
+                    Robot = _currentRobotName,
+                    Waypoints = _programWaypoints.ToList(),
+                    Operations = _programOperations.ToList()
+                };
+            }
+            return scene;
+        }
+
+        private void ApplyWorkcellSceneDto(WorkcellScene scene)
+        {
+            _workcellObjects.Clear();
+            foreach (var o in scene.Obstacles)
+            {
+                var t = Enum.TryParse<WorkcellType>(o.Type, true, out var wt) ? wt : WorkcellType.Table;
+                _workcellObjects.Add(new WorkcellObject
+                {
+                    Id = o.Id,
+                    Name = o.Name,
+                    Type = t,
+                    X = o.X, Y = o.Y, Z = o.Z,
+                    SizeX = o.SizeX, SizeY = o.SizeY, SizeZ = o.SizeZ,
+                    Visible = o.Visible
+                });
+            }
+            RebuildWorkcell3D();
+            if (scene.Robots.Count > 0)
+            {
+                var first = scene.Robots[0];
+                var def = RobotLibrary.FindById(first.RobotDefinitionId);
+                if (def != null) LoadRobotPreset(def.DisplayName);
+                _robotBaseCad = (first.BaseX, first.BaseY, first.BaseZ);
+                if (first.JointsDeg.Length >= 6)
+                {
+                    Array.Copy(first.JointsDeg, _jointAngles, 6);
+                    if (_robotInstances.Count > 0)
+                    {
+                        Array.Copy(first.JointsDeg, _robotInstances[0].JointAngles, 6);
+                        _robotInstances[0].BaseCad = _robotBaseCad;
+                    }
+                }
+            }
+            if (scene.Program != null)
+            {
+                _programWaypoints.Clear();
+                foreach (var w in scene.Program.Waypoints) _programWaypoints.Add(w);
+                _programOperations.Clear();
+                foreach (var op in scene.Program.Operations) _programOperations.Add(op);
+                RefreshWaypointsGrid();
+                RefreshOperationsGrid();
+            }
+            BuildRobot3D();
+            SyncScene3D();
+        }
+
+        private async void ShopFtpList_Click(object sender, RoutedEventArgs e)
+        {
+            var p = BuildShopProfile();
+            if (string.IsNullOrWhiteSpace(p.Host))
+            {
+                MessageBox.Show("Укажите IP контроллера.", "Цех", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            ShopStatusText.Text = $"FTP list → {p.Host}…";
+            var (ok, msg, files) = await FtpProgramUploader.ListAsync(p);
+            ShopStatusText.Text = msg;
+            AppendOutput(msg);
+            if (ok && files.Count > 0)
+                AppendOutput("  " + string.Join(", ", files.Take(30)) + (files.Count > 30 ? "…" : ""));
+            MessageBox.Show(ok ? msg + "\n\n" + string.Join("\n", files.Take(40)) : msg,
+                ok ? "FTP список" : "Ошибка", MessageBoxButton.OK,
+                ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
+        }
+
+        private async void ShopFtpDownload_Click(object sender, RoutedEventArgs e)
+        {
+            var p = BuildShopProfile();
+            if (string.IsNullOrWhiteSpace(p.Host))
+            {
+                MessageBox.Show("Укажите IP контроллера.", "Цех", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            string remoteName = System.IO.Path.GetFileName(_lastExportPath ?? "KengaCAD_Cell.src");
+            var dlg = new SaveFileDialog
+            {
+                Title = "Куда сохранить файл с контроллера",
+                FileName = "from_robot_" + remoteName,
+                Filter = "All (*.*)|*.*"
+            };
+            if (dlg.ShowDialog() != true) return;
+            ShopStatusText.Text = $"FTP RETR {remoteName}…";
+            var (ok, msg) = await FtpProgramUploader.DownloadAsync(p, remoteName, dlg.FileName);
+            ShopStatusText.Text = msg;
+            AppendOutput(msg);
+            MessageBox.Show(msg, ok ? "Скачано" : "Ошибка FTP", MessageBoxButton.OK,
+                ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
         }
 
         private void RunSelfCollisionCheck()

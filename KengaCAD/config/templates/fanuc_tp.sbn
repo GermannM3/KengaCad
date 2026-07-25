@@ -23,7 +23,7 @@ CONTROL_CODE   = 00000000 00000000;
    1:  UTOOL_NUM={{ utool_num }} ;
    2:  UFRAME_NUM={{ uframe_num }} ;
 {{ for pt in points }}
-   {{ for.index + 2 }}:{{ motion_type }} P[{{ for.index }}:point{{ for.index }}] {{ speed_mms }}mm/sec FINE    ;
+   {{ for.index + 2 }}:{{ motion_type }} P[{{ for.index }}:point{{ for.index }}] {{ speed_mms }}mm/sec CNT100    ;
 {{ end }}
 /POS
 {{ for pt in points }}

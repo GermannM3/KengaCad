@@ -59,7 +59,7 @@ try {
   Add-Type -AssemblyName UIAutomationTypes
   $root = [System.Windows.Automation.AutomationElement]::RootElement
   $cond = New-Object System.Windows.Automation.PropertyCondition(
-    [System.Windows.Automation.AutomationElement]::NameProperty, "KengaCAD Professional v2.4.0")
+    [System.Windows.Automation.AutomationElement]::NameProperty, "KengaCAD Professional v2.5.0")
   $win = $root.FindFirst([System.Windows.Automation.TreeScope]::Children, $cond)
   if ($win) {
     Write-Host "UIA window found: $($win.Current.Name)"

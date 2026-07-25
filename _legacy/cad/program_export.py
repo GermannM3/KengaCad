@@ -57,6 +57,8 @@ def export_program(
         text = _fanuc(waypoints, operations, default_speed)
     elif brand_l == "ur":
         text = _ur(waypoints, operations, default_speed)
+    elif brand_l in ("yaskawa", "inform"):
+        text = _yaskawa(waypoints, operations, default_speed)
     else:
         text = _kuka(waypoints, operations, default_speed)
 
@@ -210,4 +212,51 @@ def _ur(wps, ops, def_speed) -> str:
                 f"{math.radians(float(wp.get('rz', 0))):.4f}], a=1.2, v={s:.3f})"
             )
     lines.append("end")
+    return "\n".join(lines) + "\n"
+
+
+def _yaskawa(wps, ops, def_speed) -> str:
+    points = []
+    inst = ["NOP"]
+    c_idx = 0
+    for op in ops:
+        t = str(op.get("type", "MoveL")).upper()
+        if t == "IO":
+            ch = _ch_num(str(op.get("io_channel", "DO3")))
+            inst.append(f"DOUT OT#({ch}) {'ON' if op.get('io_value') else 'OFF'}")
+        elif t == "WAIT":
+            ms = float(op.get("wait_ms", 500))
+            inst.append(f"TIMER T={max(0.01, ms / 1000.0):.2f}")
+        else:
+            wp = _find_wp(wps, int(op.get("waypoint_index", 1)))
+            if not wp:
+                continue
+            pos = f"C{c_idx:05d}"
+            points.append(wp)
+            inst.append(f"MOVL {pos} V={float(op.get('speed', def_speed)):.1f}")
+            c_idx += 1
+    inst.append("END")
+
+    lines = [
+        "/JOB",
+        "//NAME KENGACAD_CELL",
+        "//POS",
+        f"///NPOS {len(points)},0,0,0,0,0,0,0",
+        "///TOOL 0",
+        "///POSTYPE ROBOT",
+        "///RECTAN",
+    ]
+    for i, wp in enumerate(points):
+        lines.append(
+            f"C{i:05d}={float(wp['x']):.3f},{float(wp['y']):.3f},{float(wp['z']):.3f},"
+            f"{float(wp.get('rx', 0)):.3f},{float(wp.get('ry', 0)):.3f},{float(wp.get('rz', 0)):.3f}"
+        )
+    lines += [
+        "//INST",
+        "///ATTR SC,RW",
+        "///GROUP1 RB1",
+        "///COMM KengaCAD Linux cell",
+    ]
+    lines.extend(inst)
+    lines.append("/END")
     return "\n".join(lines) + "\n"

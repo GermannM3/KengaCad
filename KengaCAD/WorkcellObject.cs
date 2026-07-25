@@ -75,6 +75,36 @@ namespace KengaCAD
                 SizeX = len, SizeY = w, SizeZ = h,
                 Color = Color.FromRgb(50, 50, 55)
             };
+
+        public static WorkcellObject CreateRobotPedestal(double x, double y, double w = 280, double d = 280, double h = 120)
+            => new()
+            {
+                Name = "Пьедестал",
+                Type = WorkcellType.Fixture,
+                X = x, Y = y, Z = 0,
+                SizeX = w, SizeY = d, SizeZ = h,
+                Color = Color.FromRgb(45, 48, 55)
+            };
+
+        public static WorkcellObject CreateSafetyZone(double x, double y, double w = 1600, double d = 1600, double h = 20)
+            => new()
+            {
+                Name = "Зона безопасности",
+                Type = WorkcellType.Fence,
+                X = x, Y = y, Z = 0,
+                SizeX = w, SizeY = d, SizeZ = h,
+                Color = Color.FromArgb(80, 255, 60, 60)
+            };
+
+        public static WorkcellObject CreateToolStand(double x, double y)
+            => new()
+            {
+                Name = "Стойка инструмента",
+                Type = WorkcellType.Fixture,
+                X = x, Y = y, Z = 0,
+                SizeX = 120, SizeY = 120, SizeZ = 900,
+                Color = Color.FromRgb(100, 110, 120)
+            };
     }
 
     public class IoSignal

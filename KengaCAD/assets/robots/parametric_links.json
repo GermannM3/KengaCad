@@ -1,0 +1,13 @@
+{
+  "id": "parametric_6dof",
+  "description": "Параметрические радиусы звеньев (OEM look без проприетарного GLB)",
+  "links": [
+    { "link": 0, "radius_mm": 72 },
+    { "link": 1, "radius_mm": 58 },
+    { "link": 2, "radius_mm": 50 },
+    { "link": 3, "radius_mm": 42 },
+    { "link": 4, "radius_mm": 34 },
+    { "link": 5, "radius_mm": 28 },
+    { "link": 6, "radius_mm": 20 }
+  ]
+}

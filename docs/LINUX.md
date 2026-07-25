@@ -16,7 +16,7 @@ AppImage на Astra/Ред часто ломается из‑за FUSE и по�
 ## Установка на Astra / Ред ОС
 
 ```bash
-tar xzf KengaCAD_Professional_2.4.0_linux-x64_portable.tar.gz
+tar xzf KengaCAD_Professional_2.5.0_linux-x64_portable.tar.gz
 cd распакованная_папка   # или создайте каталог и распакуйте туда
 chmod +x install.sh run.sh
 ./install.sh

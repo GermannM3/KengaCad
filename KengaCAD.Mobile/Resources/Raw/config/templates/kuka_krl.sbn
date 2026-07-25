@@ -2,8 +2,8 @@ DEF {{ program_name }}()
   {{ comment }}
   ; LIN - linear motion in Cartesian space
   ; Points: {{ points.size }}
+  $APO.CDIS = 50
   $VEL.CP = {{ speed_mms / 1000.0 }}
-  {{ velocity_var }} = {{ speed_mms / 1000.0 }}
   $TOOL = TOOL_DATA[1]
   $BASE = BASE_DATA[0]
 

@@ -65,7 +65,6 @@ def ftp_upload(profile: RobotLinkProfile, local_file: str) -> Tuple[bool, str]:
                 try:
                     ftp.cwd(remote_dir)
                 except ftplib.error_perm:
-                    # try create one level
                     for part in remote_dir.strip("/").split("/"):
                         try:
                             ftp.mkd(part)
@@ -77,6 +76,48 @@ def ftp_upload(profile: RobotLinkProfile, local_file: str) -> Tuple[bool, str]:
             return True, f"FTP OK: {remote_dir}/{remote_name}"
     except Exception as ex:
         return False, f"FTP ошибка: {ex}"
+
+
+def ftp_list(profile: RobotLinkProfile) -> Tuple[bool, str, list]:
+    host = (profile.host or "").strip()
+    if not host:
+        return False, "Не указан Host", []
+    remote_dir = (profile.remote_directory or "/").rstrip("/") or "/"
+    user = profile.username or "anonymous"
+    passwd = profile.password or ""
+    try:
+        with ftplib.FTP() as ftp:
+            ftp.connect(host, int(profile.port), timeout=15)
+            ftp.login(user, passwd)
+            ftp.set_pasv(True)
+            if remote_dir not in ("", "/"):
+                ftp.cwd(remote_dir)
+            names = ftp.nlst()
+            return True, f"FTP list {remote_dir}: {len(names)} файлов", names
+    except Exception as ex:
+        return False, f"FTP list ошибка: {ex}", []
+
+
+def ftp_download(profile: RobotLinkProfile, remote_name: str, local_file: str) -> Tuple[bool, str]:
+    host = (profile.host or "").strip()
+    if not host:
+        return False, "Не указан Host"
+    remote_dir = (profile.remote_directory or "/").rstrip("/") or "/"
+    user = profile.username or "anonymous"
+    passwd = profile.password or ""
+    try:
+        with ftplib.FTP() as ftp:
+            ftp.connect(host, int(profile.port), timeout=15)
+            ftp.login(user, passwd)
+            ftp.set_pasv(True)
+            if remote_dir not in ("", "/"):
+                ftp.cwd(remote_dir)
+            Path(local_file).parent.mkdir(parents=True, exist_ok=True)
+            with open(local_file, "wb") as f:
+                ftp.retrbinary(f"RETR {remote_name}", f.write)
+            return True, f"FTP RETR OK: {remote_dir}/{remote_name} → {local_file}"
+    except Exception as ex:
+        return False, f"FTP download ошибка: {ex}"
 
 
 def load_profiles(path: Path) -> List[RobotLinkProfile]:

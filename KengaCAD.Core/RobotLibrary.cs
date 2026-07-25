@@ -12,6 +12,10 @@ namespace KengaCAD
         public string Name { get; set; } = "";
         public string Manufacturer { get; set; } = "";
         public string Description { get; set; } = "";
+        /// <summary>Путь к полной модели (GLB/STL) относительно exe или assets/.</summary>
+        public string ModelPath { get; set; } = "";
+        /// <summary>Параметрические mesh звеньев (OEM look без проприетарных CAD).</summary>
+        public List<LinkMeshSpec> LinkMeshes { get; set; } = new();
         public DhParams[] DhParams { get; set; } = Array.Empty<DhParams>();
         public double[] JointMin { get; set; } = new double[6];
         public double[] JointMax { get; set; } = new double[6];
@@ -20,6 +24,38 @@ namespace KengaCAD
 
         public string DisplayName =>
             string.IsNullOrWhiteSpace(Manufacturer) ? Name : $"{Manufacturer} {Name}";
+
+        /// <summary>Преобразовать в описание сосписками mesh (procedural fallback по бренду).</summary>
+        public IReadOnlyList<LinkMeshSpec> ResolveLinkMeshes()
+        {
+            if (LinkMeshes.Count > 0) return LinkMeshes;
+            return BuildDefaultLinkMeshes(Manufacturer);
+        }
+
+        public static List<LinkMeshSpec> BuildDefaultLinkMeshes(string manufacturer)
+        {
+            var (r, g, b) = manufacturer.ToUpperInvariant() switch
+            {
+                var m when m.Contains("KUKA") => ((byte)255, (byte)102, (byte)0),
+                var m when m.Contains("ABB") => ((byte)255, (byte)50, (byte)50),
+                var m when m.Contains("FANUC") => ((byte)255, (byte)210, (byte)0),
+                var m when m.Contains("UR") || m.Contains("UNIVERSAL") => ((byte)30, (byte)90, (byte)180),
+                var m when m.Contains("YASKAWA") => ((byte)0, (byte)140, (byte)70),
+                _ => ((byte)200, (byte)200, (byte)210)
+            };
+            double[] radii = { 70, 55, 48, 40, 32, 28, 22 };
+            var list = new List<LinkMeshSpec>();
+            for (int i = 0; i < radii.Length; i++)
+            {
+                list.Add(new LinkMeshSpec
+                {
+                    LinkIndex = i,
+                    RadiusMm = radii[i],
+                    ColorR = r, ColorG = g, ColorB = b
+                });
+            }
+            return list;
+        }
     }
 
     /// <summary>Загрузка библиотеки роботов из config/robots.json.</summary>
@@ -70,12 +106,16 @@ namespace KengaCAD
                     var (jMin, jMax) = ParseJointLimits(item);
                     double reach = item.TryGetProperty("max_reach_mm", out var r) ? r.GetDouble() : 0;
                     double payload = item.TryGetProperty("payload_kg", out var p) ? p.GetDouble() : 0;
+                    string modelPath = item.TryGetProperty("path", out var mp) ? mp.GetString() ?? "" : "";
+                    var linkMeshes = ParseLinkMeshes(item, mfr);
                     _robots.Add(new RobotDefinition
                     {
                         Id = id,
                         Name = name,
                         Manufacturer = mfr,
                         Description = desc,
+                        ModelPath = modelPath,
+                        LinkMeshes = linkMeshes,
                         DhParams = dh,
                         JointMin = jMin,
                         JointMax = jMax,
@@ -136,6 +176,54 @@ namespace KengaCAD
             return (jMin, jMax);
         }
 
+        private static List<LinkMeshSpec> ParseLinkMeshes(JsonElement item, string manufacturer)
+        {
+            var list = new List<LinkMeshSpec>();
+            if (item.TryGetProperty("link_meshes", out var arr))
+            {
+                foreach (var el in arr.EnumerateArray())
+                {
+                    list.Add(new LinkMeshSpec
+                    {
+                        LinkIndex = el.TryGetProperty("link", out var li) ? li.GetInt32() : list.Count,
+                        MeshPath = el.TryGetProperty("mesh", out var m) ? m.GetString() : null,
+                        RadiusMm = el.TryGetProperty("radius_mm", out var rad) ? rad.GetDouble() : 40,
+                        LengthScale = el.TryGetProperty("length_scale", out var ls) ? ls.GetDouble() : 1.0,
+                        ColorR = el.TryGetProperty("r", out var cr) ? (byte)cr.GetInt32() : (byte)200,
+                        ColorG = el.TryGetProperty("g", out var cg) ? (byte)cg.GetInt32() : (byte)200,
+                        ColorB = el.TryGetProperty("b", out var cb) ? (byte)cb.GetInt32() : (byte)210
+                    });
+                }
+            }
+            if (list.Count == 0)
+                list = RobotDefinition.BuildDefaultLinkMeshes(manufacturer);
+            return list;
+        }
+
+        /// <summary>Разрешить путь модели относительно config/assets/exe.</summary>
+        public static string? ResolveModelFile(RobotDefinition def)
+        {
+            if (string.IsNullOrWhiteSpace(def.ModelPath)) return null;
+            var candidates = new[]
+            {
+                def.ModelPath,
+                Path.Combine(AppContext.BaseDirectory, def.ModelPath),
+                Path.Combine(AppContext.BaseDirectory, "assets", Path.GetFileName(def.ModelPath)),
+                Path.Combine(AppPaths.GetConfigDirectory(), "..", def.ModelPath),
+                Path.Combine(AppPaths.GetConfigDirectory(), "..", "assets", Path.GetFileName(def.ModelPath))
+            };
+            foreach (var c in candidates)
+            {
+                try
+                {
+                    var full = Path.GetFullPath(c);
+                    if (File.Exists(full)) return full;
+                }
+                catch { /* ignore */ }
+            }
+            return null;
+        }
+
         private static RobotDefinition CreateFallback(string id, string name, string mfr, DhParams[] dh,
             double[] jMin, double[] jMax) => new()
         {
@@ -144,7 +232,9 @@ namespace KengaCAD
             Manufacturer = mfr,
             DhParams = dh,
             JointMin = jMin,
-            JointMax = jMax
+            JointMax = jMax,
+            LinkMeshes = RobotDefinition.BuildDefaultLinkMeshes(mfr),
+            MaxReachMm = 800
         };
     }
 }

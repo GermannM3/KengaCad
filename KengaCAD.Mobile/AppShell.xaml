@@ -13,7 +13,7 @@
     Shell.TabBarUnselectedColor="#888888">
 
     <TabBar>
-        <ShellContent Title="Jog"
+        <ShellContent Title="Программа"
                       Icon="dotnet_bot.png"
                       ContentTemplate="{DataTemplate local:MainPage}"
                       Route="jog" />

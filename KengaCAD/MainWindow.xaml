@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:KengaCAD"
         mc:Ignorable="d"
-        Title="KengaCAD Professional v2.4.0" 
+        Title="KengaCAD Professional v2.5.0" 
         Height="900" Width="1400"
         Background="{StaticResource PrimaryDarkBackground}"
         WindowState="Maximized"
@@ -140,6 +140,7 @@
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     
                     <!-- Панель НАВИГАЦИЯ -->
@@ -188,6 +189,53 @@
                             <CheckBox x:Name="SnapCheckBox" Content="Привязки" IsChecked="True"
                                       Foreground="White" VerticalAlignment="Center"/>
                         </StackPanel>
+                    </Border>
+
+                    <!-- Workspace: отдельно 2D / 3D / split (как AutoCAD) -->
+                    <Border Grid.Column="3" Padding="8" BorderBrush="#505050" BorderThickness="1,0,0,0">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonButtonStyle}"
+                                    Click="RibbonCommand_Click" Tag="WS_2D" Content="2D"
+                                    ToolTip="Рабочее пространство: только 2D чертёж"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}"
+                                    Click="RibbonCommand_Click" Tag="WS_3D" Content="3D"
+                                    ToolTip="Рабочее пространство: только 3D сцена"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}"
+                                    Click="RibbonCommand_Click" Tag="WS_SPLIT" Content="Split"
+                                    ToolTip="2D и 3D рядом"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}"
+                                    Click="RibbonCommand_Click" Tag="EXTRUDE" Content="EXTRUDE"
+                                    Background="#2E7D32" Foreground="White"
+                                    ToolTip="Выдавить замкнутый контур (прямоугольник/круг/полилиния) в 3D ячейку"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- Вкладка AI CAD (свой endpoint / key / model) -->
+            <TabItem Header="AI CAD">
+                <Grid Background="{StaticResource TertiaryDarkBackground}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Padding="8" BorderBrush="#505050" BorderThickness="1,0,0,0">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RibbonButtonStyle}"
+                                    Click="RibbonCommand_Click" Tag="AI_SETTINGS" Content="Настройки AI…"
+                                    ToolTip="Base URL, API Key, Model (OpenAI-compatible)"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}"
+                                    Click="RibbonCommand_Click" Tag="AI_GENERATE" Content="Сгенерировать…"
+                                    Background="#1565C0" Foreground="White"
+                                    ToolTip="Текст → OpenSCAD → деталь в ячейку"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}"
+                                    Click="RibbonCommand_Click" Tag="AI_TEMPLATES" Content="Шаблоны"
+                                    ToolTip="Offline: куб, цилиндр, фланец, L-кронштейн"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="1" Padding="8">
+                        <TextBlock Text="Свой API · без ключей в репозитории · inspired by CADAM (код не включён)"
+                                   Foreground="#8A9099" FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap"/>
                     </Border>
                 </Grid>
             </TabItem>
@@ -305,11 +353,26 @@
                                     Click="RibbonCommand_Click" Tag="CHECKCOLLISION" Content="Коллизии"
                                     ToolTip="Проверка коллизий траектории и робота"/>
                             <Button Style="{StaticResource RibbonButtonStyle}"
+                                    Click="RibbonCommand_Click" Tag="VALIDATE" Content="Проверка"
+                                    ToolTip="Reach + singularity + collision + cycle"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}"
+                                    Click="RibbonCommand_Click" Tag="REPLAN" Content="Обойти"
+                                    ToolTip="RRT: объезд коллизий для программы"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}"
                                     Click="RibbonCommand_Click" Tag="CYCLETIME" Content="Время цикла"
                                     ToolTip="Расчёт времени цикла программы"/>
                             <Button Style="{StaticResource RibbonButtonStyle}"
                                     Click="RibbonCommand_Click" Tag="SELFCOLLISION" Content="Самоколлизия"
                                     ToolTip="Проверка самоколлизий звеньев робота"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}"
+                                    Click="RibbonCommand_Click" Tag="CADSTATUS" Content="CAD deps"
+                                    ToolTip="Статус FreeCAD / ODA для STEP/DWG"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}"
+                                    Click="RibbonCommand_Click" Tag="SAVECELL" Content="Ячейка"
+                                    ToolTip="Сохранить цифровой двойник ячейки (JSON)"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}"
+                                    Click="RibbonCommand_Click" Tag="LOADCELL" Content="Загрузить ячейку"
+                                    ToolTip="Загрузить WorkcellScene JSON"/>
                         </StackPanel>
                     </Border>
 
@@ -327,6 +390,12 @@
                             <Button Style="{StaticResource RibbonButtonStyle}"
                                     Click="RibbonCommand_Click" Tag="ADDCONVEYOR" Content="Конвейер"
                                     ToolTip="Добавить конвейер"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}"
+                                    Click="RibbonCommand_Click" Tag="ADDPED" Content="Пьедестал"
+                                    ToolTip="Библиотека: пьедестал робота"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}"
+                                    Click="RibbonCommand_Click" Tag="ADDTOOLSTAND" Content="Стойка"
+                                    ToolTip="Библиотека: стойка инструмента"/>
                             <Button Style="{StaticResource RibbonButtonStyle}"
                                     Click="RibbonCommand_Click" Tag="ADDROBOT" Content="+ Робот"
                                     ToolTip="Добавить второй робот в ячейку (до 4)"/>
@@ -429,11 +498,11 @@
                     <ListBox x:Name="ProjectTreeList" Grid.Row="1" Margin="6"
                              Background="#1B1D22" Foreground="#E6E6E6" BorderBrush="#454A52"/>
 
-                    <!-- Цех: ноутбук → робот по LAN (как на автозаводе) -->
+                    <!-- Цех: флешка (основной путь) + LAN/FTP (если есть сеть) -->
                     <Border Grid.Row="2" Background="#1E2A22" BorderBrush="#3B5240" BorderThickness="0,1,0,0" Padding="6">
                         <StackPanel>
-                            <TextBlock Text="Цех — связь с роботом" FontWeight="SemiBold" FontSize="11" Margin="0,0,0,4"/>
-                            <TextBlock Text="Ноутбук и контроллер в одной сети. IP робота → Проверить → Экспорт → Залить."
+                            <TextBlock Text="Цех — на робота" FontWeight="SemiBold" FontSize="11" Margin="0,0,0,4"/>
+                            <TextBlock Text="Основной путь: Экспорт → На флешку → USB в терминал. Сеть/FTP — если есть LAN."
                                        FontSize="9" Foreground="#8A9099" TextWrapping="Wrap" Margin="0,0,0,6"/>
                             <ComboBox x:Name="ShopBrandCombo" Margin="0,0,0,4" FontSize="10"
                                       Background="#161A1F" Foreground="#E6E6E6" BorderBrush="#3B414A"
@@ -444,49 +513,66 @@
                                 <ComboBoxItem Content="Yaskawa"/>
                                 <ComboBoxItem Content="UR"/>
                             </ComboBox>
-                            <Grid Margin="0,0,0,4">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="56"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBox x:Name="ShopHostTextBox" Grid.Column="0" Margin="0,0,4,0"
-                                         Text="192.168.1.10" FontSize="10" Padding="4,2"
-                                         Background="#161A1F" Foreground="#E6E6E6" BorderBrush="#3B414A"
-                                         ToolTip="IP контроллера робота в цеховой сети"/>
-                                <TextBox x:Name="ShopPortTextBox" Grid.Column="1"
-                                         Text="21" FontSize="10" Padding="4,2"
-                                         Background="#161A1F" Foreground="#E6E6E6" BorderBrush="#3B414A"
-                                         ToolTip="Порт: 21=FTP, 29999=UR Dashboard"/>
-                            </Grid>
-                            <Grid Margin="0,0,0,4">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBox x:Name="ShopUserTextBox" Grid.Column="0" Margin="0,0,4,0"
-                                         Text="anonymous" FontSize="10" Padding="4,2"
-                                         Background="#161A1F" Foreground="#E6E6E6" BorderBrush="#3B414A"
-                                         ToolTip="Логин FTP"/>
-                                <TextBox x:Name="ShopPassTextBox" Grid.Column="1"
-                                         Text="" FontSize="10" Padding="4,2"
-                                         Background="#161A1F" Foreground="#E6E6E6" BorderBrush="#3B414A"
-                                         ToolTip="Пароль FTP"/>
-                            </Grid>
-                            <TextBox x:Name="ShopRemoteDirTextBox" Margin="0,0,0,4"
-                                     Text="/R1/Program" FontSize="10" Padding="4,2"
-                                     Background="#161A1F" Foreground="#E6E6E6" BorderBrush="#3B414A"
-                                     ToolTip="Каталог на контроллере (KUKA: /R1/Program …)"/>
-                            <WrapPanel>
-                                <Button Content="Проверить" Padding="8,3" Margin="0,0,4,4" FontSize="10"
-                                        Click="ShopProbe_Click" ToolTip="Проверить IP:порт в LAN"/>
-                                <Button Content="Экспорт+" Padding="8,3" Margin="0,0,4,4" FontSize="10"
-                                        Click="ShopExportProgram_Click" ToolTip="Экспорт программы с Move и впрысками (IO)"/>
-                                <Button Content="Залить FTP" Padding="8,3" Margin="0,0,4,4" FontSize="10"
-                                        Background="#2E7D32" Foreground="White"
-                                        Click="ShopUploadFtp_Click" ToolTip="Загрузить последний экспорт на контроллер по FTP"/>
+                            <WrapPanel Margin="0,0,0,6">
+                                <Button Content="На флешку" Padding="10,4" Margin="0,0,4,4" FontSize="11"
+                                        Background="#2E7D32" Foreground="White" FontWeight="SemiBold"
+                                        Click="ShopUsbExport_Click"
+                                        ToolTip="Записать программу на USB (ноут → флешка → терминал)"/>
+                                <Button Content="Экспорт в файл…" Padding="8,3" Margin="0,0,4,4" FontSize="10"
+                                        Click="ShopExportProgram_Click" ToolTip="Сохранить .src/.mod/.ls куда угодно"/>
                             </WrapPanel>
+                            <Expander Header="Сеть / FTP (необязательно)" FontSize="10" Foreground="#C8CDD4"
+                                      IsExpanded="False" Margin="0,0,0,4">
+                                <StackPanel Margin="0,6,0,0">
+                                    <Grid Margin="0,0,0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="56"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox x:Name="ShopHostTextBox" Grid.Column="0" Margin="0,0,4,0"
+                                                 Text="192.168.1.10" FontSize="10" Padding="4,2"
+                                                 Background="#161A1F" Foreground="#E6E6E6" BorderBrush="#3B414A"
+                                                 ToolTip="IP контроллера робота в цеховой сети"/>
+                                        <TextBox x:Name="ShopPortTextBox" Grid.Column="1"
+                                                 Text="21" FontSize="10" Padding="4,2"
+                                                 Background="#161A1F" Foreground="#E6E6E6" BorderBrush="#3B414A"
+                                                 ToolTip="Порт: 21=FTP, 29999=UR Dashboard"/>
+                                    </Grid>
+                                    <Grid Margin="0,0,0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox x:Name="ShopUserTextBox" Grid.Column="0" Margin="0,0,4,0"
+                                                 Text="anonymous" FontSize="10" Padding="4,2"
+                                                 Background="#161A1F" Foreground="#E6E6E6" BorderBrush="#3B414A"
+                                                 ToolTip="Логин FTP"/>
+                                        <TextBox x:Name="ShopPassTextBox" Grid.Column="1"
+                                                 Text="" FontSize="10" Padding="4,2"
+                                                 Background="#161A1F" Foreground="#E6E6E6" BorderBrush="#3B414A"
+                                                 ToolTip="Пароль FTP"/>
+                                    </Grid>
+                                    <TextBox x:Name="ShopRemoteDirTextBox" Margin="0,0,0,4"
+                                             Text="/R1/Program" FontSize="10" Padding="4,2"
+                                             Background="#161A1F" Foreground="#E6E6E6" BorderBrush="#3B414A"
+                                             ToolTip="Каталог на контроллере (KUKA: /R1/Program …)"/>
+                                    <WrapPanel>
+                                        <Button Content="Проверить" Padding="8,3" Margin="0,0,4,4" FontSize="10"
+                                                Click="ShopProbe_Click" ToolTip="Проверить IP:порт в LAN"/>
+                                        <Button Content="Сохранить" Padding="8,3" Margin="0,0,4,4" FontSize="10"
+                                                Click="ShopSaveProfile_Click" ToolTip="Сохранить IP/логин в профиль"/>
+                                        <Button Content="Список FTP" Padding="8,3" Margin="0,0,4,4" FontSize="10"
+                                                Click="ShopFtpList_Click" ToolTip="Показать файлы на контроллере"/>
+                                        <Button Content="Скачать FTP" Padding="8,3" Margin="0,0,4,4" FontSize="10"
+                                                Click="ShopFtpDownload_Click" ToolTip="Скачать файл с контроллера"/>
+                                        <Button Content="Залить FTP" Padding="8,3" Margin="0,0,4,4" FontSize="10"
+                                                Background="#1565C0" Foreground="White"
+                                                Click="ShopUploadFtp_Click" ToolTip="Загрузить последний экспорт по FTP"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Expander>
                             <TextBlock x:Name="ShopStatusText" FontSize="9" Foreground="#8A9099"
-                                       Text="Статус: не проверено" TextWrapping="Wrap"/>
+                                       Text="Вставьте флешку → «На флешку»" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
 
@@ -612,7 +698,10 @@
                             <CheckBox x:Name="ThreeDOnlyCheckBox" Content="Только 3D" Margin="10,0,0,0"
                                       VerticalAlignment="Center"
                                       Checked="ThreeDOnlyCheckBox_Checked"
-                                      Unchecked="ThreeDOnlyCheckBox_Unchecked"/>
+                                      Unchecked="ThreeDOnlyCheckBox_Unchecked"
+                                      ToolTip="Эквивалент workspace WS_3D"/>
+                            <Button Content="2D" Margin="8,0,2,0" Padding="8,4" Click="Workspace2D_Click" ToolTip="WS_2D"/>
+                            <Button Content="Split" Margin="2,0,2,0" Padding="8,4" Click="WorkspaceSplit_Click" ToolTip="WS_SPLIT"/>
                         </WrapPanel>
                     </Border>
                 </Grid>

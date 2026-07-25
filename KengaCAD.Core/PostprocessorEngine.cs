@@ -39,7 +39,7 @@ namespace KengaCAD
                 double speed = speedOverride > 0 ? speedOverride :
                     cfg.TryGetValue("default_speed_mms", out var sp) ? sp.GetDouble() : 100.0;
                 scriptObj.Add("speed_mms", speed);
-                scriptObj.Add("date", DateTime.Now.ToString("yyyy/MM/dd HH:mm"));
+                scriptObj.Add("date", DateTime.Now.ToString("yyyy/MM/dd HH:mm", System.Globalization.CultureInfo.InvariantCulture));
                 scriptObj.Add("points", BuildPointList(points));
 
                 var context = new TemplateContext();

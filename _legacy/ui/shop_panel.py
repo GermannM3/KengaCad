@@ -11,8 +11,9 @@ from PyQt5.QtWidgets import (
     QPushButton, QGroupBox, QFileDialog, QMessageBox, QListWidget, QListWidgetItem,
 )
 
-from cad.robot_link import PRESETS, RobotLinkProfile, probe, ftp_upload, load_profiles, save_profiles
+from cad.robot_link import PRESETS, RobotLinkProfile, probe, ftp_upload, ftp_list, load_profiles, save_profiles
 from cad.program_export import export_program
+from cad.oem_core import check_reach, trajectory_vs_obstacles, plan_move_l_via
 
 
 class ShopFloorPanel(QWidget):
@@ -33,9 +34,8 @@ class ShopFloorPanel(QWidget):
         root.setSpacing(6)
 
         info = QLabel(
-            "Для Astra / Ред ОС и кузовного цеха:\n"
-            "ноутбук в одной LAN с шкафом робота → IP → Проверить →\n"
-            "точки траектории → Впрыск → Экспорт+ → Залить FTP."
+            "Основной путь: Экспорт → На флешку → USB в терминал.\n"
+            "Сеть/FTP — если шкаф в LAN (ниже)."
         )
         info.setWordWrap(True)
         info.setStyleSheet("color:#9aaa9a; font-size:11px;")
@@ -117,18 +117,33 @@ class ShopFloorPanel(QWidget):
         exp = QGroupBox("Экспорт и заливка")
         e_lay = QVBoxLayout(exp)
         e_row = QHBoxLayout()
+        self.btn_usb = QPushButton("На флешку")
+        self.btn_usb.setStyleSheet("background:#2E7D32; color:white; font-weight:bold;")
+        self.btn_usb.setToolTip("Записать программу в папку USB (ноут → флешка → терминал)")
+        self.btn_usb.clicked.connect(self._export_usb)
         self.btn_export = QPushButton("Экспорт+")
         self.btn_export.setToolTip("Программа с Move по траектории + сигналы впрыска")
         self.btn_export.clicked.connect(self._export)
+        self.btn_check = QPushButton("Проверка")
+        self.btn_check.setToolTip("Reach + коллизии (oem_core)")
+        self.btn_check.clicked.connect(self._validate)
+        self.btn_replan = QPushButton("Обойти")
+        self.btn_replan.setToolTip("Via над препятствием")
+        self.btn_replan.clicked.connect(self._replan)
         self.btn_ftp = QPushButton("Залить FTP")
-        self.btn_ftp.setStyleSheet("background:#2E7D32; color:white;")
         self.btn_ftp.clicked.connect(self._upload)
+        self.btn_list = QPushButton("Список FTP")
+        self.btn_list.clicked.connect(self._ftp_list)
+        e_row.addWidget(self.btn_usb)
         e_row.addWidget(self.btn_export)
+        e_row.addWidget(self.btn_check)
+        e_row.addWidget(self.btn_replan)
         e_row.addWidget(self.btn_ftp)
+        e_row.addWidget(self.btn_list)
         e_lay.addLayout(e_row)
         root.addWidget(exp)
 
-        self.status = QLabel("Статус: не проверено")
+        self.status = QLabel("Вставьте флешку → «На флешку»")
         self.status.setWordWrap(True)
         self.status.setStyleSheet("color:#8A9099; font-size:11px;")
         root.addWidget(self.status)
@@ -281,14 +296,53 @@ class ShopFloorPanel(QWidget):
         ok = export_program(brand, wps, ops, path)
         if ok:
             self._last_export = path
-            self._set_status(f"Экспорт готов: {path} — можно Залить FTP")
+            self._set_status(f"Экспорт готов: {path} — можно «На флешку» или FTP")
             QMessageBox.information(self, "Экспорт", f"Сохранено:\n{path}")
         else:
             QMessageBox.warning(self, "Экспорт", "Не удалось сохранить файл")
 
+    def _export_usb(self):
+        wps = self._trajectory_as_waypoints()
+        if not wps:
+            QMessageBox.warning(
+                self, "Флешка",
+                "Нет траектории.\nНарисуйте полилинию, затем снова «На флешку».",
+            )
+            return
+        brand = self.brand.currentText()
+        folder = QFileDialog.getExistingDirectory(self, "Выберите флешку / папку USB")
+        if not folder:
+            return
+        sub = {"KUKA": "KUKA", "ABB": "ABB", "Fanuc": "FANUC", "Yaskawa": "YASKAWA", "UR": "UR"}.get(brand, brand)
+        ext = {"KUKA": "src", "ABB": "mod", "Fanuc": "ls", "UR": "script", "Yaskawa": "jbi"}.get(brand, "src")
+        dest_dir = Path(folder) / sub
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        path = dest_dir / f"KengaCAD_Cell.{ext}"
+        ops = self._build_ops(wps)
+        ok = export_program(brand, wps, ops, str(path))
+        if not ok:
+            QMessageBox.warning(self, "Флешка", "Не удалось записать программу")
+            return
+        readme = dest_dir / "README_KengaCAD.txt"
+        readme.write_text(
+            "KengaCAD — программа для контроллера\n"
+            f"Бренд: {brand}\nФайл: {path.name}\n\n"
+            "1. Извлеките флешку из ноутбука.\n"
+            "2. Вставьте в USB шкафа / пульта.\n"
+            "3. Load штатным меню контроллера.\n"
+            "4. Первый пуск — T1 / медленно.\n",
+            encoding="utf-8",
+        )
+        self._last_export = str(path)
+        self._set_status(f"На флешку: {path}")
+        QMessageBox.information(
+            self, "На флешку",
+            f"Записано:\n{path}\n\nДальше: USB → терминал → Load.",
+        )
+
     def _upload(self):
         if not self._last_export or not Path(self._last_export).is_file():
-            QMessageBox.information(self, "FTP", "Сначала нажмите «Экспорт+».")
+            QMessageBox.information(self, "FTP", "Сначала «На флешку» или «Экспорт+».")
             return
         p = self._profile()
         if not p.host:
@@ -305,3 +359,57 @@ class ShopFloorPanel(QWidget):
         ok, msg = ftp_upload(p, self._last_export)
         self._set_status(msg)
         QMessageBox.information(self, "Залито" if ok else "Ошибка FTP", msg)
+
+    def _obstacles_from_scene(self):
+        """Примитивные AABB из main._workcell_objects если есть."""
+        main = self._main()
+        objs = getattr(main, "_workcell_objects", None) or getattr(main, "workcell_objects", None) or []
+        out = []
+        for o in objs:
+            if isinstance(o, dict):
+                out.append((
+                    str(o.get("name", "obj")),
+                    float(o.get("x", 0)), float(o.get("y", 0)), float(o.get("z", 0)),
+                    float(o.get("sx", 800)), float(o.get("sy", 600)), float(o.get("sz", 40)),
+                ))
+        if not out:
+            out.append(("table", 400, 0, 0, 800, 600, 40))
+        return out
+
+    def _validate(self):
+        wps = self._trajectory_as_waypoints()
+        if not wps:
+            QMessageBox.warning(self, "Проверка", "Нет траектории.")
+            return
+        traj = [(w["x"], w["y"], w["z"]) for w in wps]
+        hits = trajectory_vs_obstacles(traj, self._obstacles_from_scene())
+        far = check_reach((5000, 0, 0), 900, [-180] * 6, [180] * 6)
+        msg = f"коллизии={len(hits)}; far_reach={far['reachable']}"
+        for h in hits[:8]:
+            msg += f"\n  {h.get('message')}"
+        self._set_status("Проверка: " + msg.split(";")[0])
+        QMessageBox.information(self, "Проверка", msg if hits else "OK: коллизий по AABB нет")
+
+    def _replan(self):
+        wps = self._trajectory_as_waypoints()
+        if len(wps) < 2:
+            QMessageBox.warning(self, "Обойти", "Нужны минимум 2 точки.")
+            return
+        a = (wps[0]["x"], wps[0]["y"], wps[0]["z"])
+        b = (wps[-1]["x"], wps[-1]["y"], wps[-1]["z"])
+        plan = plan_move_l_via(a, b, self._obstacles_from_scene())
+        if not plan.get("ok"):
+            QMessageBox.warning(self, "Обойти", plan.get("message", "fail"))
+            return
+        main = self._main()
+        pts = plan.get("waypoints") or []
+        main._last_trajectory_points = pts
+        self._set_status(f"Обойти: {plan.get('message')} ({len(pts)} pts)")
+        QMessageBox.information(self, "Обойти", f"{plan.get('message')}\nТочек: {len(pts)}")
+
+    def _ftp_list(self):
+        p = self._profile()
+        ok, msg, names = ftp_list(p)
+        self._set_status(msg)
+        body = msg + ("\n\n" + "\n".join(names[:40]) if ok and names else "")
+        QMessageBox.information(self, "FTP список" if ok else "Ошибка", body)

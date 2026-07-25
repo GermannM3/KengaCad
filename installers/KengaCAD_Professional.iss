@@ -8,7 +8,7 @@
 
 [Setup]
 AppName=KengaCAD Professional
-AppVersion=2.4.0
+AppVersion=2.5.0
 AppPublisher=KengaCAD Team
 AppPublisherURL=https://github.com/GermannM3/KengaCad
 AppSupportURL=https://github.com/GermannM3/KengaCad
@@ -33,7 +33,7 @@ UninstallDisplayIcon={app}\KengaCAD.exe
 VersionInfoCompany=KengaCAD Team
 VersionInfoDescription=KengaCAD Professional — CAD/CAM для роботов
 VersionInfoProductName=KengaCAD Professional
-VersionInfoProductVersion=2.1.0.0
+VersionInfoProductVersion=2.5.0.0
 SetupIconFile=logo.ico
 CloseApplications=yes
 CloseApplicationsFilter=*KengaCAD*

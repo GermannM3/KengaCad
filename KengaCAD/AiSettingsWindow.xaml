@@ -1,0 +1,59 @@
+<Window x:Class="KengaCAD.AiSettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="AI CAD — настройки API"
+        Height="420" Width="520"
+        WindowStartupLocation="CenterOwner"
+        Background="#1B1D22"
+        ResizeMode="NoResize">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" TextWrapping="Wrap" Foreground="#C8CDD4" FontSize="12" Margin="0,0,0,12"
+                   Text="OpenAI-compatible Chat Completions: свой endpoint, ключ и модель. Ключ хранится только локально (%AppData%\KengaCAD)."/>
+
+        <StackPanel Grid.Row="1" Margin="0,0,0,8">
+            <TextBlock Text="Base URL" Foreground="#8A9099" FontSize="11"/>
+            <TextBox x:Name="BaseUrlBox" FontSize="12" Padding="6,4"
+                     Background="#161A1F" Foreground="#E6E6E6" BorderBrush="#3B414A"
+                     Text="https://api.openai.com/v1"/>
+        </StackPanel>
+        <StackPanel Grid.Row="2" Margin="0,0,0,8">
+            <TextBlock Text="API Key" Foreground="#8A9099" FontSize="11"/>
+            <TextBox x:Name="ApiKeyBox" FontSize="12" Padding="6,4"
+                     Background="#161A1F" Foreground="#E6E6E6" BorderBrush="#3B414A"/>
+        </StackPanel>
+        <StackPanel Grid.Row="3" Margin="0,0,0,8">
+            <TextBlock Text="Model" Foreground="#8A9099" FontSize="11"/>
+            <TextBox x:Name="ModelBox" FontSize="12" Padding="6,4"
+                     Background="#161A1F" Foreground="#E6E6E6" BorderBrush="#3B414A"
+                     Text="gpt-4o-mini"/>
+        </StackPanel>
+        <StackPanel Grid.Row="4" Margin="0,0,0,8">
+            <TextBlock Text="OpenSCAD.exe (необязательно)" Foreground="#8A9099" FontSize="11"/>
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="…" Width="36" Margin="6,0,0,0" Click="BrowseOpenScad_Click"/>
+                <TextBox x:Name="OpenScadBox" FontSize="12" Padding="6,4"
+                         Background="#161A1F" Foreground="#E6E6E6" BorderBrush="#3B414A"/>
+            </DockPanel>
+        </StackPanel>
+
+        <TextBlock x:Name="StatusText" Grid.Row="5" TextWrapping="Wrap" Foreground="#AAB0B8" FontSize="11"
+                   VerticalAlignment="Top"/>
+
+        <StackPanel Grid.Row="6" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+            <Button Content="Проверить связь" Padding="10,5" Margin="0,0,8,0" Click="Test_Click"/>
+            <Button Content="Отмена" Width="90" Padding="8,5" Margin="0,0,8,0" IsCancel="True" Click="Cancel_Click"/>
+            <Button Content="Сохранить" Width="100" Padding="8,5" Background="#2E7D32" Foreground="White"
+                    IsDefault="True" Click="Save_Click"/>
+        </StackPanel>
+    </Grid>
+</Window>

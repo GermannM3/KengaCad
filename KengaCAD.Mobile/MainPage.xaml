@@ -2,81 +2,98 @@
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              x:Class="KengaCAD.Mobile.MainPage"
-             Title="Jog"
+             Title="Программа"
              BackgroundColor="#121212">
 
     <ScrollView>
-        <VerticalStackLayout Padding="16" Spacing="10">
+        <VerticalStackLayout Padding="16" Spacing="12">
 
-            <Border Stroke="#333333" StrokeThickness="1" Padding="12" BackgroundColor="#1A1A1A">
-                <Border.StrokeShape>
-                    <RoundRectangle CornerRadius="8" />
-                </Border.StrokeShape>
-                <VerticalStackLayout Spacing="6">
-                    <Label Text="KengaCAD Mobile" FontSize="20" FontAttributes="Bold" TextColor="White" />
-                    <Label Text="Jog · точки · экспорт · связь с контроллером" FontSize="12" TextColor="#999999" />
-                    <Picker x:Name="RobotPicker" Title="Модель робота" TextColor="White" TitleColor="#888888" SelectedIndexChanged="OnRobotChanged" />
-                    <Label x:Name="TcpLabel" Text="TCP: —" TextColor="#FF8800" FontSize="13" FontFamily="OpenSansSemibold" LineBreakMode="WordWrap" />
-                </VerticalStackLayout>
-            </Border>
+            <VerticalStackLayout Spacing="4">
+                <Label Text="KengaCAD" FontSize="22" FontAttributes="Bold" TextColor="White" />
+                <Label Text="Компаньон: точки → файл → «Поделиться» на флешку/Files. Полный CAD — на десктопе."
+                       FontSize="13" TextColor="#AAAAAA" LineBreakMode="WordWrap" />
+            </VerticalStackLayout>
 
-            <Label Text="ОСИ (град)" TextColor="#888888" FontSize="11" Margin="0,4,0,0" />
+            <Picker x:Name="RobotPicker" Title="Робот" TextColor="White" TitleColor="#888888"
+                    BackgroundColor="#1A1A1A" SelectedIndexChanged="OnRobotChanged" />
+            <Label x:Name="TcpLabel" Text="TCP: —" TextColor="#FF8800" FontSize="15"
+                   FontAttributes="Bold" LineBreakMode="WordWrap" />
 
-            <Grid ColumnDefinitions="36,*,52" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="4">
-                <Label Grid.Row="0" Grid.Column="0" Text="J1" TextColor="#CCCCCC" VerticalOptions="Center" />
-                <Slider Grid.Row="0" Grid.Column="1" x:Name="J1" Minimum="-180" Maximum="180" ValueChanged="OnJointChanged" />
-                <Label Grid.Row="0" Grid.Column="2" x:Name="J1Val" Text="0.0" TextColor="#FF8800" HorizontalTextAlignment="End" VerticalOptions="Center" FontSize="12" />
+            <Label Text="ОСИ" TextColor="#888888" FontSize="12" />
+            <Grid ColumnDefinitions="40,*,56" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto"
+                  ColumnSpacing="8" RowSpacing="10">
+                <Label Grid.Row="0" Grid.Column="0" Text="J1" TextColor="#CCCCCC" VerticalOptions="Center" FontSize="14" />
+                <Slider Grid.Row="0" Grid.Column="1" x:Name="J1" Minimum="-180" Maximum="180" ValueChanged="OnJointChanged" HeightRequest="36" />
+                <Label Grid.Row="0" Grid.Column="2" x:Name="J1Val" Text="0" TextColor="#FF8800" HorizontalTextAlignment="End" VerticalOptions="Center" FontSize="14" />
 
-                <Label Grid.Row="1" Grid.Column="0" Text="J2" TextColor="#CCCCCC" VerticalOptions="Center" />
-                <Slider Grid.Row="1" Grid.Column="1" x:Name="J2" Minimum="-180" Maximum="180" ValueChanged="OnJointChanged" />
-                <Label Grid.Row="1" Grid.Column="2" x:Name="J2Val" Text="0.0" TextColor="#FF8800" HorizontalTextAlignment="End" VerticalOptions="Center" FontSize="12" />
+                <Label Grid.Row="1" Grid.Column="0" Text="J2" TextColor="#CCCCCC" VerticalOptions="Center" FontSize="14" />
+                <Slider Grid.Row="1" Grid.Column="1" x:Name="J2" Minimum="-180" Maximum="180" ValueChanged="OnJointChanged" HeightRequest="36" />
+                <Label Grid.Row="1" Grid.Column="2" x:Name="J2Val" Text="0" TextColor="#FF8800" HorizontalTextAlignment="End" VerticalOptions="Center" FontSize="14" />
 
-                <Label Grid.Row="2" Grid.Column="0" Text="J3" TextColor="#CCCCCC" VerticalOptions="Center" />
-                <Slider Grid.Row="2" Grid.Column="1" x:Name="J3" Minimum="-180" Maximum="180" ValueChanged="OnJointChanged" />
-                <Label Grid.Row="2" Grid.Column="2" x:Name="J3Val" Text="0.0" TextColor="#FF8800" HorizontalTextAlignment="End" VerticalOptions="Center" FontSize="12" />
+                <Label Grid.Row="2" Grid.Column="0" Text="J3" TextColor="#CCCCCC" VerticalOptions="Center" FontSize="14" />
+                <Slider Grid.Row="2" Grid.Column="1" x:Name="J3" Minimum="-180" Maximum="180" ValueChanged="OnJointChanged" HeightRequest="36" />
+                <Label Grid.Row="2" Grid.Column="2" x:Name="J3Val" Text="0" TextColor="#FF8800" HorizontalTextAlignment="End" VerticalOptions="Center" FontSize="14" />
 
-                <Label Grid.Row="3" Grid.Column="0" Text="J4" TextColor="#CCCCCC" VerticalOptions="Center" />
-                <Slider Grid.Row="3" Grid.Column="1" x:Name="J4" Minimum="-180" Maximum="180" ValueChanged="OnJointChanged" />
-                <Label Grid.Row="3" Grid.Column="2" x:Name="J4Val" Text="0.0" TextColor="#FF8800" HorizontalTextAlignment="End" VerticalOptions="Center" FontSize="12" />
+                <Label Grid.Row="3" Grid.Column="0" Text="J4" TextColor="#CCCCCC" VerticalOptions="Center" FontSize="14" />
+                <Slider Grid.Row="3" Grid.Column="1" x:Name="J4" Minimum="-180" Maximum="180" ValueChanged="OnJointChanged" HeightRequest="36" />
+                <Label Grid.Row="3" Grid.Column="2" x:Name="J4Val" Text="0" TextColor="#FF8800" HorizontalTextAlignment="End" VerticalOptions="Center" FontSize="14" />
 
-                <Label Grid.Row="4" Grid.Column="0" Text="J5" TextColor="#CCCCCC" VerticalOptions="Center" />
-                <Slider Grid.Row="4" Grid.Column="1" x:Name="J5" Minimum="-180" Maximum="180" ValueChanged="OnJointChanged" />
-                <Label Grid.Row="4" Grid.Column="2" x:Name="J5Val" Text="0.0" TextColor="#FF8800" HorizontalTextAlignment="End" VerticalOptions="Center" FontSize="12" />
+                <Label Grid.Row="4" Grid.Column="0" Text="J5" TextColor="#CCCCCC" VerticalOptions="Center" FontSize="14" />
+                <Slider Grid.Row="4" Grid.Column="1" x:Name="J5" Minimum="-180" Maximum="180" ValueChanged="OnJointChanged" HeightRequest="36" />
+                <Label Grid.Row="4" Grid.Column="2" x:Name="J5Val" Text="0" TextColor="#FF8800" HorizontalTextAlignment="End" VerticalOptions="Center" FontSize="14" />
 
-                <Label Grid.Row="5" Grid.Column="0" Text="J6" TextColor="#CCCCCC" VerticalOptions="Center" />
-                <Slider Grid.Row="5" Grid.Column="1" x:Name="J6" Minimum="-180" Maximum="180" ValueChanged="OnJointChanged" />
-                <Label Grid.Row="5" Grid.Column="2" x:Name="J6Val" Text="0.0" TextColor="#FF8800" HorizontalTextAlignment="End" VerticalOptions="Center" FontSize="12" />
+                <Label Grid.Row="5" Grid.Column="0" Text="J6" TextColor="#CCCCCC" VerticalOptions="Center" FontSize="14" />
+                <Slider Grid.Row="5" Grid.Column="1" x:Name="J6" Minimum="-180" Maximum="180" ValueChanged="OnJointChanged" HeightRequest="36" />
+                <Label Grid.Row="5" Grid.Column="2" x:Name="J6Val" Text="0" TextColor="#FF8800" HorizontalTextAlignment="End" VerticalOptions="Center" FontSize="14" />
             </Grid>
 
-            <FlexLayout Wrap="Wrap" JustifyContent="Start" AlignItems="Start">
-                <Button Text="Сброс" Clicked="OnZeroJoints" Margin="0,0,8,8" BackgroundColor="#2A2A2A" TextColor="White" Padding="14,8" />
-                <Button Text="+ TCP" Clicked="OnAddWaypoint" Margin="0,0,8,8" BackgroundColor="#FF6600" TextColor="White" Padding="14,8" />
-                <Button Text="Очистить" Clicked="OnClearWaypoints" Margin="0,0,8,8" BackgroundColor="#2A2A2A" TextColor="White" Padding="14,8" />
-            </FlexLayout>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="8" RowDefinitions="Auto,Auto" RowSpacing="8">
+                <Button Grid.Row="0" Grid.Column="0" Text="Сброс осей" Clicked="OnZeroJoints"
+                        BackgroundColor="#2A2A2A" TextColor="White" HeightRequest="48" FontSize="15" />
+                <Button Grid.Row="0" Grid.Column="1" Text="+ Точка TCP" Clicked="OnAddWaypoint"
+                        BackgroundColor="#FF6600" TextColor="White" HeightRequest="48" FontSize="15" FontAttributes="Bold" />
+                <Button Grid.Row="1" Grid.Column="0" Text="Впрыск ВКЛ" Clicked="OnSprayOn"
+                        BackgroundColor="#2E7D32" TextColor="White" HeightRequest="48" FontSize="15" />
+                <Button Grid.Row="1" Grid.Column="1" Text="Впрыск ВЫКЛ" Clicked="OnSprayOff"
+                        BackgroundColor="#555555" TextColor="White" HeightRequest="48" FontSize="15" />
+            </Grid>
 
-            <Label Text="ПРОГРАММА" TextColor="#888888" FontSize="11" />
-            <Border Stroke="#333333" Padding="4" BackgroundColor="#1A1A1A" HeightRequest="140">
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                <Button Grid.Column="0" Text="Демо-путь" Clicked="OnDemoPath"
+                        BackgroundColor="#37474F" TextColor="White" HeightRequest="44" FontSize="14"
+                        ToolTipProperties.Text="4 точки + впрыск — чтобы сразу проверить экспорт" />
+                <Button Grid.Column="1" Text="Очистить" Clicked="OnClearWaypoints"
+                        BackgroundColor="#2A2A2A" TextColor="White" HeightRequest="44" FontSize="14" />
+            </Grid>
+
+            <Label Text="ТОЧКИ" TextColor="#888888" FontSize="12" />
+            <Border Stroke="#333333" Padding="4" BackgroundColor="#1A1A1A" HeightRequest="120">
                 <Border.StrokeShape>
                     <RoundRectangle CornerRadius="6" />
                 </Border.StrokeShape>
                 <CollectionView x:Name="WaypointsList">
                     <CollectionView.ItemTemplate>
                         <DataTemplate>
-                            <Label Text="{Binding Display}" TextColor="#DDDDDD" FontSize="12" Padding="8,4" FontFamily="OpenSansRegular" />
+                            <Label Text="{Binding Display}" TextColor="#DDDDDD" FontSize="14" Padding="10,8" />
                         </DataTemplate>
                     </CollectionView.ItemTemplate>
                 </CollectionView>
             </Border>
 
-            <Label Text="ЭКСПОРТ / НА КОНТРОЛЛЕР" TextColor="#888888" FontSize="11" />
-            <FlexLayout Wrap="Wrap">
-                <Button Text="KRL" Clicked="OnExportKrl" Margin="0,0,8,8" BackgroundColor="#2A2A2A" TextColor="White" Padding="14,8" />
-                <Button Text="RAPID" Clicked="OnExportRapid" Margin="0,0,8,8" BackgroundColor="#2A2A2A" TextColor="White" Padding="14,8" />
-                <Button Text="G-code" Clicked="OnExportGcode" Margin="0,0,8,8" BackgroundColor="#2A2A2A" TextColor="White" Padding="14,8" />
-                <Button Text="↑ FTP" Clicked="OnUploadFtp" Margin="0,0,8,8" BackgroundColor="#1565C0" TextColor="White" Padding="14,8" />
-            </FlexLayout>
+            <Label Text="НА ФЛЕШКУ / ФАЙЛЫ" TextColor="#888888" FontSize="12" />
+            <Picker x:Name="ExportBrandPicker" Title="Бренд контроллера" TextColor="White" TitleColor="#888888"
+                    BackgroundColor="#1A1A1A" SelectedIndexChanged="OnExportBrandChanged" />
+            <Button Text="Поделиться программой" Clicked="OnExportProgram"
+                    BackgroundColor="#2E7D32" TextColor="White" HeightRequest="56"
+                    FontSize="17" FontAttributes="Bold"
+                    ToolTipProperties.Text="Android Share → Файлы / USB OTG / Discord / …" />
+            <Label Text="В системном окне выберите «Файлы» или USB-накопитель — как с ноута на флешку."
+                   FontSize="12" TextColor="#888888" LineBreakMode="WordWrap" />
 
-            <Label x:Name="StatusLabel" Text="" TextColor="#777777" FontSize="12" LineBreakMode="WordWrap" />
+            <Button Text="FTP (если есть Wi‑Fi к шкафу)" Clicked="OnUploadFtp"
+                    BackgroundColor="#1565C0" TextColor="White" HeightRequest="44" FontSize="14" />
+
+            <Label x:Name="StatusLabel" Text="" TextColor="#999999" FontSize="13" LineBreakMode="WordWrap" />
 
         </VerticalStackLayout>
     </ScrollView>

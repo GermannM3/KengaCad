@@ -352,5 +352,116 @@ namespace KengaCAD
             var rpy = Rot3ToRpy(Re);
             return rpy;
         }
+
+        /// <summary>Проверка достижимости TCP: радиус + joint limits через IK.</summary>
+        public static ReachResult CheckReach(
+            (double X, double Y, double Z) target,
+            IReadOnlyList<DhParams>? dhParams,
+            double[] jointMin,
+            double[] jointMax,
+            double maxReachMm,
+            double[]? seed = null)
+        {
+            double radial = Math.Sqrt(target.X * target.X + target.Y * target.Y + target.Z * target.Z);
+            if (maxReachMm > 0 && radial > maxReachMm * 1.02)
+            {
+                return new ReachResult
+                {
+                    Reachable = false,
+                    Reason = $"Вне сферы reach ({radial:F0} > {maxReachMm:F0} мм)"
+                };
+            }
+
+            seed ??= new double[NumJoints];
+            bool ok = SolveIkPosition(target, seed, dhParams, jointMin, jointMax, out var q);
+            if (!ok)
+            {
+                return new ReachResult
+                {
+                    Reachable = false,
+                    Reason = "IK не сошлась",
+                    JointsDeg = q
+                };
+            }
+
+            for (int i = 0; i < NumJoints; i++)
+            {
+                if (q[i] < jointMin[i] - 0.5 || q[i] > jointMax[i] + 0.5)
+                {
+                    return new ReachResult
+                    {
+                        Reachable = false,
+                        Reason = $"Сустав J{i + 1}={q[i]:F1} вне лимитов",
+                        JointsDeg = q
+                    };
+                }
+            }
+
+            return new ReachResult { Reachable = true, Reason = "OK", JointsDeg = q };
+        }
+
+        /// <summary>
+        /// Приближённая проверка сингулярности: малый определитель позиционного Якобиана
+        /// и/или вытянутое запястье (|J5| близко к 0).
+        /// </summary>
+        public static SingularityResult CheckSingularity(
+            IReadOnlyList<double> jointsDeg,
+            IReadOnlyList<DhParams>? dhParams = null,
+            double jacobianThresh = 1e-3)
+        {
+            var dh = dhParams ?? DefaultDh;
+            var q = jointsDeg.ToArray();
+            var fk = FkFull(q, dh);
+            const double d = 0.5;
+            var cols = new double[3, 6];
+            for (int j = 0; j < NumJoints; j++)
+            {
+                var qd = q.ToArray();
+                qd[j] += d;
+                var pd = FkFull(qd, dh).TcpPos;
+                cols[0, j] = (pd.X - fk.TcpPos.X) / d;
+                cols[1, j] = (pd.Y - fk.TcpPos.Y) / d;
+                cols[2, j] = (pd.Z - fk.TcpPos.Z) / d;
+            }
+
+            // Frobenius norm of J*J^T det proxy via Gram determinant of first 3 columns cluster
+            double detProxy = GramDet3x3Approx(cols);
+            bool wrist = Math.Abs(q[4]) < 3.0; // J5 near zero
+            bool singular = detProxy < jacobianThresh || wrist;
+            return new SingularityResult
+            {
+                Singular = singular,
+                JacobianDetProxy = detProxy,
+                Reason = singular
+                    ? (wrist ? "Wrist singularity (J5≈0)" : $"Малый Jacobian proxy={detProxy:E2}")
+                    : "OK"
+            };
+        }
+
+        private static double GramDet3x3Approx(double[,] cols)
+        {
+            // Use columns 0,1,2 as a 3x3 and compute det
+            double a00 = cols[0, 0], a01 = cols[0, 1], a02 = cols[0, 2];
+            double a10 = cols[1, 0], a11 = cols[1, 1], a12 = cols[1, 2];
+            double a20 = cols[2, 0], a21 = cols[2, 1], a22 = cols[2, 2];
+            double det = a00 * (a11 * a22 - a12 * a21)
+                       - a01 * (a10 * a22 - a12 * a20)
+                       + a02 * (a10 * a21 - a11 * a20);
+            return Math.Abs(det);
+        }
+    }
+
+    public sealed class ReachResult
+    {
+        public bool Reachable { get; set; }
+        public string Reason { get; set; } = "";
+        public double[]? JointsDeg { get; set; }
+    }
+
+    public sealed class SingularityResult
+    {
+        public bool Singular { get; set; }
+        public double JacobianDetProxy { get; set; }
+        public string Reason { get; set; } = "";
     }
 }
