@@ -137,8 +137,9 @@ namespace KengaCAD
             BuildGridFloor();
             UpdateCamera();
             InitializeJogPanel();
-            AppendOutput("KengaCAD запущен. Интерфейс готов.");
+            AppendOutput("KengaCAD запущен. Основной холст — 3D. Чертёж: Вид → Чертёж 2D, затем EXTRUDE → 3D.");
             Loaded += MainWindow_FirstRunLoaded;
+            Loaded += (_, _) => ApplyWorkspaceMode("3D");
         }
 
         private void MainWindow_FirstRunLoaded(object sender, RoutedEventArgs e)
@@ -1293,6 +1294,11 @@ namespace KengaCAD
 
         private void SetCurrentCommand(string cmd)
         {
+            if (Is2DDraftingCommand(cmd))
+                EnsureWorkspace("2D");
+            else if (Is3DPrimaryCommand(cmd))
+                EnsureWorkspace("3D");
+
             if (cmd != "POLYLINE")
                 _polylinePoints.Clear();
             _editBaseSet = false;
@@ -1345,6 +1351,29 @@ namespace KengaCAD
                 "DIMRADIUS" => "Радиальный размер",
                 _ => $"{cmd}: готово"
             };
+        }
+
+        private static bool Is2DDraftingCommand(string cmd) =>
+            cmd is "LINE" or "CIRCLE" or "ARC" or "POLYLINE" or "RECTANGLE"
+                or "MOVE" or "COPY" or "ROTATE" or "SCALE" or "MIRROR"
+                or "TRIM" or "EXTEND" or "FILLET" or "TEXT" or "DIMLINEAR"
+                or "DIMRADIUS" or "CREATEBLOCK" or "INSERTBLOCK" or "PAN"
+                or "ZOOMIN" or "ZOOMOUT" or "ZOOMEXTENTS";
+
+        private static bool Is3DPrimaryCommand(string cmd) =>
+            cmd is "SIMULATE" or "SIMPAUSE" or "SIMSTOP" or "SIMRESET"
+                or "LOADROBOT" or "LOADDEMOROBOT" or "ZEROJOINTS"
+                or "CHECKCOLLISION" or "VALIDATE" or "REPLAN"
+                or "ADDTABLE" or "ADDFIXTURE" or "ADDFENCE" or "ADDCONVEYOR"
+                or "ADDPED" or "ADDTOOLSTAND" or "ADDROBOT"
+                or "IMPORTSTEP" or "IMPORTIGES" or "IMPORTSTL" or "IMPORTOBJ" or "IMPORTGLTF"
+                or "VIEWTOP" or "VIEWFRONT" or "VIEWLEFT" or "VIEW3D";
+
+        private void EnsureWorkspace(string mode)
+        {
+            if (string.Equals(_workspaceMode, mode, StringComparison.OrdinalIgnoreCase))
+                return;
+            ApplyWorkspaceMode(mode);
         }
 
         private List<TrajectoryPoint> GetTrajectoryFromEntities()
@@ -3282,53 +3311,57 @@ namespace KengaCAD
         private void ResetView_Click(object sender, RoutedEventArgs e) => ViewIso_Click(sender, e);
 
         private bool _applyingWorkspace;
+        private string _workspaceMode = "3D";
 
-        private void ThreeDOnlyCheckBox_Checked(object sender, RoutedEventArgs e)
-        {
-            if (!_applyingWorkspace) ApplyWorkspaceMode("3D");
-        }
-        private void ThreeDOnlyCheckBox_Unchecked(object sender, RoutedEventArgs e)
-        {
-            if (!_applyingWorkspace) ApplyWorkspaceMode("SPLIT");
-        }
         private void Workspace2D_Click(object sender, RoutedEventArgs e) => ApplyWorkspaceMode("2D");
         private void WorkspaceSplit_Click(object sender, RoutedEventArgs e) => ApplyWorkspaceMode("SPLIT");
 
-        private void Apply3DOnlyMode(bool only3D) => ApplyWorkspaceMode(only3D ? "3D" : "SPLIT");
+        private void Apply3DOnlyMode(bool only3D) => ApplyWorkspaceMode(only3D ? "3D" : "2D");
 
-        /// <summary>AutoCAD-like workspaces: 2D drafting / 3D modeling / split.</summary>
+        /// <summary>
+        /// Последовательные холсты (как у роботистов): активен один — 2D или 3D.
+        /// Основной режим — 3D; 2D вызывается для чертежа, затем EXTRUDE возвращает в 3D.
+        /// </summary>
         private void ApplyWorkspaceMode(string mode)
         {
             if (_applyingWorkspace) return;
             _applyingWorkspace = true;
             try
             {
-                mode = (mode ?? "SPLIT").ToUpperInvariant();
+                mode = (mode ?? "3D").ToUpperInvariant();
+                _workspaceMode = mode;
                 switch (mode)
                 {
                     case "2D":
+                        // Только чертёж — 3D полностью скрыт, мышь не пересекается
                         DrawingCanvasHost.Visibility = Visibility.Visible;
+                        DrawingCanvasHost.IsHitTestVisible = true;
                         DrawingColumnDefinition.Width = new GridLength(1, GridUnitType.Star);
+                        SceneHost.Visibility = Visibility.Collapsed;
+                        SceneHost.IsHitTestVisible = false;
                         SceneColumnDefinition.Width = new GridLength(0);
-                        if (ViewportBorder != null) ViewportBorder.Visibility = Visibility.Collapsed;
-                        if (ThreeDOnlyCheckBox != null) ThreeDOnlyCheckBox.IsChecked = false;
-                        StatusText.Text = "Workspace: 2D Drafting";
+                        ViewportBorder.Visibility = Visibility.Collapsed;
+                        StatusText.Text = "Холст: 2D чертёж (3D скрыт). Готово → EXTRUDE → 3D";
                         break;
-                    case "3D":
-                        DrawingCanvasHost.Visibility = Visibility.Collapsed;
-                        DrawingColumnDefinition.Width = new GridLength(0);
-                        SceneColumnDefinition.Width = new GridLength(1, GridUnitType.Star);
-                        if (ViewportBorder != null) ViewportBorder.Visibility = Visibility.Visible;
-                        if (ThreeDOnlyCheckBox != null) ThreeDOnlyCheckBox.IsChecked = true;
-                        StatusText.Text = "Workspace: 3D Modeling";
-                        break;
-                    default:
+                    case "SPLIT":
                         DrawingCanvasHost.Visibility = Visibility.Visible;
+                        DrawingCanvasHost.IsHitTestVisible = true;
                         DrawingColumnDefinition.Width = new GridLength(1, GridUnitType.Star);
+                        SceneHost.Visibility = Visibility.Visible;
+                        SceneHost.IsHitTestVisible = true;
                         SceneColumnDefinition.Width = new GridLength(460);
-                        if (ViewportBorder != null) ViewportBorder.Visibility = Visibility.Visible;
-                        if (ThreeDOnlyCheckBox != null) ThreeDOnlyCheckBox.IsChecked = false;
-                        StatusText.Text = "Workspace: Split (2D + 3D)";
+                        ViewportBorder.Visibility = Visibility.Visible;
+                        StatusText.Text = "Холст: оба рядом (редко). Обычно: 2D → EXTRUDE → 3D";
+                        break;
+                    default: // 3D — основной
+                        DrawingCanvasHost.Visibility = Visibility.Collapsed;
+                        DrawingCanvasHost.IsHitTestVisible = false;
+                        DrawingColumnDefinition.Width = new GridLength(0);
+                        SceneHost.Visibility = Visibility.Visible;
+                        SceneHost.IsHitTestVisible = true;
+                        SceneColumnDefinition.Width = new GridLength(1, GridUnitType.Star);
+                        ViewportBorder.Visibility = Visibility.Visible;
+                        StatusText.Text = "Холст: 3D сцена (основной). Чертёж — Вид → Чертёж 2D";
                         break;
                 }
                 AppendOutput(StatusText.Text);

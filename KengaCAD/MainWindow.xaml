@@ -191,22 +191,23 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Workspace: отдельно 2D / 3D / split (как AutoCAD) -->
+                    <!-- Холсты по очереди: сначала 2D чертёж, потом 3D (основной). Split — редко. -->
                     <Border Grid.Column="3" Padding="8" BorderBrush="#505050" BorderThickness="1,0,0,0">
                         <StackPanel Orientation="Horizontal">
                             <Button Style="{StaticResource RibbonButtonStyle}"
-                                    Click="RibbonCommand_Click" Tag="WS_2D" Content="2D"
-                                    ToolTip="Рабочее пространство: только 2D чертёж"/>
+                                    Click="RibbonCommand_Click" Tag="WS_2D" Content="Чертёж 2D"
+                                    ToolTip="Только 2D-холст. Рисуете контур, затем EXTRUDE → 3D"/>
                             <Button Style="{StaticResource RibbonButtonStyle}"
-                                    Click="RibbonCommand_Click" Tag="WS_3D" Content="3D"
-                                    ToolTip="Рабочее пространство: только 3D сцена"/>
+                                    Click="RibbonCommand_Click" Tag="WS_3D" Content="Сцена 3D"
+                                    Background="#1565C0" Foreground="White"
+                                    ToolTip="Основной режим: ячейка, робот, симуляция (2D скрыт)"/>
                             <Button Style="{StaticResource RibbonButtonStyle}"
-                                    Click="RibbonCommand_Click" Tag="WS_SPLIT" Content="Split"
-                                    ToolTip="2D и 3D рядом"/>
-                            <Button Style="{StaticResource RibbonButtonStyle}"
-                                    Click="RibbonCommand_Click" Tag="EXTRUDE" Content="EXTRUDE"
+                                    Click="RibbonCommand_Click" Tag="EXTRUDE" Content="EXTRUDE → 3D"
                                     Background="#2E7D32" Foreground="White"
-                                    ToolTip="Выдавить замкнутый контур (прямоугольник/круг/полилиния) в 3D ячейку"/>
+                                    ToolTip="Выдавить контур и перейти в 3D"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}"
+                                    Click="RibbonCommand_Click" Tag="WS_SPLIT" Content="Оба"
+                                    ToolTip="Редко: 2D и 3D рядом"/>
                         </StackPanel>
                     </Border>
                 </Grid>
@@ -626,30 +627,32 @@
 
             <Grid Grid.Column="1" Background="#1E1E1E">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition x:Name="DrawingColumnDefinition" Width="*"/>
-                    <ColumnDefinition x:Name="SceneColumnDefinition" Width="460"/>
+                    <ColumnDefinition x:Name="DrawingColumnDefinition" Width="0"/>
+                    <ColumnDefinition x:Name="SceneColumnDefinition" Width="*"/>
                 </Grid.ColumnDefinitions>
 
-                <Grid Grid.Column="0" Background="#1E1E1E" x:Name="DrawingCanvasHost">
+                <Grid Grid.Column="0" Background="#1E1E1E" x:Name="DrawingCanvasHost" Visibility="Collapsed">
                     <Border HorizontalAlignment="Left" VerticalAlignment="Top"
-                            Background="#A01F2328" Padding="8,4" Margin="8" CornerRadius="4">
-                        <TextBlock Text="2D рабочее поле" Foreground="#A8B0BC" FontSize="11"/>
+                            Background="#A01F2328" Padding="8,4" Margin="8" CornerRadius="4" Panel.ZIndex="1">
+                        <TextBlock x:Name="Workspace2DBadge" Text="2D чертёж · после контура: EXTRUDE → 3D"
+                                   Foreground="#A8B0BC" FontSize="11"/>
                     </Border>
                     <Border HorizontalAlignment="Left" VerticalAlignment="Bottom"
-                            Background="#80202020" Padding="8,4" Margin="8" CornerRadius="4">
+                            Background="#80202020" Padding="8,4" Margin="8" CornerRadius="4" Panel.ZIndex="1">
                         <TextBlock x:Name="CursorInfo" Text="X: 0,00  Y: 0,00"
                                    Foreground="#00FF00" FontFamily="Consolas" FontSize="12"/>
                     </Border>
                 </Grid>
 
-                <Grid Grid.Column="1" Background="#252525">
+                <Grid Grid.Column="1" Background="#252525" x:Name="SceneHost">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0" Text="3D рабочая сцена" Margin="8,6,8,2"
-                               Foreground="#AAB2BD" FontSize="11"/>
+                    <TextBlock Grid.Row="0" x:Name="Workspace3DBadge"
+                               Text="3D сцена (основной режим) · Чертёж 2D — отдельно на вкладке Вид"
+                               Margin="8,6,8,2" Foreground="#AAB2BD" FontSize="11"/>
                     <Border Grid.Row="1" x:Name="ViewportBorder" Background="#101729" Margin="4,0,4,0"
                             MouseMove="Viewport3D_MouseMove"
                             MouseRightButtonDown="Viewport3D_MouseRightButtonDown"
@@ -695,13 +698,11 @@
                             <Button Content="Сброс" Margin="2" Padding="8,4" Click="ResetView_Click"/>
                             <Separator Width="12"/>
                             <Button Content="Сброс базы" Margin="2" Padding="8,4" Click="ResetRobotBase_Click"/>
-                            <CheckBox x:Name="ThreeDOnlyCheckBox" Content="Только 3D" Margin="10,0,0,0"
-                                      VerticalAlignment="Center"
-                                      Checked="ThreeDOnlyCheckBox_Checked"
-                                      Unchecked="ThreeDOnlyCheckBox_Unchecked"
-                                      ToolTip="Эквивалент workspace WS_3D"/>
-                            <Button Content="2D" Margin="8,0,2,0" Padding="8,4" Click="Workspace2D_Click" ToolTip="WS_2D"/>
-                            <Button Content="Split" Margin="2,0,2,0" Padding="8,4" Click="WorkspaceSplit_Click" ToolTip="WS_SPLIT"/>
+                            <Button Content="→ Чертёж 2D" Margin="10,0,2,0" Padding="8,4"
+                                    Click="Workspace2D_Click" ToolTip="Переключить на 2D (3D скроется)"/>
+                            <Button Content="Сцена 3D" Margin="2,0,2,0" Padding="8,4"
+                                    Background="#1565C0" Foreground="White"
+                                    Click="RibbonCommand_Click" Tag="WS_3D" ToolTip="Остаться / вернуться в 3D"/>
                         </WrapPanel>
                     </Border>
                 </Grid>
