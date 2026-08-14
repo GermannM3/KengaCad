@@ -38,6 +38,8 @@ jobs:
         run: dotnet run --project tools/OemSmoke/OemSmoke.csproj -c Release
       - name: MenuSmoke (ribbon tags + extrude + AI templates)
         run: dotnet run --project tools/MenuSmoke/MenuSmoke.csproj -c Release
+      - name: YaskawaSmoke (GP25 FK + INFORM .jbi)
+        run: dotnet run --project tools/YaskawaSmoke/YaskawaSmoke.csproj -c Release
 
   test-legacy-export:
     runs-on: ubuntu-latest

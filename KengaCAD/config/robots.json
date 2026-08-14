@@ -311,18 +311,28 @@
       "name": "GP25",
       "manufacturer": "Yaskawa",
       "path": "",
-      "description": "Робот Yaskawa/Motoman для сварки и манипуляций, 25 кг, радиус 1730 мм",
+      "description": "Эталон MVP: Motoman GP25, 25 кг, reach 1730 мм (YRC1000). DH из габаритов даташита; лимиты осей с flyer GP25.",
+      "kinematics_note": "a/d мм: base d=505 a=150; lower a=760; upper a=140; forearm d=720; flange d=100. Sum≈1720≈1730 horizontal reach. Refine from factory CAD when available.",
       "dh_params": [
-        [150, 505, 1.57079633, 0],
+        [150, 505, 1.5707963267948966, 0],
         [760, 0, 0, 0],
-        [140, 0, 1.57079633, 0],
-        [0, 720, -1.57079633, 0],
-        [0, 0, 1.57079633, 0],
+        [140, 0, 1.5707963267948966, 0],
+        [0, 720, -1.5707963267948966, 0],
+        [0, 0, 1.5707963267948966, 0],
         [0, 100, 0, 0]
       ],
-      "joint_limits": [[-170, 170], [-90, 155], [-85, 160], [-200, 200], [-150, 150], [-455, 455]],
+      "joint_limits": [[-180, 180], [-105, 155], [-86, 160], [-200, 200], [-150, 150], [-455, 455]],
       "max_reach_mm": 1730,
-      "payload_kg": 25
+      "payload_kg": 25,
+      "link_meshes": [
+        { "link": 0, "radius_mm": 95 },
+        { "link": 1, "radius_mm": 78 },
+        { "link": 2, "radius_mm": 68 },
+        { "link": 3, "radius_mm": 52 },
+        { "link": 4, "radius_mm": 42 },
+        { "link": 5, "radius_mm": 34 },
+        { "link": 6, "radius_mm": 26 }
+      ]
     },
     {
       "id": "yaskawa_gp50",

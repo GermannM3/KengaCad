@@ -262,7 +262,10 @@ public static class ProgramExporter
                     if (wp == null) break;
                     string posName = $"C{cIdx:D5}";
                     points.Add((wp, posName));
-                    inst.AppendLine($"MOVL {posName} V={F(op.Speed > 0 ? op.Speed : defSpeed, "F1")}");
+                    if (cIdx == 0)
+                        inst.AppendLine($"MOVJ {posName} VJ=50.00");
+                    else
+                        inst.AppendLine($"MOVL {posName} V={F(op.Speed > 0 ? op.Speed : defSpeed, "F1")}");
                     cIdx++;
                     break;
                 }

@@ -92,12 +92,29 @@ namespace KengaCAD
             new DhParams(0, 82.5, 0, 0),
         };
 
+        public static readonly DhParams[] YaskawaGp25 = new[]
+        {
+            // Motoman GP25 — габариты под horizontal reach 1730 мм (flyer). Уточнять с заводским CAD.
+            new DhParams(150, 505, Math.PI / 2, 0),
+            new DhParams(760, 0, 0, 0),
+            new DhParams(140, 0, Math.PI / 2, 0),
+            new DhParams(0, 720, -Math.PI / 2, 0),
+            new DhParams(0, 0, Math.PI / 2, 0),
+            new DhParams(0, 100, 0, 0),
+        };
+
         public static DhParams[] GetDhForRobot(string name)
         {
-            if (name.Contains("KUKA") || name.Contains("KR6")) return KukaKR6;
-            if (name.Contains("ABB") || name.Contains("IRB")) return AbbIRB120;
-            if (name.Contains("Fanuc") || name.Contains("LR Mate")) return FanucLRMate;
-            if (name.Contains("UR") || name.Contains("Universal")) return UR5;
+            var n = name ?? "";
+            if (n.Contains("GP25", StringComparison.OrdinalIgnoreCase) ||
+                (n.Contains("Yaskawa", StringComparison.OrdinalIgnoreCase) && n.Contains("GP25", StringComparison.OrdinalIgnoreCase)))
+                return YaskawaGp25;
+            if (n.Contains("KUKA", StringComparison.OrdinalIgnoreCase) || n.Contains("KR6", StringComparison.OrdinalIgnoreCase)) return KukaKR6;
+            if (n.Contains("ABB", StringComparison.OrdinalIgnoreCase) || n.Contains("IRB", StringComparison.OrdinalIgnoreCase)) return AbbIRB120;
+            if (n.Contains("Fanuc", StringComparison.OrdinalIgnoreCase) || n.Contains("LR Mate", StringComparison.OrdinalIgnoreCase)) return FanucLRMate;
+            if (n.Contains("UR", StringComparison.OrdinalIgnoreCase) || n.Contains("Universal", StringComparison.OrdinalIgnoreCase)) return UR5;
+            if (n.Contains("Yaskawa", StringComparison.OrdinalIgnoreCase) || n.Contains("Motoman", StringComparison.OrdinalIgnoreCase))
+                return YaskawaGp25;
             return DefaultDh;
         }
 
@@ -264,6 +281,42 @@ namespace KengaCAD
             return false;
         }
 
+        /// <summary>IK с несколькими seed (текущий → home → типичные позы) — меньше ложных «нет сходимости».</summary>
+        public static bool SolveIkPositionWithRetries(
+            (double X, double Y, double Z) target,
+            double[] seed,
+            IReadOnlyList<DhParams>? dhParams,
+            double[] jointMin,
+            double[] jointMax,
+            out double[] solved,
+            int maxIterations = 140,
+            double posEpsMm = 0.8)
+        {
+            foreach (var s in BuildIkSeeds(seed, jointMin, jointMax))
+            {
+                if (SolveIkPosition(target, s, dhParams, jointMin, jointMax, out solved, maxIterations, posEpsMm))
+                    return true;
+            }
+
+            solved = seed.ToArray();
+            return false;
+        }
+
+        private static IEnumerable<double[]> BuildIkSeeds(double[] primary, double[] jointMin, double[] jointMax)
+        {
+            yield return primary.ToArray();
+            yield return new double[NumJoints]; // home
+            yield return new[] { 0.0, -30, 40, 0, 30, 0 };
+            yield return new[] { 0.0, -45, 60, 0, 45, 0 };
+            yield return new[] { 20.0, -20, 50, 0, 40, 0 };
+            yield return new[] { -20.0, -25, 45, 0, 35, 0 };
+            // лёгкий perturb текущего
+            var pert = primary.ToArray();
+            for (int i = 0; i < NumJoints; i++)
+                pert[i] = Math.Clamp(pert[i] + (i % 2 == 0 ? 8 : -8), jointMin[i], jointMax[i]);
+            yield return pert;
+        }
+
         /// <summary>Обратная кинематика: позиция + ориентация RPY (градусы).</summary>
         public static bool SolveIkFull(
             (double X, double Y, double Z) targetPos,
@@ -373,13 +426,13 @@ namespace KengaCAD
             }
 
             seed ??= new double[NumJoints];
-            bool ok = SolveIkPosition(target, seed, dhParams, jointMin, jointMax, out var q);
+            bool ok = SolveIkPositionWithRetries(target, seed, dhParams, jointMin, jointMax, out var q);
             if (!ok)
             {
                 return new ReachResult
                 {
                     Reachable = false,
-                    Reason = "IK не сошлась",
+                    Reason = "IK не сошлась (попробуйте joint jog ближе к цели)",
                     JointsDeg = q
                 };
             }

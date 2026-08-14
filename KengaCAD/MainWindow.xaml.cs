@@ -171,24 +171,96 @@ namespace KengaCAD
                 }
             }
 
+            // Всегда добиваем стол + демо-точки (first-run раньше пропускал ячейку)
             if (_currentRobotDef == null && string.IsNullOrEmpty(_currentRobotName))
                 LoadDefaultRobotScene();
+            else
+                EnsureGp25DemoCell(loadRobotIfMissing: false);
         }
 
         private void LoadDefaultRobotScene()
         {
-            var demo = RobotLibrary.Robots.FirstOrDefault();
-            if (demo != null)
+            EnsureGp25DemoCell(loadRobotIfMissing: true);
+        }
+
+        /// <summary>
+        /// Эталон MVP: GP25 + стол + готовая траектория → «На флешку» за минуту.
+        /// </summary>
+        private void EnsureGp25DemoCell(bool loadRobotIfMissing)
+        {
+            if (loadRobotIfMissing || _currentRobotDef == null)
             {
-                int idx = RobotPresetComboBox.Items.IndexOf(demo.DisplayName);
-                if (idx >= 0) RobotPresetComboBox.SelectedIndex = idx;
-                else LoadRobotPreset(demo.DisplayName);
+                var demo = RobotLibrary.FindById("yaskawa_gp25")
+                           ?? RobotLibrary.Robots.FirstOrDefault(r =>
+                               r.Manufacturer.Contains("Yaskawa", StringComparison.OrdinalIgnoreCase))
+                           ?? RobotLibrary.Robots.FirstOrDefault();
+                if (demo != null)
+                {
+                    int idx = RobotPresetComboBox.Items.IndexOf(demo.DisplayName);
+                    if (idx >= 0) RobotPresetComboBox.SelectedIndex = idx;
+                    else LoadRobotPreset(demo.DisplayName);
+                }
+                else
+                    LoadRobotPreset("Демо (6 осей)");
             }
-            else
-                LoadRobotPreset("Демо (6 осей)");
-            if (_workcellObjects.Count == 0)
-                AddWorkcellObject(WorkcellType.Table);
-            AppendOutput("3D: загружена демо-модель робота. Jog-пульт справа, блок «Цех» слева.");
+
+            bool needObstacles = _workcellObjects.Count == 0;
+            bool needProgram = _programWaypoints.Count == 0;
+            if (needObstacles || needProgram)
+            {
+                var scene = WorkcellScene.CreateDefaultDemo("yaskawa_gp25");
+                if (needObstacles)
+                {
+                    foreach (var o in scene.Obstacles)
+                    {
+                        var t = Enum.TryParse<WorkcellType>(o.Type, true, out var wt) ? wt : WorkcellType.Table;
+                        _workcellObjects.Add(new WorkcellObject
+                        {
+                            Id = o.Id,
+                            Name = o.Name,
+                            Type = t,
+                            X = o.X, Y = o.Y, Z = o.Z,
+                            SizeX = o.SizeX, SizeY = o.SizeY, SizeZ = o.SizeZ,
+                            Visible = o.Visible
+                        });
+                    }
+                    RebuildWorkcell3D();
+                }
+
+                if (needProgram && scene.Program != null)
+                {
+                    _programWaypoints.Clear();
+                    foreach (var w in scene.Program.Waypoints)
+                        _programWaypoints.Add(w);
+                    _programOperations.Clear();
+                    foreach (var op in scene.Program.Operations)
+                        _programOperations.Add(op);
+                    _selectedWaypointIndex = _programWaypoints.Count > 0 ? 0 : -1;
+                    RefreshWaypointsGrid();
+                    RefreshOperationsGrid();
+                    UpdateCycleTimeDisplay();
+                    if (WaypointsGrid != null && _selectedWaypointIndex >= 0)
+                        WaypointsGrid.SelectedIndex = _selectedWaypointIndex;
+                }
+
+                RefreshProjectTree();
+            }
+
+            SelectShopBrand("Yaskawa");
+            AppendOutput("3D: эталон Motoman GP25 — стол + демо-точки. Jog / Добавить TCP · Цех → На флешку (.jbi).");
+        }
+
+        private void SelectShopBrand(string brand)
+        {
+            for (int i = 0; i < ShopBrandCombo.Items.Count; i++)
+            {
+                if (ShopBrandCombo.Items[i] is ComboBoxItem cbi &&
+                    string.Equals(cbi.Content?.ToString(), brand, StringComparison.OrdinalIgnoreCase))
+                {
+                    ShopBrandCombo.SelectedIndex = i;
+                    break;
+                }
+            }
         }
 
         private void InitializeJogPanel()
@@ -645,7 +717,7 @@ namespace KengaCAD
 
             if (!SolveIkPosition(robotTarget, out var solved))
             {
-                StatusText.Text = "TCP-Jog: нет сходимости";
+                StatusText.Text = "TCP-Jog: нет сходимости — подвиньте оси (joint jog) ближе к цели";
                 AppendOutput(StatusText.Text);
                 return;
             }
@@ -659,7 +731,7 @@ namespace KengaCAD
 
         private bool SolveIkPosition((double X, double Y, double Z) target, out double[] solvedAngles, double[]? seed = null)
         {
-            bool ok = RobotKinematics.SolveIkPosition(
+            bool ok = RobotKinematics.SolveIkPositionWithRetries(
                 target, seed ?? _jointAngles, _currentDh, _jointMinLimits, _jointMaxLimits, out solvedAngles);
             _ikConverged = ok;
             return ok;
@@ -1419,7 +1491,11 @@ namespace KengaCAD
                 ok = SolveIkFull(robotTarget, rpy, out solvedFull);
             else
                 ok = SolveIkPosition(robotTarget, out solvedFull);
-            if (!ok) { AppendOutput($"IK FAIL для P{wp.Index:000}"); return; }
+            if (!ok)
+            {
+                AppendOutput($"IK FAIL для P{wp.Index:000} — подвиньте оси (joint jog) ближе к точке");
+                return;
+            }
             _jointAngles = solvedFull;
             BuildRobot3D();
             SyncScene3D();
@@ -1440,7 +1516,55 @@ namespace KengaCAD
 
         private bool ConfirmExportValidationGate()
         {
-            if (_programWaypoints.Count == 0) return true;
+            List<ProgramWaypoint> wps;
+            List<ProgramOperation> ops;
+            if (_programWaypoints.Count > 0)
+            {
+                wps = _programWaypoints.ToList();
+                if (_programOperations.Count > 0)
+                    ops = _programOperations.ToList();
+                else
+                {
+                    ops = new List<ProgramOperation>();
+                    for (int i = 0; i < wps.Count; i++)
+                    {
+                        ops.Add(new ProgramOperation
+                        {
+                            Index = i + 1,
+                            Type = i == 0 ? "MoveJ" : "MoveL",
+                            WaypointIndex = wps[i].Index > 0 ? wps[i].Index : i + 1,
+                            Speed = wps[i].Speed > 0 ? wps[i].Speed : 120,
+                            Accel = wps[i].Accel > 0 ? wps[i].Accel : 300
+                        });
+                    }
+                }
+            }
+            else
+            {
+                var traj = GetActiveTrajectory();
+                if (traj.Count == 0) return true;
+                wps = new List<ProgramWaypoint>();
+                ops = new List<ProgramOperation>();
+                for (int i = 0; i < traj.Count; i++)
+                {
+                    var p = traj[i];
+                    wps.Add(new ProgramWaypoint
+                    {
+                        Index = i + 1,
+                        X = p.X, Y = p.Y, Z = p.Z,
+                        Rx = p.Rx, Ry = p.Ry, Rz = p.Rz,
+                        Speed = 120, Accel = 300
+                    });
+                    ops.Add(new ProgramOperation
+                    {
+                        Index = i + 1,
+                        Type = i == 0 ? "MoveJ" : "MoveL",
+                        WaypointIndex = i + 1,
+                        Speed = 120
+                    });
+                }
+            }
+
             var robot = _currentRobotDef ?? RobotLibrary.Robots.FirstOrDefault()
                 ?? new RobotDefinition
                 {
@@ -1451,8 +1575,8 @@ namespace KengaCAD
                     MaxReachMm = 800
                 };
             var report = ProgramValidator.Validate(
-                _programWaypoints.ToList(),
-                _programOperations.ToList(),
+                wps,
+                ops,
                 robot,
                 BuildAabbObstacles(),
                 _jointAngles.ToArray(),
@@ -1472,6 +1596,7 @@ namespace KengaCAD
                 AppendOutput(StatusText.Text);
                 return false;
             }
+            AppendOutput("Экспорт несмотря на ошибки: " + report.Summary);
             return true;
         }
 
@@ -1493,14 +1618,15 @@ namespace KengaCAD
 
         private string CurrentShopBrandKey()
         {
-            var brand = (ShopBrandCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "KUKA";
+            var brand = (ShopBrandCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Yaskawa";
             return brand.ToLowerInvariant() switch
             {
                 "abb" => "abb",
                 "fanuc" => "fanuc",
                 "yaskawa" => "yaskawa",
                 "ur" => "ur",
-                _ => "kuka"
+                "kuka" => "kuka",
+                _ => "yaskawa"
             };
         }
 
@@ -1542,7 +1668,7 @@ namespace KengaCAD
             if (!ConfirmExportValidationGate()) return;
 
             var brandKey = CurrentShopBrandKey();
-            var brandDisplay = (ShopBrandCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "KUKA";
+            var brandDisplay = (ShopBrandCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Yaskawa";
             var dlg = new UsbExportWindow(brandKey, brandDisplay, path => WriteShopProgramToPath(brandKey, path))
             {
                 Owner = this
@@ -1555,7 +1681,8 @@ namespace KengaCAD
                 AppendOutput(ShopStatusText.Text);
                 MessageBox.Show(
                     "Программа записана на флешку вместе с README_KengaCAD.txt.\n\n" +
-                    "Дальше: извлеките USB → вставьте в терминал/шкаф → Load штатным меню бренда.",
+                    "Yaskawa YRC1000: USB → Ex. Memory → Load → .JBI → вызовите JOB.\n" +
+                    "Первый пуск — T1 / медленная скорость.",
                     "На флешку", MessageBoxButton.OK, MessageBoxImage.Information);
             }
         }
@@ -1569,7 +1696,7 @@ namespace KengaCAD
                 _programOperations.Add(new ProgramOperation
                 {
                     Index = _programOperations.Count + 1,
-                    Type = "MoveL",
+                    Type = _programOperations.Count == 0 ? "MoveJ" : "MoveL",
                     WaypointIndex = wp.Index,
                     Speed = wp.Speed > 0 ? wp.Speed : 120,
                     Accel = wp.Accel > 0 ? wp.Accel : 300
@@ -1581,7 +1708,7 @@ namespace KengaCAD
         private RobotLinkProfile BuildShopProfile()
         {
             _ = int.TryParse(ShopPortTextBox.Text, out var port);
-            var brand = (ShopBrandCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "KUKA";
+            var brand = (ShopBrandCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Yaskawa";
             return new RobotLinkProfile
             {
                 Name = brand,
@@ -1600,16 +1727,16 @@ namespace KengaCAD
         private void ShopBrandCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (ShopPortTextBox == null) return;
-            var brand = (ShopBrandCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "KUKA";
+            var brand = (ShopBrandCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Yaskawa";
             ShopPortTextBox.Text = brand.Equals("UR", StringComparison.OrdinalIgnoreCase) ? "29999" : "21";
             if (ShopRemoteDirTextBox != null)
             {
                 ShopRemoteDirTextBox.Text = brand switch
                 {
+                    "Yaskawa" => "/",
                     "KUKA" => "/R1/Program",
                     "ABB" => "/",
                     "Fanuc" => "/",
-                    "Yaskawa" => "/",
                     "UR" => "/",
                     _ => "/"
                 };
@@ -1632,14 +1759,15 @@ namespace KengaCAD
 
         private void ShopExportProgram_Click(object sender, RoutedEventArgs e)
         {
-            var brand = (ShopBrandCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "KUKA";
+            var brand = (ShopBrandCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Yaskawa";
             switch (brand)
             {
+                case "Yaskawa": ExportShopBrand("yaskawa", "Yaskawa INFORM (*.jbi)|*.jbi|All (*.*)|*.*", "KengaCAD_Cell.jbi"); break;
                 case "ABB": ExportShopBrand("abb", "ABB RAPID (*.mod)|*.mod|All (*.*)|*.*", "KengaCAD_Cell.mod"); break;
                 case "Fanuc": ExportShopBrand("fanuc", "Fanuc TP (*.ls)|*.ls|All (*.*)|*.*", "KengaCAD_Cell.ls"); break;
-                case "Yaskawa": ExportShopBrand("yaskawa", "Yaskawa INFORM (*.jbi)|*.jbi|All (*.*)|*.*", "KengaCAD_Cell.jbi"); break;
                 case "UR": ExportShopBrand("ur", "UR Script (*.script)|*.script|All (*.*)|*.*", "KengaCAD_Cell.script"); break;
-                default: ExportShopBrand("kuka", "KUKA KRL (*.src;*.krl)|*.src;*.krl|All (*.*)|*.*", "KengaCAD_Cell.src"); break;
+                case "KUKA": ExportShopBrand("kuka", "KUKA KRL (*.src;*.krl)|*.src;*.krl|All (*.*)|*.*", "KengaCAD_Cell.src"); break;
+                default: ExportShopBrand("yaskawa", "Yaskawa INFORM (*.jbi)|*.jbi|All (*.*)|*.*", "KengaCAD_Cell.jbi"); break;
             }
         }
 
@@ -1867,17 +1995,7 @@ namespace KengaCAD
 
         private void LoadDemoRobotAndSimulate()
         {
-            var demo = RobotLibrary.Robots.FirstOrDefault();
-            if (demo != null)
-            {
-                int idx = RobotPresetComboBox.Items.IndexOf(demo.DisplayName);
-                if (idx >= 0) RobotPresetComboBox.SelectedIndex = idx;
-                else LoadRobotPreset(demo.DisplayName);
-            }
-            else
-                LoadRobotPreset("Демо (6 осей)");
-            if (_workcellObjects.Count == 0)
-                AddWorkcellObject(WorkcellType.Table);
+            EnsureGp25DemoCell(loadRobotIfMissing: true);
             StartSimulation();
         }
 
@@ -1891,6 +2009,8 @@ namespace KengaCAD
             { "ABB", (255, 50, 50) },
             { "Fanuc", (255, 210, 0) },
             { "UR", (30, 90, 180) },
+            { "Yaskawa", (255, 196, 0) },
+            { "Motoman", (255, 196, 0) },
         };
 
         private void LoadRobotPreset(string name)
@@ -3636,15 +3756,36 @@ namespace KengaCAD
 
         private void AddWaypointFromScenePoint(Point3D groundScene)
         {
+            // groundScene: X/Y в scene (Y уже «экранный»), Z плоскости = 0
+            double cadX = groundScene.X;
+            double cadY = -groundScene.Y;
             var fk = RobotKinematics.FkFull(_jointAngles, _currentDh);
+            double z = ResolveTeachHeightMm(cadX, cadY, fk.TcpPos.Z);
             AddWaypointFromPose(
-                groundScene.X,
-                -groundScene.Y,
-                0,
+                cadX,
+                cadY,
+                z,
                 fk.TcpRpyDeg.Rx,
                 fk.TcpRpyDeg.Ry,
                 fk.TcpRpyDeg.Rz);
-            AppendOutput("Точка добавлена на 3D сцене (double-click).");
+            AppendOutput($"Точка добавлена на 3D (Z={z:F0} мм — стол/TCP, не пол).");
+        }
+
+        /// <summary>Высота teach: верх стола + clearance, иначе текущий TCP Z.</summary>
+        private double ResolveTeachHeightMm(double cadX, double cadY, double fallbackTcpZ)
+        {
+            const double clearanceMm = 50;
+            double best = double.NaN;
+            foreach (var o in _workcellObjects.Where(o => o.Visible && o.Type == WorkcellType.Table))
+            {
+                double hx = o.SizeX * 0.5, hy = o.SizeY * 0.5;
+                if (cadX < o.X - hx || cadX > o.X + hx || cadY < o.Y - hy || cadY > o.Y + hy)
+                    continue;
+                double top = o.Z + o.SizeZ + clearanceMm;
+                if (double.IsNaN(best) || top > best) best = top;
+            }
+
+            return double.IsNaN(best) ? fallbackTcpZ : best;
         }
 
         private void MoveRobotBaseCad(double cadX, double cadY, bool log)

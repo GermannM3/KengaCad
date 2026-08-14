@@ -15,7 +15,7 @@ public static class UsbProgramPack
 
     public static PackInfo ForBrand(string brand)
     {
-        var key = (brand ?? "kuka").Trim().ToLowerInvariant();
+        var key = (brand ?? "yaskawa").Trim().ToLowerInvariant();
         return key switch
         {
             "abb" => new PackInfo("abb", "KengaCAD_Cell.mod", "ABB",
@@ -23,11 +23,13 @@ public static class UsbProgramPack
             "fanuc" => new PackInfo("fanuc", "KengaCAD_Cell.ls", "FANUC",
                 "Fanuc: USB (UD1) → SELECT → копировать .LS в MD: → выбрать программу → CYCLE START."),
             "yaskawa" => new PackInfo("yaskawa", "KengaCAD_Cell.jbi", "YASKAWA",
-                "Yaskawa: USB → Ex. Memory → Load → .JBI → вызовите JOB на пульте."),
+                "Yaskawa YRC1000: USB → Ex. Memory → Load → файл .JBI → вызовите JOB на пульте (T1 сначала)."),
             "ur" => new PackInfo("ur", "KengaCAD_Cell.script", "UR",
                 "UR: скопируйте .script на USB → на планшете File Manager → Program → Load."),
-            _ => new PackInfo("kuka", "KengaCAD_Cell.src", "KUKA",
-                "KUKA: USB → Configuration → USB → скопируйте .src в R1/Program → Select → Start.")
+            "kuka" => new PackInfo("kuka", "KengaCAD_Cell.src", "KUKA",
+                "KUKA: USB → Configuration → USB → скопируйте .src в R1/Program → Select → Start."),
+            _ => new PackInfo("yaskawa", "KengaCAD_Cell.jbi", "YASKAWA",
+                "Yaskawa YRC1000: USB → Ex. Memory → Load → файл .JBI → вызовите JOB на пульте (T1 сначала).")
         };
     }
 
@@ -68,10 +70,11 @@ public static class UsbProgramPack
         sb.AppendLine();
         sb.AppendLine(pack.PendantHintRu);
         sb.AppendLine();
+        sb.AppendLine("Чеклист:");
         sb.AppendLine("1. Безопасно извлеките флешку из ноутбука.");
-        sb.AppendLine("2. Вставьте в USB-порт шкафа / пульта.");
-        sb.AppendLine("3. Загрузите файл штатным меню контроллера (см. выше).");
-        sb.AppendLine("4. Проверьте Tool/Base и номера DO (впрыск) на ячейке.");
+        sb.AppendLine("2. Вставьте в USB-порт шкафа / пульта (YRC1000).");
+        sb.AppendLine("3. Ex. Memory → Load → выберите .JBI (или штатное меню бренда выше).");
+        sb.AppendLine("4. Проверьте Tool 0 / Base и номера DO на ячейке.");
         sb.AppendLine("5. Первый пуск — в T1 / медленной скорости.");
         sb.AppendLine();
         sb.AppendLine($"Создано: {DateTime.Now:yyyy-MM-dd HH:mm}");

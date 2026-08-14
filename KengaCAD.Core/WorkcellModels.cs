@@ -79,11 +79,27 @@ public sealed class WorkcellScene
         File.WriteAllText(path, ToJson());
     }
 
-    public static WorkcellScene CreateDefaultDemo(string robotId = "demo")
+    /// <summary>
+    /// Эталонная ячейка MVP: GP25 + стол + 4 точки над столом (сразу «На флешку»).
+    /// </summary>
+    public static WorkcellScene CreateDefaultDemo(string robotId = "yaskawa_gp25")
     {
+        // Стол впереди базы; точки на Z≈300–400 — выше крышки (40) + clearance, в зоне reach GP25
+        const double tableX = 600, tableY = 0, tableZ = 0;
+        const double tableSx = 700, tableSy = 500, tableSz = 40;
+        const double clearZ = tableZ + tableSz + 50;
+
+        var wps = new List<ProgramWaypoint>
+        {
+            new() { Index = 1, X = 500, Y = 0, Z = Math.Max(400, clearZ + 310), Rx = 180, Ry = 0, Rz = 0, Speed = 80, Accel = 200 },
+            new() { Index = 2, X = 600, Y = 100, Z = Math.Max(300, clearZ + 210), Rx = 180, Ry = 0, Rz = 0, Speed = 120, Accel = 300 },
+            new() { Index = 3, X = 700, Y = 0, Z = Math.Max(400, clearZ + 310), Rx = 180, Ry = 0, Rz = 0, Speed = 120, Accel = 300 },
+            new() { Index = 4, X = 600, Y = -80, Z = Math.Max(350, clearZ + 260), Rx = 180, Ry = 0, Rz = 0, Speed = 100, Accel = 250 },
+        };
+
         return new WorkcellScene
         {
-            Name = "DemoCell",
+            Name = "GP25_DemoCell",
             Robots =
             {
                 new WorkcellRobotInstance
@@ -99,8 +115,22 @@ public sealed class WorkcellScene
                 {
                     Name = "Стол",
                     Type = "Table",
-                    X = 400, Y = 0, Z = 0,
-                    SizeX = 800, SizeY = 600, SizeZ = 40
+                    X = tableX, Y = tableY, Z = tableZ,
+                    SizeX = tableSx, SizeY = tableSy, SizeZ = tableSz
+                }
+            },
+            Program = new ProgramFileDto
+            {
+                Robot = robotId,
+                Tool = "TOOL0",
+                Base = "BASE0",
+                Waypoints = wps,
+                Operations =
+                {
+                    new ProgramOperation { Index = 1, Type = "MoveJ", WaypointIndex = 1, Speed = 80, Accel = 200 },
+                    new ProgramOperation { Index = 2, Type = "MoveL", WaypointIndex = 2, Speed = 120, Accel = 300 },
+                    new ProgramOperation { Index = 3, Type = "MoveL", WaypointIndex = 3, Speed = 120, Accel = 300 },
+                    new ProgramOperation { Index = 4, Type = "MoveL", WaypointIndex = 4, Speed = 100, Accel = 250 },
                 }
             },
             ToolFrames = { ["TOOL0"] = new[] { 0.0, 0, 0 } },

@@ -1,3 +1,4 @@
+using System;
 using System.Windows;
 using System.Windows.Controls;
 
@@ -13,14 +14,29 @@ public partial class FirstRunWindow : Window
         InitializeComponent();
         foreach (var r in RobotLibrary.Robots)
             RobotCombo.Items.Add(r.DisplayName);
-        if (RobotCombo.Items.Count > 0) RobotCombo.SelectedIndex = 0;
+        // Эталон MVP — GP25
+        var gp25 = RobotLibrary.FindById("yaskawa_gp25")?.DisplayName;
+        if (gp25 != null && RobotCombo.Items.Contains(gp25))
+            RobotCombo.SelectedItem = gp25;
+        else if (RobotCombo.Items.Count > 0)
+            RobotCombo.SelectedIndex = 0;
 
         foreach (var p in RobotLinkPresets.All)
         {
             if (p.Brand is "Generic TCP" or "OPC UA (desktop)") continue;
             BrandCombo.Items.Add(p.Brand);
         }
-        if (BrandCombo.Items.Count > 0) BrandCombo.SelectedIndex = 0;
+        // Цех: Yaskawa первым
+        for (int i = 0; i < BrandCombo.Items.Count; i++)
+        {
+            if (string.Equals(BrandCombo.Items[i]?.ToString(), "Yaskawa", StringComparison.OrdinalIgnoreCase))
+            {
+                BrandCombo.SelectedIndex = i;
+                break;
+            }
+        }
+        if (BrandCombo.SelectedIndex < 0 && BrandCombo.Items.Count > 0)
+            BrandCombo.SelectedIndex = 0;
 
         ShowStep(0);
     }
@@ -39,26 +55,29 @@ public partial class FirstRunWindow : Window
             case 0:
                 StepHeading.Text = "Добро пожаловать в KengaCAD";
                 StepBody.Text =
-                    "Офлайн-программирование роботов для цеха: траектория, впрыск герметика, экспорт KRL/RAPID/TP и заливка на контроллер по FTP.\n\n" +
-                    "Сейчас настроим робота и (по желанию) IP контроллера.";
+                    "Цех: один понятный путь — робот в 3D, точки, флешка с программой (.jbi для Yaskawa).\n\n" +
+                    "Сейчас выберем эталон (Motoman GP25) и при желании IP шкафа.";
                 break;
             case 1:
-                StepHeading.Text = "Модель робота";
-                StepBody.Text = "Выберите робота ячейки. Модель появится в 3D-сцене справа. Параметры DH можно сменить позже на вкладке «Робот».";
+                StepHeading.Text = "Робот (эталон GP25)";
+                StepBody.Text =
+                    "По умолчанию — Yaskawa Motoman GP25: кинематика с даташита, жёлтый Motoman в 3D.\n" +
+                    "Другие модели роботисты добавят позже (DH + лимиты в robots.json).";
                 RobotCombo.Visibility = Visibility.Visible;
                 break;
             case 2:
-                StepHeading.Text = "Связь с контроллером";
-                StepBody.Text = "Если ноутбук уже в сети с роботом — укажите IP. Иначе оставьте как есть и настройте позже в блоке «Цех» слева.";
+                StepHeading.Text = "Контроллер";
+                StepBody.Text =
+                    "Бренд — Yaskawa (INFORM .jbi). IP нужен только для FTP; основной перенос — USB-флешка.";
                 ShopPanel.Visibility = Visibility.Visible;
                 break;
             default:
                 StepHeading.Text = "Готово";
                 StepBody.Text =
-                    "1. Нарисуйте полилинию на 2D-поле (вкладка «Главная» → POLYLINE).\n" +
-                    "2. Добавьте точки TCP и операции «Впрыск ВКЛ/ВЫКЛ».\n" +
-                    "3. Блок «Цех» → Проверить → Экспорт+ → Залить FTP.\n\n" +
-                    "Удачной настройки ячейки!";
+                    "1. 3D: Jog осями GP25 — смотрите TCP.\n" +
+                    "2. При необходимости: Вид → Чертёж 2D → контур → EXTRUDE → 3D.\n" +
+                    "3. Точки программы → Цех → На флешку → .jbi в терминал.\n\n" +
+                    "Архитектура: docs/ARCHITECTURE.md";
                 break;
         }
     }

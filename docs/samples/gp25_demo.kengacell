@@ -1,0 +1,145 @@
+{
+  "name": "GP25_DemoCell",
+  "version": "1.0",
+  "robots": [
+    {
+      "id": "3dce7054",
+      "robotDefinitionId": "yaskawa_gp25",
+      "displayName": "R1",
+      "baseX": 0,
+      "baseY": 0,
+      "baseZ": 0,
+      "jointsDeg": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "toolFrame": "TOOL0",
+      "baseFrame": "BASE0"
+    }
+  ],
+  "obstacles": [
+    {
+      "id": "b9d5eb23",
+      "name": "\u0421\u0442\u043E\u043B",
+      "type": "Table",
+      "x": 600,
+      "y": 0,
+      "z": 0,
+      "sizeX": 700,
+      "sizeY": 500,
+      "sizeZ": 40,
+      "visible": true
+    }
+  ],
+  "program": {
+    "robot": "yaskawa_gp25",
+    "tool": "TOOL0",
+    "base": "BASE0",
+    "waypoints": [
+      {
+        "index": 1,
+        "x": 500,
+        "y": 0,
+        "z": 400,
+        "rx": 180,
+        "ry": 0,
+        "rz": 0,
+        "speed": 80,
+        "accel": 200
+      },
+      {
+        "index": 2,
+        "x": 600,
+        "y": 100,
+        "z": 300,
+        "rx": 180,
+        "ry": 0,
+        "rz": 0,
+        "speed": 120,
+        "accel": 300
+      },
+      {
+        "index": 3,
+        "x": 700,
+        "y": 0,
+        "z": 400,
+        "rx": 180,
+        "ry": 0,
+        "rz": 0,
+        "speed": 120,
+        "accel": 300
+      },
+      {
+        "index": 4,
+        "x": 600,
+        "y": -80,
+        "z": 350,
+        "rx": 180,
+        "ry": 0,
+        "rz": 0,
+        "speed": 100,
+        "accel": 250
+      }
+    ],
+    "operations": [
+      {
+        "index": 1,
+        "type": "MoveJ",
+        "waypointIndex": 1,
+        "speed": 80,
+        "accel": 200,
+        "waitMs": 500,
+        "ioChannel": "DO1",
+        "ioValue": false
+      },
+      {
+        "index": 2,
+        "type": "MoveL",
+        "waypointIndex": 2,
+        "speed": 120,
+        "accel": 300,
+        "waitMs": 500,
+        "ioChannel": "DO1",
+        "ioValue": false
+      },
+      {
+        "index": 3,
+        "type": "MoveL",
+        "waypointIndex": 3,
+        "speed": 120,
+        "accel": 300,
+        "waitMs": 500,
+        "ioChannel": "DO1",
+        "ioValue": false
+      },
+      {
+        "index": 4,
+        "type": "MoveL",
+        "waypointIndex": 4,
+        "speed": 100,
+        "accel": 250,
+        "waitMs": 500,
+        "ioChannel": "DO1",
+        "ioValue": false
+      }
+    ]
+  },
+  "toolFrames": {
+    "TOOL0": [
+      0,
+      0,
+      0
+    ]
+  },
+  "baseFrames": {
+    "BASE0": [
+      0,
+      0,
+      0
+    ]
+  }
+}

@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -8,15 +8,15 @@
     <ApplicationIcon>assets\logo.ico</ApplicationIcon>
     <AssemblyName>KengaCAD</AssemblyName>
     <RootNamespace>KengaCAD</RootNamespace>
-    <Version>2.5.0</Version>
-    <AssemblyVersion>2.5.0.0</AssemblyVersion>
-    <FileVersion>2.5.0.0</FileVersion>
-    <InformationalVersion>2.5.0</InformationalVersion>
+    <Version>2.6.0</Version>
+    <AssemblyVersion>2.6.0.0</AssemblyVersion>
+    <FileVersion>2.6.0.0</FileVersion>
+    <InformationalVersion>2.6.0</InformationalVersion>
     <Authors>KengaCAD Team</Authors>
     <Company>KengaCAD</Company>
     <Product>KengaCAD Professional</Product>
-    <Description>Профессиональная CAD/CAM система для роботов</Description>
-    <Copyright>Copyright © 2026 KengaCAD Team</Copyright>
+    <Description>РџСЂРѕС„РµСЃСЃРёРѕРЅР°Р»СЊРЅР°СЏ CAD/CAM СЃРёСЃС‚РµРјР° РґР»СЏ СЂРѕР±РѕС‚РѕРІ</Description>
+    <Copyright>Copyright В© 2026 KengaCAD Team</Copyright>
   </PropertyGroup>
 
   <ItemGroup>

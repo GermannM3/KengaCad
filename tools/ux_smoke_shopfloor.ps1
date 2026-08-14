@@ -1,4 +1,4 @@
-# UX smoke: shop-floor logic as a technologist would use it (no GUI clicks required for Core)
+﻿# UX smoke: shop-floor logic as a technologist would use it (no GUI clicks required for Core)
 $ErrorActionPreference = "Stop"
 Add-Type -Path "d:\KengaCAD\KengaCAD.Core\bin\Release\net8.0\KengaCAD.Core.dll"
 
@@ -59,7 +59,7 @@ try {
   Add-Type -AssemblyName UIAutomationTypes
   $root = [System.Windows.Automation.AutomationElement]::RootElement
   $cond = New-Object System.Windows.Automation.PropertyCondition(
-    [System.Windows.Automation.AutomationElement]::NameProperty, "KengaCAD Professional v2.5.0")
+    [System.Windows.Automation.AutomationElement]::NameProperty, "KengaCAD Professional v2.6.0")
   $win = $root.FindFirst([System.Windows.Automation.TreeScope]::Children, $cond)
   if ($win) {
     Write-Host "UIA window found: $($win.Current.Name)"
@@ -73,10 +73,10 @@ try {
       if ($n) { $names += $n }
     }
     Write-Host ("UI buttons sample ({0}): {1}" -f $names.Count, (($names | Select-Object -First 40) -join " | "))
-    $hasProbe = $names -contains "Проверить"
-    $hasFtp = $names -contains "Залить FTP"
-    $hasSpray = ($names -contains "Впрыск ВКЛ") -or ($names -match "Впрыск")
-    Write-Host "UI Цех: Проверить=$hasProbe FTP=$hasFtp Впрыск=$hasSpray"
+    $hasProbe = $names -contains "РџСЂРѕРІРµСЂРёС‚СЊ"
+    $hasFtp = $names -contains "Р—Р°Р»РёС‚СЊ FTP"
+    $hasSpray = ($names -contains "Р’РїСЂС‹СЃРє Р’РљР›") -or ($names -match "Р’РїСЂС‹СЃРє")
+    Write-Host "UI Р¦РµС…: РџСЂРѕРІРµСЂРёС‚СЊ=$hasProbe FTP=$hasFtp Р’РїСЂС‹СЃРє=$hasSpray"
   } else {
     Write-Host "UIA: window not found by title"
   }

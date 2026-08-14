@@ -307,31 +307,36 @@
                         </StackPanel>
                     </Border>
                     
-                    <!-- Панель ЭКСПОРТ -->
+                    <!-- Панель ЭКСПОРТ: Yaskawa primary, остальные вторично -->
                     <Border Grid.Column="3" Padding="8" BorderBrush="#505050" BorderThickness="1,0,0,0">
                         <StackPanel Orientation="Horizontal">
-                            <Button Style="{StaticResource RibbonButtonStyle}" 
+                            <Button Style="{StaticResource RibbonButtonStyle}"
+                                    Click="ExportYaskawa_Click" Content="Yaskawa .jbi"
+                                    Background="#2E7D32" Foreground="White" FontWeight="SemiBold"
+                                    ToolTip="Эталон: INFORM .jbi → Цех → На флешку"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}"
+                                    Click="ShopUsbExport_Click" Content="На флешку"
+                                    Background="#1B5E20" Foreground="White" FontWeight="SemiBold"
+                                    ToolTip="Записать программу на USB"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}"
                                     Click="ExportGCode_Click" Content="G-код"
                                     ToolTip="EXPORT_GCODE - Экспорт в G-код"/>
-                            <Button Style="{StaticResource RibbonButtonStyle}" 
-                                    Click="ExportKRL_Click" Content="KUKA KRL"
+                            <Button Style="{StaticResource RibbonButtonStyle}"
+                                    Click="ExportKRL_Click" Content="KUKA"
                                     ToolTip="Экспорт в KUKA KRL (.krl)"/>
-                            <Button Style="{StaticResource RibbonButtonStyle}" 
-                                    Click="ExportRAPID_Click" Content="ABB RAPID"
+                            <Button Style="{StaticResource RibbonButtonStyle}"
+                                    Click="ExportRAPID_Click" Content="ABB"
                                     ToolTip="Экспорт в ABB RAPID (.mod)"/>
-                            <Button Style="{StaticResource RibbonButtonStyle}" 
-                                    Click="ExportTP_Click" Content="Fanuc TP"
+                            <Button Style="{StaticResource RibbonButtonStyle}"
+                                    Click="ExportTP_Click" Content="Fanuc"
                                     ToolTip="Экспорт в Fanuc TP (.ls)"/>
-                            <Button Style="{StaticResource RibbonButtonStyle}" 
-                                    Click="ExportYaskawa_Click" Content="Yaskawa"
-                                    ToolTip="Экспорт в Yaskawa INFORM (.jbi)"/>
-                            <Button Style="{StaticResource RibbonButtonStyle}" 
-                                    Click="ExportUR_Click" Content="UR Script"
+                            <Button Style="{StaticResource RibbonButtonStyle}"
+                                    Click="ExportUR_Click" Content="UR"
                                     ToolTip="Экспорт в Universal Robots (.urp)"/>
-                            <Button Style="{StaticResource RibbonButtonStyle}" 
+                            <Button Style="{StaticResource RibbonButtonStyle}"
                                     Click="RibbonCommand_Click" Tag="EXPORTCSV" Content="CSV"
                                     ToolTip="Экспорт траектории CSV (RoboCAD)"/>
-                            <Button Style="{StaticResource RibbonButtonStyle}" 
+                            <Button Style="{StaticResource RibbonButtonStyle}"
                                     Click="RibbonCommand_Click" Tag="IMPORTCSV" Content="CSV→"
                                     ToolTip="Импорт траектории из CSV"/>
                         </StackPanel>
@@ -502,25 +507,26 @@
                     <!-- Цех: флешка (основной путь) + LAN/FTP (если есть сеть) -->
                     <Border Grid.Row="2" Background="#1E2A22" BorderBrush="#3B5240" BorderThickness="0,1,0,0" Padding="6">
                         <StackPanel>
-                            <TextBlock Text="Цех — на робота" FontWeight="SemiBold" FontSize="11" Margin="0,0,0,4"/>
-                            <TextBlock Text="Основной путь: Экспорт → На флешку → USB в терминал. Сеть/FTP — если есть LAN."
+                            <TextBlock Text="Цех — Yaskawa / флешка" FontWeight="SemiBold" FontSize="11" Margin="0,0,0,4"/>
+                            <TextBlock Text="1) На флешку → 2) USB в YRC1000 → 3) Ex. Memory → Load .JBI → JOB"
                                        FontSize="9" Foreground="#8A9099" TextWrapping="Wrap" Margin="0,0,0,6"/>
                             <ComboBox x:Name="ShopBrandCombo" Margin="0,0,0,4" FontSize="10"
                                       Background="#161A1F" Foreground="#E6E6E6" BorderBrush="#3B414A"
-                                      SelectionChanged="ShopBrandCombo_SelectionChanged">
-                                <ComboBoxItem Content="KUKA" IsSelected="True"/>
+                                      SelectionChanged="ShopBrandCombo_SelectionChanged"
+                                      ToolTip="Эталон MVP — Yaskawa; другие бренды — после рабочего GP25">
+                                <ComboBoxItem Content="Yaskawa" IsSelected="True"/>
+                                <ComboBoxItem Content="KUKA"/>
                                 <ComboBoxItem Content="ABB"/>
                                 <ComboBoxItem Content="Fanuc"/>
-                                <ComboBoxItem Content="Yaskawa"/>
                                 <ComboBoxItem Content="UR"/>
                             </ComboBox>
                             <WrapPanel Margin="0,0,0,6">
                                 <Button Content="На флешку" Padding="10,4" Margin="0,0,4,4" FontSize="11"
                                         Background="#2E7D32" Foreground="White" FontWeight="SemiBold"
                                         Click="ShopUsbExport_Click"
-                                        ToolTip="Записать программу на USB (ноут → флешка → терминал)"/>
+                                        ToolTip="Записать .jbi на USB (ноут → флешка → YRC1000)"/>
                                 <Button Content="Экспорт в файл…" Padding="8,3" Margin="0,0,4,4" FontSize="10"
-                                        Click="ShopExportProgram_Click" ToolTip="Сохранить .src/.mod/.ls куда угодно"/>
+                                        Click="ShopExportProgram_Click" ToolTip="Сохранить .jbi/.src/.mod куда угодно"/>
                             </WrapPanel>
                             <Expander Header="Сеть / FTP (необязательно)" FontSize="10" Foreground="#C8CDD4"
                                       IsExpanded="False" Margin="0,0,0,4">
@@ -554,9 +560,9 @@
                                                  ToolTip="Пароль FTP"/>
                                     </Grid>
                                     <TextBox x:Name="ShopRemoteDirTextBox" Margin="0,0,0,4"
-                                             Text="/R1/Program" FontSize="10" Padding="4,2"
+                                             Text="/" FontSize="10" Padding="4,2"
                                              Background="#161A1F" Foreground="#E6E6E6" BorderBrush="#3B414A"
-                                             ToolTip="Каталог на контроллере (KUKA: /R1/Program …)"/>
+                                             ToolTip="Каталог на контроллере (Yaskawa: / …)"/>
                                     <WrapPanel>
                                         <Button Content="Проверить" Padding="8,3" Margin="0,0,4,4" FontSize="10"
                                                 Click="ShopProbe_Click" ToolTip="Проверить IP:порт в LAN"/>
@@ -573,7 +579,7 @@
                                 </StackPanel>
                             </Expander>
                             <TextBlock x:Name="ShopStatusText" FontSize="9" Foreground="#8A9099"
-                                       Text="Вставьте флешку → «На флешку»" TextWrapping="Wrap"/>
+                                       Text="GP25 готов → «На флешку» → YRC1000 Load" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
 

@@ -7,21 +7,37 @@
 [![Android](https://img.shields.io/badge/Android-APK-3DDC84?style=flat-square&logo=android)](https://github.com/GermannM3/KengaCad/releases/latest)
 [![.NET](https://img.shields.io/badge/.NET-8%20%2B%209-512BD4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com/)
 
-**Офлайн-программирование промышленных роботов — 2D/3D-траектории, симуляция ячейки, экспорт KRL, RAPID, Fanuc TP, UR, Yaskawa, G-code.**
+**Офлайн-программирование промышленных роботов — от точек в 3D до флешки в шкаф.**
 
 ![KengaCAD Professional — баннер](docs/assets/readme-banner.png)
 
-KengaCAD — программа для офлайн-программирования промышленных роботов. Рисуешь траекторию в 2D или 3D, задаёшь точки программы, смотришь симуляцию в ячейке, выгружаешь код под **KUKA**, **ABB**, **Fanuc**, **UR**, **Yaskawa** или G-code.
+KengaCAD — программа для офлайн-программирования промышленных роботов. Рисуешь траекторию, задаёшь точки, смотришь симуляцию в ячейке, выгружаешь код на USB.
 
-Паритет с OEM/RoboDK (честная таблица): [`docs/OEM_PARITY.md`](docs/OEM_PARITY.md) · подпись для продаж: [`docs/CODE_SIGNING_PRODUCTION.md`](docs/CODE_SIGNING_PRODUCTION.md)
+Сейчас эталон end-to-end — **Yaskawa Motoman GP25** → INFORM `.jbi` → флешка → YRC1000. Остальные бренды (KUKA, ABB, Fanuc, UR) уже в экспорте, но расширяем после рабочего пути на одном роботе. План: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 | Платформа | Версия | Что это |
 |-----------|--------|---------|
-| **Linux Astra / Ред ОС** | factory | Portable PyQt + док **«Цех»**: IP, впрыск, FTP на шкаф |
-| **Windows (WPF)** | office / цех Win | Полный CAD, OPC UA, multi-robot, «Цех» |
-| **Android (MAUI)** | companion | Jog, Экспорт+ с IO, FTP, UR Dashboard |
+| **Windows (WPF)** | office / цех Win | Полный CAD, демо-ячейка GP25, «На флешку» |
+| **Linux Astra / Ред ОС** | factory | Portable PyQt + док **«Цех»**: IP, впрыск, FTP |
+| **Android (MAUI)** | companion | Jog, Экспорт+, FTP, UR Dashboard |
 
 > **Скачать:** [github.com/GermannM3/KengaCad/releases](https://github.com/GermannM3/KengaCad/releases/latest)
+
+---
+
+## Скриншоты
+
+### 3D-ячейка GP25 + стол + траектория
+
+![3D: Motoman GP25, стол, waypoints](docs/assets/screenshot-3d-gp25.png)
+
+### Цех — «На флешку» (Yaskawa / YRC1000)
+
+![Панель Цех: На флешку](docs/assets/screenshot-shop-usb.png)
+
+### Jog и программные точки
+
+![Jog-пульт и сетка точек](docs/assets/screenshot-jog-points.png)
 
 ---
 
@@ -36,23 +52,29 @@ KengaCAD — программа для офлайн-программирован
 | `KengaCAD_Professional_*_macos_portable.tar.gz` | macOS | PyQt-клиент |
 | `KengaCAD_Professional_*_android.apk` | Android | Jog + экспорт, не полный CAD |
 
-Актуальная версия: **v2.5.0**. Новый релиз — тег `v*` → GitHub Actions собирает все артефакты автоматически.
+Актуальная версия: **v2.6.0**. Новый релиз — тег `v*` → GitHub Actions собирает все артефакты автоматически.
 
-**v2.5.0:** workspace **2D / 3D / Split**, **EXTRUDE** контура в ячейку, вкладка **AI CAD** (свой endpoint / key / model), **На флешку**. Доки: [`docs/AI_CAD.md`](docs/AI_CAD.md), [`docs/WORKSPACE_2D3D.md`](docs/WORKSPACE_2D3D.md).
+### v2.6.0 — цеховой MVP на GP25
+
+- Старт сразу с **Motoman GP25** + стол + 4 демо-точки (можно бить «На флешку» без ручной сборки)
+- INFORM `.jbi`: MOVJ / MOVL, инвариантные десятичные (ru-RU)
+- Teach по double-click: Z = верх стола / TCP, не пол
+- Валидация reach/collision перед USB
+- Чеклист в README на флешке: USB → Ex. Memory → Load → JOB
+- Архитектура Yaskawa-first: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · образец ячейки: [`docs/samples/gp25_demo.kengacell`](docs/samples/gp25_demo.kengacell)
+
+**v2.5.0:** workspace **2D / 3D / Split**, **EXTRUDE**, вкладка **AI CAD**, USB shop path. Доки: [`docs/AI_CAD.md`](docs/AI_CAD.md), [`docs/WORKSPACE_2D3D.md`](docs/WORKSPACE_2D3D.md).
 
 ---
 
-## С ноутбука в цехе (Astra / Ред ОС / Windows)
+## С ноутбука в цехе (1 минута на GP25)
 
-На заводе чаще **Linux**. Сценарий:
+1. Запуск Windows-клиента → в сцене уже GP25, стол и точки.
+2. При необходимости: jog справа → **Добавить текущую TCP**.
+3. Слева **Цех** → бренд **Yaskawa** → **На флешку**.
+4. Флешка в шкаф YRC1000 → Ex. Memory → Load → `.JBI` → JOB (сначала T1).
 
-1. Ноутбук в **той же сети**, что и шкаф робота.
-2. Блок **«Цех»** (Linux: док слева «Цех (Linux)»; Windows: панель слева) → IP → **Проверить**.
-3. Траектория + **Впрыск ВКЛ/ВЫКЛ**.
-4. **На флешку** (основной путь) или **Экспорт+** → FTP при наличии LAN.
-
-- Отечественный Linux: [`docs/LINUX.md`](docs/LINUX.md)
-- Общий порядок: [`docs/SHOP_FLOOR.md`](docs/SHOP_FLOOR.md)
+Подробнее: [`docs/SHOP_FLOOR.md`](docs/SHOP_FLOOR.md) · Linux: [`docs/LINUX.md`](docs/LINUX.md)
 
 ---
 
@@ -61,7 +83,7 @@ KengaCAD — программа для офлайн-программирован
 1. Скачай **`Setup.exe`** с [Releases](https://github.com/GermannM3/KengaCad/releases/latest).
 2. Запусти. SmartScreen на неподписанном exe — «Подробнее» → «Выполнить в любом случае», или возьми ZIP.
 3. В меню Пуск появится **KengaCAD Professional**.
-4. При первом запуске откроется мастер на 4 шага (робот → IP цеха → подсказки). В 3D сразу появится демо-робот.
+4. При первом запуске — мастер; в 3D сразу эталон GP25 и демо-ячейка.
 
 **Минимум:** Windows 10/11 x64 · 4 ГБ RAM · видеокарта с 3D
 
@@ -71,14 +93,14 @@ KengaCAD — программа для офлайн-программирован
 
 | Действие | Где |
 |----------|-----|
-| Выбор робота (KUKA, ABB, «Демо»…) | Вкладка **Робот** → «Загрузить» |
-| Движение TCP | Jog-пульт справа, ползунки или X/Y/Z |
-| Чертёж LINE, CIRCLE, POLYLINE | Вкладка **Главная**, клики на 2D-поле |
-| Стол, конвейер, второй робот | Вкладка **Симуляция** |
-| Точки P001, P002… | Jog → «Добавить текущую TCP» |
-| MoveL / MoveJ, симуляция | Кнопки на jog-пульте → «Старт» |
-| Экспорт KRL, RAPID, TP, UR, Yaskawa | Лента **Экспорт** или блок **«Цех» → Экспорт+** |
-| Сохранение проекта | `.kengacad`; DXF открывается и сохраняется |
+| Эталон GP25 (уже загружен) | Вкладка **Робот** / first-run |
+| Движение TCP | Jog справа, ползунки или X/Y/Z |
+| Точки P001… | «Добавить текущую TCP» или double-click по столу |
+| Чертёж LINE, CIRCLE | Вкладка **Главная**, 2D-поле |
+| Стол / конвейер | Вкладка **Симуляция** |
+| **На флешку** (.jbi) | Лента **Экспорт** или блок **Цех** |
+| Другие бренды | Лента Экспорт (KUKA / ABB / Fanuc / UR) |
+| Сохранение проекта | `.kengacad`; ячейка — `.kengacell` |
 
 Командная строка внизу: `LINE`, `CIRCLE`, `ZOOM`, `ESC` — отмена.
 
@@ -93,7 +115,7 @@ KengaCAD — программа для офлайн-программирован
 **Linux (завод):**
 
 ```bash
-tar xzf KengaCAD_Professional_2.5.0_linux-x64_portable.tar.gz
+tar xzf KengaCAD_Professional_2.6.0_linux-x64_portable.tar.gz
 cd распакованная_папка
 chmod +x install.sh run.sh && ./install.sh && ./run.sh
 ```
@@ -103,7 +125,7 @@ chmod +x install.sh run.sh && ./install.sh && ./run.sh
 **macOS:**
 
 ```bash
-tar xzf KengaCAD_Professional_2.5.0_macos_portable.tar.gz
+tar xzf KengaCAD_Professional_2.6.0_macos_portable.tar.gz
 chmod +x install.sh run.sh KengaCAD.command && ./install.sh && ./KengaCAD.command
 ```
 
@@ -111,33 +133,36 @@ chmod +x install.sh run.sh KengaCAD.command && ./install.sh && ./KengaCAD.comman
 
 ## Android
 
-APK в Releases: jog, TCP, точки, **Экспорт+** (KRL/RAPID/Fanuc/Yaskawa/UR с впрыском), FTP-загрузка, UR Dashboard.
+APK в Releases: jog, TCP, точки, **Экспорт+** (с впрыском), FTP, UR Dashboard.
 
 ### Установка (если система блокирует)
 
-1. Скачай `KengaCAD_Professional_*_android.apk` **с телефона** через браузер (не с ПК на карту без разрешений).
-2. Настройки → Приложения → Специальный доступ → **Установка неизвестных приложений** → разреши для **Chrome / Файлы / Загрузки**.
-3. Google Play Защита → открой Play Store → профиль → Play Защита → **отключи проверку приложений** на время установки (потом можно включить обратно).
-4. APK v2.5.0 подписан **release-keystore** (не debug). Старые debug-сборки телефоны часто отклоняют молча.
-5. Запасной путь с ПК: `adb install -r KengaCAD_Professional_2.5.0_android.apk`
+1. Скачай `KengaCAD_Professional_*_android.apk` **с телефона** через браузер.
+2. Настройки → Специальный доступ → **Установка неизвестных приложений** → разреши для браузера/файлов.
+3. Play Защита можно временно отключить на установку.
+4. APK v2.6.0 подписан **release-keystore**.
+5. Запасной путь: `adb install -r KengaCAD_Professional_2.6.0_android.apk`
 
 ### Связь с роботом в цехе
 
-Телефон и контроллер в **одной Wi‑Fi/LAN**. Вкладка **Связь**: IP → порт → «Проверить порт» → сохранить профиль. На **Jog**: **Экспорт+** (с впрыском DO3) → **↑ FTP** (KUKA/ABB/Fanuc/Yaskawa) или UR Dashboard на вкладке «Связь». OPC UA / полный I/O — в Windows-версии.
+Телефон и контроллер в **одной Wi‑Fi/LAN**. Вкладка **Связь**: IP → «Проверить порт». На **Jog**: **Экспорт+** → **↑ FTP**.
 
 ---
 
-## Матрица возможностей (v2.5.0)
+## Матрица возможностей (v2.6.0)
 
 | Функция | Windows WPF | Linux PyQt | Android |
 |---------|:-----------:|:----------:|:-------:|
+| Демо-ячейка GP25 → USB .jbi | ✅ | частично | — |
 | 2D CAD / полилинии | ✅ | ✅ | — |
 | 3D робот + jog | ✅ | ✅ | jog |
-| Блок «Цех» (IP, FTP) | ✅ | ✅ | ✅ |
+| Блок «Цех» (IP, FTP, флешка) | ✅ | ✅ | ✅ |
 | Экспорт+ с IO (впрыск) | ✅ | ✅ | ✅ |
 | KUKA / ABB / Fanuc / UR / Yaskawa | ✅ | ✅ | ✅ |
 | OPC UA | ✅ | частично | — |
 | First-run wizard | ✅ | — | — |
+
+Паритет с OEM/RoboDK: [`docs/OEM_PARITY.md`](docs/OEM_PARITY.md) · подпись: [`docs/CODE_SIGNING_PRODUCTION.md`](docs/CODE_SIGNING_PRODUCTION.md)
 
 ---
 
@@ -148,6 +173,12 @@ git clone https://github.com/GermannM3/KengaCad.git
 cd KengaCad
 dotnet build KengaCAD.slnx -c Release
 .\build_installer_professional.ps1   # Setup + ZIP
+```
+
+Проверка эталона:
+
+```powershell
+dotnet run --project tools/YaskawaSmoke/YaskawaSmoke.csproj -c Release
 ```
 
 Android APK: `.\scripts\sync_mobile_config.ps1` → `dotnet publish KengaCAD.Mobile\ ... -f net9.0-android`
@@ -162,16 +193,16 @@ Android APK: `.\scripts\sync_mobile_config.ps1` → `dotnet publish KengaCAD.Mob
 
 | Файл | Назначение |
 |------|------------|
-| `robots.json` | Модели роботов, DH-параметры |
+| `robots.json` | Модели роботов, DH-параметры (эталон `yaskawa_gp25`) |
 | `postprocessors.json` | Шаблоны постпроцессоров |
-| `templates/*.sbn` | KRL, RAPID и др. |
+| `templates/*.sbn` | INFORM, KRL, RAPID и др. |
 | `settings.json` | Пути FreeCAD (STEP) и ODA (DWG) |
 
 ---
 
 ## OPC UA и I/O
 
-Блок **Сигналы I/O** в левой панели · endpoint `opc.tcp://localhost:4840` · кнопка **OPC** · NodeId для PLC
+Блок **Сигналы I/O** в левой панели · endpoint `opc.tcp://localhost:4840` · кнопка **OPC**
 
 ---
 
@@ -183,7 +214,8 @@ KengaCAD.Core/      Роботы, постпроцессоры (Scriban 7.x)
 KengaCAD.Mobile/    MAUI Android
 _legacy/            PyQt для Linux/macOS
 installers/         Inno Setup, AppImage
-docs/               Документация
+docs/               Документация + скриншоты + samples
+tools/YaskawaSmoke/ Smoke эталона GP25
 ```
 
 ---

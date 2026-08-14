@@ -38,8 +38,9 @@ namespace KengaCAD
 
                 double speed = speedOverride > 0 ? speedOverride :
                     cfg.TryGetValue("default_speed_mms", out var sp) ? sp.GetDouble() : 100.0;
-                scriptObj.Add("speed_mms", speed);
-                scriptObj.Add("date", DateTime.Now.ToString("yyyy/MM/dd HH:mm", System.Globalization.CultureInfo.InvariantCulture));
+                var inv = System.Globalization.CultureInfo.InvariantCulture;
+                scriptObj.Add("speed_mms", speed.ToString("F1", inv));
+                scriptObj.Add("date", DateTime.Now.ToString("yyyy/MM/dd HH:mm", inv));
                 scriptObj.Add("points", BuildPointList(points));
 
                 var context = new TemplateContext();
@@ -56,15 +57,23 @@ namespace KengaCAD
 
         private static List<object> BuildPointList(IReadOnlyList<TrajectoryPoint> points)
         {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
             var list = new List<object>(points.Count);
             foreach (var pt in points)
             {
                 var q = pt.Quaternion;
                 list.Add(new
                 {
-                    x = pt.X, y = pt.Y, z = pt.Z,
-                    rx = pt.Rx, ry = pt.Ry, rz = pt.Rz,
-                    q1 = q.Q1, q2 = q.Q2, q3 = q.Q3, q4 = q.Q4
+                    x = pt.X.ToString("F3", inv),
+                    y = pt.Y.ToString("F3", inv),
+                    z = pt.Z.ToString("F3", inv),
+                    rx = pt.Rx.ToString("F3", inv),
+                    ry = pt.Ry.ToString("F3", inv),
+                    rz = pt.Rz.ToString("F3", inv),
+                    q1 = q.Q1.ToString("F6", inv),
+                    q2 = q.Q2.ToString("F6", inv),
+                    q3 = q.Q3.ToString("F6", inv),
+                    q4 = q.Q4.ToString("F6", inv)
                 });
             }
             return list;

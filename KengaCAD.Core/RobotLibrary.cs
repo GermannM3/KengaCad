@@ -40,7 +40,7 @@ namespace KengaCAD
                 var m when m.Contains("ABB") => ((byte)255, (byte)50, (byte)50),
                 var m when m.Contains("FANUC") => ((byte)255, (byte)210, (byte)0),
                 var m when m.Contains("UR") || m.Contains("UNIVERSAL") => ((byte)30, (byte)90, (byte)180),
-                var m when m.Contains("YASKAWA") => ((byte)0, (byte)140, (byte)70),
+                var m when m.Contains("YASKAWA") || m.Contains("MOTOMAN") => ((byte)255, (byte)196, (byte)0),
                 _ => ((byte)200, (byte)200, (byte)210)
             };
             double[] radii = { 70, 55, 48, 40, 32, 28, 22 };
