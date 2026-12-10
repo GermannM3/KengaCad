@@ -16,6 +16,8 @@ public static class ProgramValidator
         var dh = robot.DhParams.Length >= 6 ? robot.DhParams : RobotKinematics.DefaultDh;
 
         var traj = new List<(double X, double Y, double Z)>();
+        // Последовательность достижимых поз для проверки коллизий вдоль движения.
+        var seq = new List<(string Type, ProgramWaypoint Wp, double[] Q)>();
         foreach (var op in operations)
         {
             var t = (op.Type ?? "").ToUpperInvariant();
@@ -41,6 +43,7 @@ public static class ProgramValidator
             else if (reach.JointsDeg != null)
             {
                 seedJoints = reach.JointsDeg;
+                seq.Add((t, wp, reach.JointsDeg));
                 var sing = RobotKinematics.CheckSingularity(seedJoints, dh);
                 if (sing.Singular)
                 {
@@ -89,8 +92,78 @@ public static class ProgramValidator
         if (self.Count > 0)
             report.Warnings.Add($"Self-collision links: {self.Count}");
 
+        // Коллизии вдоль движения (а не только в путевых точках).
+        SweepSegments(seq, dh, robot, obstacles, report, blockOnCollision);
+
         report.EstimatedCycleTimeSec = EstimateCycleTime(waypoints, operations);
         return report;
+    }
+
+    /// <summary>
+    /// Проверка коллизий вдоль сегментов движения. MoveL интерполируется в декартовом
+    /// пространстве (IK от предыдущей позы), MoveJ — в пространстве суставов. Так
+    /// ловится «проход сквозь» препятствие между путевыми точками, который проверка
+    /// только по точкам пропускала.
+    /// </summary>
+    private static void SweepSegments(
+        List<(string Type, ProgramWaypoint Wp, double[] Q)> seq,
+        IReadOnlyList<DhParams> dh,
+        RobotDefinition robot,
+        IReadOnlyList<AabbObstacle> obstacles,
+        ValidationReport report,
+        bool blockOnCollision)
+    {
+        for (int i = 1; i < seq.Count; i++)
+        {
+            var a = seq[i - 1];
+            var b = seq[i];
+            bool cartesian = b.Type == "MOVEL";
+            double dist = Math.Sqrt(
+                Math.Pow(b.Wp.X - a.Wp.X, 2) + Math.Pow(b.Wp.Y - a.Wp.Y, 2) + Math.Pow(b.Wp.Z - a.Wp.Z, 2));
+            int steps = cartesian ? Math.Clamp((int)Math.Ceiling(dist / 25.0), 4, 20) : 8;
+            var prevQ = a.Q;
+            for (int s = 1; s < steps; s++)
+            {
+                double t = s / (double)steps;
+                double[] q;
+                if (cartesian)
+                {
+                    var target = (
+                        a.Wp.X + (b.Wp.X - a.Wp.X) * t,
+                        a.Wp.Y + (b.Wp.Y - a.Wp.Y) * t,
+                        a.Wp.Z + (b.Wp.Z - a.Wp.Z) * t);
+                    if (!RobotKinematics.SolveIkPosition(
+                            target, prevQ, dh, robot.JointMin, robot.JointMax, out q,
+                            maxIterations: 40, posEpsMm: 5.0))
+                        break; // не сошлись — не выдумываем коллизию
+                }
+                else
+                {
+                    q = new double[RobotKinematics.NumJoints];
+                    for (int j = 0; j < q.Length; j++) q[j] = a.Q[j] + (b.Q[j] - a.Q[j]) * t;
+                }
+
+                var fk = RobotKinematics.FkFull(q, dh);
+                var hits = CoreCollision.CheckLinksVsObstaclesObb(fk.LinkPositions, obstacles);
+                if (hits.Count > 0)
+                {
+                    report.CollisionCount += hits.Count;
+                    var h = hits[0];
+                    string msg = $"Коллизия по пути P{a.Wp.Index}→P{b.Wp.Index}: {h.Message}";
+                    if (blockOnCollision) report.Errors.Add(msg);
+                    else report.Warnings.Add(msg);
+                    report.Hits.Add(new ValidationHit
+                    {
+                        Kind = "collision",
+                        Message = msg,
+                        Step = b.Wp.Index,
+                        X = h.X, Y = h.Y, Z = h.Z
+                    });
+                    break;
+                }
+                prevQ = q;
+            }
+        }
     }
 
     private static ProgramWaypoint? FindWp(IReadOnlyList<ProgramWaypoint> wps, int index)
