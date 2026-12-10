@@ -1,0 +1,250 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Windows.Media;
+using SkiaSharp;
+
+namespace KengaCAD.CadTests;
+
+/// <summary>
+/// Round-trip DXF: экспорт сущностей → импорт обязан вернуть ту же геометрию,
+/// слои и цвета. Это путь «открыть чертёж из AutoCAD / сохранить обратно».
+/// </summary>
+public class DxfRoundTripTests
+{
+    private static string TempDxf() => Path.Combine(Path.GetTempPath(), $"kenga_{Guid.NewGuid():N}.dxf");
+
+    /// <summary>Экспортирует и тут же читает обратно.</summary>
+    private static List<CadEntity> RoundTrip(IEnumerable<CadEntity> entities)
+    {
+        string path = TempDxf();
+        try
+        {
+            NetDxfIO.Export(path, entities);
+            return NetDxfIO.Import(path);
+        }
+        finally { if (File.Exists(path)) File.Delete(path); }
+    }
+
+    private static readonly Color Red = Color.FromRgb(255, 0, 0);
+    private static readonly Color Green = Color.FromRgb(0, 200, 0);
+
+    [Fact]
+    public void Line_GeometrySurvives()
+    {
+        var back = RoundTrip(new List<CadEntity>
+        {
+            new LineEntity(new SKPoint(10, 20), new SKPoint(130.5f, -45.25f), Red, "0")
+        });
+        var line = Assert.IsType<LineEntity>(Assert.Single(back));
+        Assert.Equal(10, line.Start.X, 3);
+        Assert.Equal(20, line.Start.Y, 3);
+        Assert.Equal(130.5f, line.End.X, 3);
+        Assert.Equal(-45.25f, line.End.Y, 3);
+    }
+
+    [Fact]
+    public void Line_LayerSurvives()
+    {
+        var back = RoundTrip(new List<CadEntity>
+        {
+            new LineEntity(new SKPoint(0, 0), new SKPoint(10, 0), Red, "Контур")
+        });
+        var line = Assert.IsType<LineEntity>(Assert.Single(back));
+        Assert.Equal("Контур", line.Layer);
+    }
+
+    [Fact]
+    public void Line_ColorSurvives()
+    {
+        var back = RoundTrip(new List<CadEntity>
+        {
+            new LineEntity(new SKPoint(0, 0), new SKPoint(10, 0), Red, "0")
+        });
+        var line = Assert.IsType<LineEntity>(Assert.Single(back));
+        Assert.Equal(Red, line.Color);
+    }
+
+    [Fact]
+    public void Circle_GeometryAndColorSurvive()
+    {
+        var back = RoundTrip(new List<CadEntity>
+        {
+            new CircleEntity(new SKPoint(25, -7.5f), 12.25f, Green, "0")
+        });
+        var c = Assert.IsType<CircleEntity>(Assert.Single(back));
+        Assert.Equal(25, c.Center.X, 3);
+        Assert.Equal(-7.5f, c.Center.Y, 3);
+        Assert.Equal(12.25f, c.Radius, 3);
+        Assert.Equal(Green, c.Color);
+    }
+
+    [Fact]
+    public void Arc_AnglesSurvive()
+    {
+        var back = RoundTrip(new List<CadEntity>
+        {
+            new ArcEntity(new SKPoint(0, 0), 50, 30, 90, Red, "0")
+        });
+        var a = Assert.IsType<ArcEntity>(Assert.Single(back));
+        Assert.Equal(50, a.Radius, 3);
+        Assert.Equal(30, a.StartAngle, 2);
+        Assert.Equal(90, a.SweepAngle, 2);
+    }
+
+    [Fact]
+    public void Arc_ClockwiseSurvives()
+    {
+        // Дуга «по часовой» (отрицательный sweep). В DXF дуга всегда CCW, поэтому
+        // после round-trip сохраняется тот же сектор (концы и радиус), но обход
+        // становится против часовой. Проверяем именно геометрию, а не знак sweep.
+        var src = new ArcEntity(new SKPoint(0, 0), 40, 120, -90, Red, "0");
+        var back = RoundTrip(new List<CadEntity> { src });
+        var a = Assert.IsType<ArcEntity>(Assert.Single(back));
+
+        Assert.Equal(40, a.Radius, 3);
+
+        // Концы исходной и восстановленной дуги совпадают как множество.
+        static float Norm(float deg) => ((deg % 360) + 360) % 360;
+        var srcEnds = new[] { Norm(src.StartAngle), Norm(src.StartAngle + src.SweepAngle) };
+        var backEnds = new[] { Norm(a.StartAngle), Norm(a.StartAngle + a.SweepAngle) };
+        Array.Sort(srcEnds);
+        Array.Sort(backEnds);
+        Assert.Equal(srcEnds[0], backEnds[0], 2);
+        Assert.Equal(srcEnds[1], backEnds[1], 2);
+    }
+
+    [Fact]
+    public void Polyline_PointsSurvive()
+    {
+        var pts = new List<SKPoint> { new(0, 0), new(10, 0), new(10, 10), new(0, 10) };
+        var back = RoundTrip(new List<CadEntity> { new PolylineEntity(pts, Red, "0") });
+        var pl = Assert.IsType<PolylineEntity>(Assert.Single(back));
+        Assert.Equal(4, pl.Points.Count);
+        Assert.Equal(10, pl.Points[2].Y, 3);
+    }
+
+    [Fact]
+    public void Polyline_ClosedFlagSurvives()
+    {
+        var pts = new List<SKPoint> { new(0, 0), new(10, 0), new(10, 10) };
+        var src = new PolylineEntity(pts, Red, "0") { IsClosed = true };
+        var back = RoundTrip(new List<CadEntity> { src });
+        var pl = Assert.IsType<PolylineEntity>(Assert.Single(back));
+        Assert.True(pl.IsClosed, "замкнутость полилинии потеряна при записи DXF");
+    }
+
+    [Fact]
+    public void Rectangle_GeometrySurvives()
+    {
+        var back = RoundTrip(new List<CadEntity>
+        {
+            new RectangleEntity(new SKPoint(100, 200), new SKPoint(300, 450), Red, "0")
+        });
+        // Прямоугольник в DXF — замкнутая полилиния (как RECTANG в AutoCAD).
+        var pl = Assert.IsType<PolylineEntity>(Assert.Single(back));
+        Assert.True(pl.IsClosed);
+        pl.GetBounds(out float minX, out float minY, out float maxX, out float maxY);
+        Assert.Equal(100, minX, 2);
+        Assert.Equal(200, minY, 2);
+        Assert.Equal(300, maxX, 2);
+        Assert.Equal(450, maxY, 2);
+    }
+
+    [Fact]
+    public void Text_ContentPositionHeightAndLayerSurvive()
+    {
+        var back = RoundTrip(new List<CadEntity>
+        {
+            new TextEntity(new SKPoint(50, 60), "Отверстие Ø12", Red, "Размеры", 7.5f)
+        });
+        var t = Assert.IsType<TextEntity>(Assert.Single(back));
+        Assert.Equal("Отверстие Ø12", t.Text);
+        Assert.Equal(50, t.Position.X, 3);
+        Assert.Equal(60, t.Position.Y, 3);
+        Assert.Equal(7.5f, t.Height, 2);
+        Assert.Equal("Размеры", t.Layer);
+    }
+
+    [Fact]
+    public void Dimensions_AreNotSilentlyDropped()
+    {
+        var back = RoundTrip(new List<CadEntity>
+        {
+            new DimLinearEntity(new SKPoint(0, 0), new SKPoint(100, 0), new SKPoint(50, 20), Red, "Размеры"),
+            new DimRadiusEntity(new SKPoint(200, 0), 25, new SKPoint(220, 20), Red, "Размеры"),
+        });
+        // Линейный и радиусный размеры должны остаться размерами, а не исчезнуть.
+        Assert.Contains(back, e => e is DimLinearEntity);
+        Assert.Contains(back, e => e is DimRadiusEntity);
+    }
+
+    [Fact]
+    public void ManyEntities_AllSurviveAndLayersAreNotDuplicated()
+    {
+        string path = TempDxf();
+        try
+        {
+            var entities = new List<CadEntity>();
+            for (int i = 0; i < 40; i++)
+                entities.Add(new LineEntity(new SKPoint(i, 0), new SKPoint(i, 10), Red, $"Layer{i % 4}"));
+            entities.Add(new CircleEntity(new SKPoint(0, 0), 5, Green, "Layer0"));
+
+            NetDxfIO.Export(path, entities);
+            var back = NetDxfIO.Import(path);
+            Assert.Equal(entities.Count, back.Count);
+            Assert.Equal(4, back.Select(e => e.Layer).Distinct().Count());
+        }
+        finally { if (File.Exists(path)) File.Delete(path); }
+    }
+
+    [Fact]
+    public void EmptyDocument_IsValid()
+    {
+        string path = TempDxf();
+        try
+        {
+            NetDxfIO.Export(path, new List<CadEntity>());
+            Assert.True(File.Exists(path));
+            Assert.Empty(NetDxfIO.Import(path));
+        }
+        finally { if (File.Exists(path)) File.Delete(path); }
+    }
+
+    [Fact]
+    public void NativeDocument_RoundTripsAllEntityKinds()
+    {
+        // Родной формат (.kenga) обязан сохранять все типы, включая размеры и замкнутость.
+        var entities = new List<CadEntity>
+        {
+            new LineEntity(new SKPoint(0, 0), new SKPoint(10, 5), Red, "0"),
+            new CircleEntity(new SKPoint(1, 2), 3, Green, "1"),
+            new ArcEntity(new SKPoint(0, 0), 9, 10, 45, Red, "2"),
+            new RectangleEntity(new SKPoint(0, 0), new SKPoint(4, 6), Red, "3"),
+            new PolylineEntity(new List<SKPoint> { new(0, 0), new(1, 1) }, Red, "4") { IsClosed = false },
+            new PolylineEntity(new List<SKPoint> { new(0, 0), new(4, 0), new(4, 4) }, Green, "4b", isClosed: true),
+            new TextEntity(new SKPoint(1, 1), "Текст", Red, "5", 12),
+            new DimLinearEntity(new SKPoint(0, 0), new SKPoint(5, 0), new SKPoint(2, 3), Red, "6"),
+            new DimRadiusEntity(new SKPoint(0, 0), 7, new SKPoint(5, 5), Red, "7"),
+        };
+        string path = Path.Combine(Path.GetTempPath(), $"kenga_{Guid.NewGuid():N}.kenga");
+        try
+        {
+            CadDocumentIO.SaveNative(path, entities, new List<CadBlockDefinition>());
+            var (back, _) = CadDocumentIO.LoadNative(path);
+            Assert.Equal(entities.Count, back.Count);
+            Assert.Contains(back, e => e is DimLinearEntity);
+            Assert.Contains(back, e => e is DimRadiusEntity);
+            var text = Assert.IsType<TextEntity>(back.First(e => e is TextEntity));
+            Assert.Equal("Текст", text.Text);
+
+            // Замкнутость обязана пережить сохранение в .kenga, иначе контур превращается в разомкнутую цепочку.
+            var polylines = back.OfType<PolylineEntity>().ToList();
+            Assert.Equal(2, polylines.Count);
+            Assert.False(polylines[0].IsClosed);
+            Assert.True(polylines[1].IsClosed);
+        }
+        finally { if (File.Exists(path)) File.Delete(path); }
+    }
+}

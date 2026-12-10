@@ -162,14 +162,21 @@ namespace KengaCAD
     {
         public List<SKPoint> Points { get; }
 
-        public PolylineEntity(List<SKPoint> points, Color color, string layer)
+        /// <summary>
+        /// Замкнута ли полилиния (последняя точка соединена с первой). Без этого
+        /// признака замкнутый контур из DXF превращался в разомкнутую цепочку.
+        /// </summary>
+        public bool IsClosed { get; set; }
+
+        public PolylineEntity(List<SKPoint> points, Color color, string layer, bool isClosed = false)
         {
             Points = new List<SKPoint>(points);
             Color = color;
             Layer = layer;
+            IsClosed = isClosed;
         }
 
-        public override CadEntity Clone() => new PolylineEntity(Points, Color, Layer);
+        public override CadEntity Clone() => new PolylineEntity(Points, Color, Layer, IsClosed);
 
         public override void GetBounds(out float minX, out float minY, out float maxX, out float maxY)
         {
@@ -195,6 +202,8 @@ namespace KengaCAD
             };
             for (int i = 0; i < Points.Count - 1; i++)
                 canvas.DrawLine(Points[i], Points[i + 1], paint);
+            if (IsClosed)
+                canvas.DrawLine(Points[^1], Points[0], paint);
         }
 
         public override bool IsHit(SKPoint point)
@@ -202,6 +211,9 @@ namespace KengaCAD
             for (int i = 0; i < Points.Count - 1; i++)
                 if (CadGeometry.DistancePointToSegment(point, Points[i], Points[i + 1]) < 10)
                     return true;
+            if (IsClosed && Points.Count > 2 &&
+                CadGeometry.DistancePointToSegment(point, Points[^1], Points[0]) < 10)
+                return true;
             return false;
         }
     }

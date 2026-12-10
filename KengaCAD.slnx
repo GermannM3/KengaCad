@@ -3,4 +3,5 @@
   <Project Path="KengaCAD.Mobile/KengaCAD.Mobile.csproj" />
   <Project Path="KengaCAD/KengaCAD.csproj" />
   <Project Path="KengaCAD.Tests/KengaCAD.Tests.csproj" />
+  <Project Path="KengaCAD.Cad.Tests/KengaCAD.Cad.Tests.csproj" />
 </Solution>

@@ -32,6 +32,9 @@ namespace KengaCAD
         public List<float[]>? Points { get; set; }
         public string? Text { get; set; }
         public float TextHeight { get; set; } = 24f;
+
+        /// <summary>Замкнутость полилинии. Без этого поля замкнутый контур терял последнее ребро.</summary>
+        public bool IsClosed { get; set; }
     }
 
     public class CadBlockDto
@@ -96,7 +99,10 @@ namespace KengaCAD
                 case RectangleEntity r:
                     dto.Type = "RECT"; dto.X0 = r.X0; dto.Y0 = r.Y0; dto.X1 = r.X1; dto.Y1 = r.Y1; break;
                 case PolylineEntity pl:
-                    dto.Type = "POLYLINE"; dto.Points = pl.Points.Select(p => new[] { p.X, p.Y }).ToList(); break;
+                    dto.Type = "POLYLINE";
+                    dto.Points = pl.Points.Select(p => new[] { p.X, p.Y }).ToList();
+                    dto.IsClosed = pl.IsClosed;
+                    break;
                 case TextEntity t:
                     dto.Type = "TEXT"; dto.X0 = t.Position.X; dto.Y0 = t.Position.Y; dto.Text = t.Text; dto.TextHeight = t.Height; break;
                 case DimLinearEntity d:
@@ -118,7 +124,8 @@ namespace KengaCAD
                 "CIRCLE" => new CircleEntity(new SKPoint(dto.X0, dto.Y0), dto.Radius, color, dto.Layer),
                 "ARC" => new ArcEntity(new SKPoint(dto.X0, dto.Y0), dto.Radius, dto.StartAngle, dto.SweepAngle, color, dto.Layer),
                 "RECT" => new RectangleEntity(new SKPoint(dto.X0, dto.Y0), new SKPoint(dto.X1, dto.Y1), color, dto.Layer),
-                "POLYLINE" => new PolylineEntity(dto.Points?.Select(p => new SKPoint(p[0], p[1])).ToList() ?? new(), color, dto.Layer),
+                "POLYLINE" => new PolylineEntity(dto.Points?.Select(p => new SKPoint(p[0], p[1])).ToList() ?? new(),
+                    color, dto.Layer, dto.IsClosed),
                 "TEXT" => new TextEntity(new SKPoint(dto.X0, dto.Y0), dto.Text ?? "", color, dto.Layer, dto.TextHeight),
                 "DIMLINEAR" => new DimLinearEntity(new SKPoint(dto.X0, dto.Y0), new SKPoint(dto.X1, dto.Y1),
                     new SKPoint(dto.Radius, dto.StartAngle), color, dto.Layer),
