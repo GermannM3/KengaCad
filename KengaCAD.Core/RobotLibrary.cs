@@ -22,6 +22,26 @@ namespace KengaCAD
         public double MaxReachMm { get; set; }
         public double PayloadKg { get; set; }
 
+        /// <summary>
+        /// Паспортные предельные скорости осей, °/с. Ноль в элементе = скорость неизвестна,
+        /// и оценка времени остаётся по пути TCP (честная нижняя граница, а не выдумка).
+        /// </summary>
+        public double[] JointMaxSpeedDegS { get; set; } = new double[RobotKinematics.NumJoints];
+
+        /// <summary>Паспортные предельные угловые ускорения осей, °/с². Ноль = неизвестно.</summary>
+        public double[] JointMaxAccelDegS2 { get; set; } = new double[RobotKinematics.NumJoints];
+
+        /// <summary>Заданы ли вообще паспортные скорости хотя бы для одной оси.</summary>
+        public bool HasJointSpeedLimits
+        {
+            get
+            {
+                for (int i = 0; i < JointMaxSpeedDegS.Length; i++)
+                    if (Math.Abs(JointMaxSpeedDegS[i]) > 1e-9) return true;
+                return false;
+            }
+        }
+
         public string DisplayName =>
             string.IsNullOrWhiteSpace(Manufacturer) ? Name : $"{Manufacturer} {Name}";
 
@@ -106,6 +126,7 @@ namespace KengaCAD
                     var (jMin, jMax) = ParseJointLimits(item);
                     double reach = item.TryGetProperty("max_reach_mm", out var r) ? r.GetDouble() : 0;
                     double payload = item.TryGetProperty("payload_kg", out var p) ? p.GetDouble() : 0;
+                    var (jSpeed, jAccel) = ParseJointDynamics(item);
                     string modelPath = item.TryGetProperty("path", out var mp) ? mp.GetString() ?? "" : "";
                     var linkMeshes = ParseLinkMeshes(item, mfr);
                     _robots.Add(new RobotDefinition
@@ -120,7 +141,9 @@ namespace KengaCAD
                         JointMin = jMin,
                         JointMax = jMax,
                         MaxReachMm = reach,
-                        PayloadKg = payload
+                        PayloadKg = payload,
+                        JointMaxSpeedDegS = jSpeed,
+                        JointMaxAccelDegS2 = jAccel
                     });
                 }
             }
@@ -174,6 +197,46 @@ namespace KengaCAD
                 i++;
             }
             return (jMin, jMax);
+        }
+
+        /// <summary>
+        /// Паспортные динамика осей из robots.json: joint_speed_dps (°/с) и joint_accel_dps2 (°/с²).
+        /// Формат — либо плоский массив из 6 чисел, либо пар [speed, accel]. Отсутствующие
+        /// элементы остаются нулём: «неизвестно» не подменяется выдуманным числом.
+        /// </summary>
+        private static (double[] Speed, double[] Accel) ParseJointDynamics(JsonElement item)
+        {
+            var speed = new double[RobotKinematics.NumJoints];
+            var accel = new double[RobotKinematics.NumJoints];
+
+            if (item.TryGetProperty("joint_speed_dps", out var spArr) && spArr.ValueKind == JsonValueKind.Array)
+            {
+                var flat = spArr.EnumerateArray().Select(v => v.GetDouble()).ToArray();
+                // Плоский массив: только скорости, ускорения неизвестны.
+                if (flat.Length == RobotKinematics.NumJoints && !spArr.EnumerateArray().Any(e => e.ValueKind == JsonValueKind.Array))
+                {
+                    Array.Copy(flat, speed, flat.Length);
+                    return (speed, accel);
+                }
+                int i = 0;
+                foreach (var pair in spArr.EnumerateArray())
+                {
+                    if (i >= RobotKinematics.NumJoints) break;
+                    var vals = pair.EnumerateArray().Select(v => v.GetDouble()).ToArray();
+                    if (vals.Length >= 1) speed[i] = vals[0];
+                    if (vals.Length >= 2) accel[i] = vals[1];
+                    i++;
+                }
+            }
+
+            if (item.TryGetProperty("joint_accel_dps2", out var acArr) && acArr.ValueKind == JsonValueKind.Array)
+            {
+                var flat = acArr.EnumerateArray().Select(v => v.GetDouble()).ToArray();
+                if (flat.Length == RobotKinematics.NumJoints && !acArr.EnumerateArray().Any(e => e.ValueKind == JsonValueKind.Array))
+                    Array.Copy(flat, accel, flat.Length);
+            }
+
+            return (speed, accel);
         }
 
         private static List<LinkMeshSpec> ParseLinkMeshes(JsonElement item, string manufacturer)

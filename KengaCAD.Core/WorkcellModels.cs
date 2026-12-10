@@ -151,6 +151,8 @@ public sealed class ValidationReport
     public int ReachFailCount { get; set; }
     public int SingularityCount { get; set; }
     public int CollisionCount { get; set; }
+    /// <summary>Сегментов, время которых задало ограничение по скорости осей, а не профиль TCP.</summary>
+    public int JointLimitedSegments { get; set; }
 
     public string Summary =>
         Ok

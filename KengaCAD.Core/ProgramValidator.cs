@@ -95,7 +95,13 @@ public static class ProgramValidator
         // Коллизии вдоль движения (а не только в путевых точках).
         SweepSegments(seq, dh, robot, obstacles, report, blockOnCollision);
 
-        report.EstimatedCycleTimeSec = EstimateCycleTime(waypoints, operations);
+        // Оценка цикла с паспортными динамиками осей: MoveJ ограничивают приводы, а не путь TCP.
+        report.EstimatedCycleTimeSec = EstimateCycleTime(
+            waypoints, operations, null, seq, robot, out int jointLimited);
+        report.JointLimitedSegments = jointLimited;
+        if (jointLimited > 0)
+            report.Warnings.Add(
+                $"Ограничение по осям: {jointLimited} сегмент(ов) медленнее траекторного профиля (паспортные скорости осей)");
         return report;
     }
 
@@ -192,11 +198,39 @@ public static class ProgramValidator
         IReadOnlyList<ProgramWaypoint> waypoints,
         IReadOnlyList<ProgramOperation> operations,
         (double X, double Y, double Z)? startPos)
+        => EstimateCycleTime(waypoints, operations, startPos, null, null);
+
+    /// <summary>
+    /// То же с учётом паспортных динамик осей. Для каждого перехода берётся максимум из
+    /// времени по пути TCP и времени самой «медленной» оси: привод не может превысить
+    /// предельную скорость, поэтому сегмент не короче. Именно это делает MoveJ честным —
+    /// поворот оси на 180° при 210°/с занимает больше секунды, даже если TCP при этом
+    /// прошёл 20 мм «по воздуху».
+    ///
+    /// Если у робота паспортные скорости осей неизвестны (нулевые), результат совпадает
+    /// с предыдущей оценкой по TCP — выдуманных чисел не подставляется.
+    /// </summary>
+    /// <param name="seq">
+    /// Достижимые позы с типом движения и решением IK (в градусах), в порядке операций.
+    /// Передаётся из <see cref="Validate"/>, где IK уже посчитан.
+    /// </param>
+    /// <param name="robot">Робот с паспортными скоростями/ускорениями осей.</param>
+    /// <param name="jointLimitedSegments">Сколько сегментов ограничены осями, а не TCP-профилем.</param>
+    public static double EstimateCycleTime(
+        IReadOnlyList<ProgramWaypoint> waypoints,
+        IReadOnlyList<ProgramOperation> operations,
+        (double X, double Y, double Z)? startPos,
+        IReadOnlyList<(string Type, ProgramWaypoint Wp, double[] Q)>? seq,
+        RobotDefinition? robot,
+        out int jointLimitedSegments)
     {
+        jointLimitedSegments = 0;
         double total = 0;
         var cur = startPos ?? (0.0, 0.0, 0.0);
         // Первая точка считается только если известна, откуда едем.
         bool skipFirst = startPos == null;
+        int seqIdx = -1;
+        int searchFrom = 0;
         foreach (var op in operations)
         {
             var t = (op.Type ?? "").ToUpperInvariant();
@@ -204,6 +238,21 @@ public static class ProgramValidator
             if (t == "IO") { total += IoSwitchTimeSec; continue; }
             var wp = FindWp(waypoints, op.WaypointIndex);
             if (wp == null) continue;
+
+            // seq содержит только可达 точки (недостижимые пропущены), поэтому ищем вперёд от searchFrom:
+            // WAIT/IO и недостижимые точки не ломают соотнесение операций с позами.
+            if (seq != null)
+            {
+                seqIdx = -1;
+                for (int k = searchFrom; k < seq.Count; k++)
+                {
+                    if (!ReferenceEquals(seq[k].Wp, wp)) continue;
+                    seqIdx = k;
+                    searchFrom = k + 1;
+                    break;
+                }
+            }
+
             if (skipFirst) skipFirst = false;
             else
             {
@@ -211,10 +260,40 @@ public static class ProgramValidator
                 double dist = Math.Sqrt(dx * dx + dy * dy + dz * dz);
                 double v = op.Speed > 0 ? op.Speed : wp.Speed;
                 double a = op.Accel > 0 ? op.Accel : wp.Accel;
-                total += MotionProfile.TravelTime(dist, v, a);
+
+                double[]? deltas = null;
+                if (seqIdx >= 0 && seq!.Count > seqIdx && seq[seqIdx].Q.Length == RobotKinematics.NumJoints)
+                {
+                    // предыдущая поза в seq — это seqIdx-1; для первого可达 сегмента оси неизвестны
+                    if (seqIdx >= 1)
+                    {
+                        var prevQ = seq[seqIdx - 1].Q;
+                        deltas = new double[RobotKinematics.NumJoints];
+                        for (int j = 0; j < deltas.Length; j++)
+                            deltas[j] = Math.Abs(seq[seqIdx].Q[j] - prevQ[j]);
+                    }
+                }
+
+                bool jointLimited = false;
+                total += MotionProfile.SegmentTime(
+                    dist, v, a,
+                    deltas,
+                    robot?.JointMaxSpeedDegS,
+                    robot?.JointMaxAccelDegS2,
+                    out jointLimited);
+                if (jointLimited) jointLimitedSegments++;
             }
             cur = (wp.X, wp.Y, wp.Z);
         }
         return total;
     }
+
+    /// <summary>Перегрузка без счётчика ограниченных сегментов.</summary>
+    public static double EstimateCycleTime(
+        IReadOnlyList<ProgramWaypoint> waypoints,
+        IReadOnlyList<ProgramOperation> operations,
+        (double X, double Y, double Z)? startPos,
+        IReadOnlyList<(string Type, ProgramWaypoint Wp, double[] Q)>? seq,
+        RobotDefinition? robot)
+        => EstimateCycleTime(waypoints, operations, startPos, seq, robot, out _);
 }
