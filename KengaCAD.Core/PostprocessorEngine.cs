@@ -36,13 +36,24 @@ namespace KengaCAD
                 foreach (var kv in cfg)
                     scriptObj.Add(kv.Key, JsonToObject(kv.Value));
 
-                double speed = speedOverride > 0 ? speedOverride :
-                    cfg.TryGetValue("default_speed_mms", out var sp) ? sp.GetDouble() : 100.0;
                 var inv = System.Globalization.CultureInfo.InvariantCulture;
-                scriptObj.Add("speed_mms", speed.ToString("F1", inv));
+
+                // Скорость в мм/с: override → default_speed_mms → default_speed_ms*1000 → 100.
+                double speed = speedOverride > 0 ? speedOverride :
+                    cfg.TryGetValue("default_speed_mms", out var sp) ? sp.GetDouble() :
+                    cfg.TryGetValue("default_speed_ms", out var spMs) ? spMs.GetDouble() * 1000.0 : 100.0;
+                double accel = cfg.TryGetValue("default_accel", out var acEl) ? acEl.GetDouble() : 1.2;
+
+                // Числовые значения (не строки): шаблоны выполняют арифметику
+                // (pt.x / 1000.0) и числовое форматирование (math.format / math.round).
+                scriptObj.Add("speed_mms", speed);
+                scriptObj.Add("speed_ms", speed / 1000.0);
+                scriptObj.Add("accel", accel);
                 scriptObj.Add("date", DateTime.Now.ToString("yyyy/MM/dd HH:mm", inv));
                 scriptObj.Add("points", BuildPointList(points));
 
+                // Scriban форматирует числа через собственный инвариантный контекст (не потоковый
+                // CurrentCulture), поэтому ru-RU в цехе не ломает десятичный разделитель.
                 var context = new TemplateContext();
                 context.PushGlobal(scriptObj);
                 var result = template.Render(context);
@@ -59,21 +70,27 @@ namespace KengaCAD
         {
             var inv = System.Globalization.CultureInfo.InvariantCulture;
             var list = new List<object>(points.Count);
-            foreach (var pt in points)
+            for (int i = 0; i < points.Count; i++)
             {
+                var pt = points[i];
                 var q = pt.Quaternion;
+                // Числа (double), а не строки: шаблоны делают арифметику и math.format.
+                // idx/i — предвычисленные индексы, чтобы не зависеть от for.index0 (нет в Scriban).
                 list.Add(new
                 {
-                    x = pt.X.ToString("F3", inv),
-                    y = pt.Y.ToString("F3", inv),
-                    z = pt.Z.ToString("F3", inv),
-                    rx = pt.Rx.ToString("F3", inv),
-                    ry = pt.Ry.ToString("F3", inv),
-                    rz = pt.Rz.ToString("F3", inv),
-                    q1 = q.Q1.ToString("F6", inv),
-                    q2 = q.Q2.ToString("F6", inv),
-                    q3 = q.Q3.ToString("F6", inv),
-                    q4 = q.Q4.ToString("F6", inv)
+                    i = i,
+                    i1 = i + 1,
+                    idx = i.ToString("D5", inv),
+                    x = pt.X,
+                    y = pt.Y,
+                    z = pt.Z,
+                    rx = pt.Rx,
+                    ry = pt.Ry,
+                    rz = pt.Rz,
+                    q1 = q.Q1,
+                    q2 = q.Q2,
+                    q3 = q.Q3,
+                    q4 = q.Q4
                 });
             }
             return list;
