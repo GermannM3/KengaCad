@@ -132,40 +132,15 @@ namespace KengaCAD
             return hits;
         }
 
-        /// <summary>Оценка времени цикла по операциям программы (с).</summary>
+        /// <summary>
+        /// Оценка времени цикла по операциям программы (с).
+        /// Делегирует в ядро, чтобы UI и валидатор не расходились в цифрах:
+        /// раньше здесь жила своя упрощённая копия расчёта.
+        /// </summary>
         public static double EstimateCycleTimeSeconds(
             IReadOnlyList<ProgramOperation> operations,
             IReadOnlyList<ProgramWaypoint> waypoints,
             (double X, double Y, double Z) startPos)
-        {
-            double total = 0;
-            var current = startPos;
-
-            foreach (var op in operations)
-            {
-                string t = op.Type?.Trim().ToUpperInvariant() ?? "MOVEL";
-                if (t == "WAIT")
-                {
-                    total += op.WaitMs / 1000.0;
-                    continue;
-                }
-                if (t == "IO") { total += 0.05; continue; }
-
-                if (op.WaypointIndex < 1 || op.WaypointIndex > waypoints.Count) continue;
-                var wp = waypoints[op.WaypointIndex - 1];
-                double dist = Distance(current, (wp.X, wp.Y, wp.Z));
-                double speed = Math.Max(1.0, op.Speed);
-                total += dist / speed;
-                if (t == "MOVEJ") total += 0.3;
-                current = (wp.X, wp.Y, wp.Z);
-            }
-            return total;
-        }
-
-        private static double Distance((double X, double Y, double Z) a, (double X, double Y, double Z) b)
-        {
-            double dx = a.X - b.X, dy = a.Y - b.Y, dz = a.Z - b.Z;
-            return Math.Sqrt(dx * dx + dy * dy + dz * dz);
-        }
+            => ProgramValidator.EstimateCycleTime(waypoints, operations, startPos);
     }
 }

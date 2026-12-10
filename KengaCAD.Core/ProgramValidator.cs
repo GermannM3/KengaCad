@@ -89,33 +89,57 @@ public static class ProgramValidator
         if (self.Count > 0)
             report.Warnings.Add($"Self-collision links: {self.Count}");
 
-        report.EstimatedCycleTimeSec = EstimateCycle(operations, waypoints);
+        report.EstimatedCycleTimeSec = EstimateCycleTime(waypoints, operations);
         return report;
     }
 
     private static ProgramWaypoint? FindWp(IReadOnlyList<ProgramWaypoint> wps, int index)
         => wps.FirstOrDefault(w => w.Index == index) ?? (index >= 1 && index <= wps.Count ? wps[index - 1] : null);
 
-    private static double EstimateCycle(IReadOnlyList<ProgramOperation> ops, IReadOnlyList<ProgramWaypoint> wps)
+    /// <summary>Задержка переключения дискретного выхода (реле/сигнал), с.</summary>
+    private const double IoSwitchTimeSec = 0.05;
+
+    /// <summary>
+    /// Оценка времени программы. Перемещения считаются по трапециевидному профилю
+    /// скорости с учётом разгона/торможения, а не наивным «путь / скорость».
+    /// MoveJ оценивается по пути TCP — это нижняя граница: без паспортных скоростей
+    /// по осям joint-space время восстановить нельзя.
+    /// </summary>
+    public static double EstimateCycleTime(
+        IReadOnlyList<ProgramWaypoint> waypoints,
+        IReadOnlyList<ProgramOperation> operations)
+        => EstimateCycleTime(waypoints, operations, null);
+
+    /// <summary>
+    /// То же, но от известной стартовой позиции робота: тогда засчитывается и
+    /// перемещение home → первая точка программы. Без стартовой позиции первый
+    /// переход не учитывается (неизвестно, откуда старт).
+    /// </summary>
+    public static double EstimateCycleTime(
+        IReadOnlyList<ProgramWaypoint> waypoints,
+        IReadOnlyList<ProgramOperation> operations,
+        (double X, double Y, double Z)? startPos)
     {
         double total = 0;
-        (double X, double Y, double Z) cur = (0, 0, 0);
-        bool first = true;
-        foreach (var op in ops)
+        var cur = startPos ?? (0.0, 0.0, 0.0);
+        // Первая точка считается только если известна, откуда едем.
+        bool skipFirst = startPos == null;
+        foreach (var op in operations)
         {
             var t = (op.Type ?? "").ToUpperInvariant();
             if (t == "WAIT") { total += op.WaitMs / 1000.0; continue; }
-            if (t == "IO") { total += 0.05; continue; }
-            var wp = FindWp(wps, op.WaypointIndex);
+            if (t == "IO") { total += IoSwitchTimeSec; continue; }
+            var wp = FindWp(waypoints, op.WaypointIndex);
             if (wp == null) continue;
-            if (!first)
+            if (skipFirst) skipFirst = false;
+            else
             {
                 double dx = wp.X - cur.X, dy = wp.Y - cur.Y, dz = wp.Z - cur.Z;
                 double dist = Math.Sqrt(dx * dx + dy * dy + dz * dz);
-                total += dist / Math.Max(1.0, op.Speed);
-                if (t == "MOVEJ") total += 0.25;
+                double v = op.Speed > 0 ? op.Speed : wp.Speed;
+                double a = op.Accel > 0 ? op.Accel : wp.Accel;
+                total += MotionProfile.TravelTime(dist, v, a);
             }
-            first = false;
             cur = (wp.X, wp.Y, wp.Z);
         }
         return total;
