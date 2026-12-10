@@ -824,6 +824,68 @@
                             </Grid>
 
                             <Border Background="#20252C" BorderBrush="#3B414A" BorderThickness="1" Padding="6" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <TextBlock Text="Траектория из чертежа" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="60"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Плоскость:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                        <ComboBox Grid.Column="1" x:Name="WorkPlaneComboBox" SelectedIndex="0"
+                                                  Margin="0,0,8,0" SelectionChanged="WorkplaneSettings_Changed">
+                                            <ComboBoxItem Content="XY — плита"/>
+                                            <ComboBoxItem Content="XZ — стена"/>
+                                            <ComboBoxItem Content="YZ — боковая"/>
+                                        </ComboBox>
+                                        <TextBlock Grid.Column="2" Text="Смещение, мм:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                        <TextBox Grid.Column="3" x:Name="WorkplaneOffsetTextBox" Text="0"
+                                                 LostFocus="WorkplaneSettings_Changed"/>
+                                    </Grid>
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="52"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Ориентация:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                        <ComboBox Grid.Column="1" x:Name="ToolAttitudeComboBox" SelectedIndex="0"
+                                                  SelectionChanged="WorkplaneSettings_Changed">
+                                            <ComboBoxItem Content="Перпендикулярно чертежу"/>
+                                            <ComboBoxItem Content="Вниз (−Z мира)"/>
+                                            <ComboBoxItem Content="Ручная RPY"/>
+                                        </ComboBox>
+                                        <TextBlock Grid.Column="2" Text="Шаг, мм:" VerticalAlignment="Center" Margin="8,0,6,0"/>
+                                        <ComboBox Grid.Column="3" x:Name="ContourStepComboBox" SelectedIndex="2"
+                                                  SelectionChanged="WorkplaneSettings_Changed">
+                                            <ComboBoxItem Content="1"/>
+                                            <ComboBoxItem Content="5"/>
+                                            <ComboBoxItem Content="10"/>
+                                            <ComboBoxItem Content="25"/>
+                                        </ComboBox>
+                                    </Grid>
+                                    <StackPanel x:Name="CustomRpyPanel" Orientation="Horizontal" Visibility="Collapsed"
+                                                Margin="0,0,0,6">
+                                        <TextBlock Text="Rx" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                        <TextBox x:Name="ToolRxTextBox" Text="180" Width="48" Margin="0,0,8,0"
+                                                 LostFocus="WorkplaneSettings_Changed"/>
+                                        <TextBlock Text="Ry" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                        <TextBox x:Name="ToolRyTextBox" Text="0" Width="48" Margin="0,0,8,0"
+                                                 LostFocus="WorkplaneSettings_Changed"/>
+                                        <TextBlock Text="Rz" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                        <TextBox x:Name="ToolRzTextBox" Text="0" Width="48"
+                                                 LostFocus="WorkplaneSettings_Changed"/>
+                                    </StackPanel>
+                                    <TextBlock x:Name="WorkplaneHintText" Foreground="#9AA4B2" FontSize="11"
+                                               TextWrapping="Wrap"
+                                               Text="Чертёж ложится в выбранную плоскость; горелка смотрит на деталь."/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Background="#20252C" BorderBrush="#3B414A" BorderThickness="1" Padding="6" Margin="0,0,0,8">
                                 <Grid>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>

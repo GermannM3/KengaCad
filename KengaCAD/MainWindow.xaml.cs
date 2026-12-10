@@ -1448,8 +1448,35 @@ namespace KengaCAD
             ApplyWorkspaceMode(mode);
         }
 
-        /// <summary>Шаг дискретизации контура чертежа при передаче в траекторию, мм.</summary>
-        private const double ContourStepMm = 10.0;
+        /// <summary>Шаг дискретизации контура по умолчанию, мм (переопределяется полем UI).</summary>
+        private const double ContourStepMmDefault = 10.0;
+
+        /// <summary>
+        /// Настройки переноса чертежа в мир из панели UI. Значения читаются с защитой:
+        /// пустой/битый ввод не должен ронять симуляцию — берётся предыдущее корректное.
+        /// </summary>
+        private WorkplaneSettings ReadWorkplaneSettings()
+        {
+            var settings = new WorkplaneSettings
+            {
+                Plane = WorkplaneUiMapping.PlaneFromIndex(WorkPlaneComboBox?.SelectedIndex),
+                Attitude = WorkplaneUiMapping.AttitudeFromIndex(ToolAttitudeComboBox?.SelectedIndex)
+            };
+
+            settings.Offset = WorkplaneUiMapping.NumberFromText(WorkplaneOffsetTextBox?.Text, settings.Offset);
+            settings.Rx = WorkplaneUiMapping.NumberFromText(ToolRxTextBox?.Text, settings.Rx);
+            settings.Ry = WorkplaneUiMapping.NumberFromText(ToolRyTextBox?.Text, settings.Ry);
+            settings.Rz = WorkplaneUiMapping.NumberFromText(ToolRzTextBox?.Text, settings.Rz);
+            return settings;
+        }
+
+        /// <summary>Шаг дискретизации контура из панели, мм.</summary>
+        private double ReadContourStepMm()
+        {
+            string? text = (ContourStepComboBox?.SelectedItem as System.Windows.Controls.ComboBoxItem)
+                ?.Content?.ToString();
+            return WorkplaneUiMapping.StepFromText(text, ContourStepMmDefault);
+        }
 
         private List<TrajectoryPoint> GetTrajectoryFromEntities()
         {
@@ -1489,7 +1516,28 @@ namespace KengaCAD
                         break;
                 }
             }
-            return ContourToolpath.Build(prims, ContourStepMm);
+            return WorkplaneToolpath.Build(prims, ReadContourStepMm(), ReadWorkplaneSettings());
+        }
+
+        /// <summary>Смена настроек рабочей плоскости: показать ручные углы и обновить подсказку.</summary>
+        private void WorkplaneSettings_Changed(object sender, RoutedEventArgs e)
+        {
+            if (CustomRpyPanel == null || WorkplaneHintText == null) return;
+
+            bool custom = ToolAttitudeComboBox?.SelectedIndex == 2;
+            CustomRpyPanel.Visibility = custom ? Visibility.Visible : Visibility.Collapsed;
+
+            var settings = ReadWorkplaneSettings();
+            string planeName = settings.Plane switch
+            {
+                WorkPlane.XZ => "стена XZ",
+                WorkPlane.YZ => "боковая YZ",
+                _ => "плита XY"
+            };
+            var (rx, ry, rz) = WorkplaneToolpath.ToolRpy(settings.Plane, settings.Attitude, settings);
+            WorkplaneHintText.Text =
+                $"Чертёж → {planeName}, смещение {settings.Offset:0.#} мм. " +
+                $"Инструмент RPY = {rx:0.#}/{ry:0.#}/{rz:0.#}°, шаг {ReadContourStepMm():0.#} мм.";
         }
 
         private List<TrajectoryPoint> GetActiveTrajectory()
