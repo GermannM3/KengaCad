@@ -1448,30 +1448,48 @@ namespace KengaCAD
             ApplyWorkspaceMode(mode);
         }
 
+        /// <summary>Шаг дискретизации контура чертежа при передаче в траекторию, мм.</summary>
+        private const double ContourStepMm = 10.0;
+
         private List<TrajectoryPoint> GetTrajectoryFromEntities()
         {
-            var points = new List<TrajectoryPoint>();
+            // Плоские сущности дискретизируются с гарантированным шагом: раньше круг
+            // отдавался одной точкой в центре, дуга терялась, полилиния шла без
+            // промежуточных точек — траектория по контуру из AutoCAD была непригодна.
+            var prims = new List<ContourPrimitive>();
             foreach (var entity in _entities)
             {
-                if (entity is LineEntity line)
+                switch (entity)
                 {
-                    points.Add(TrajectoryPoint.FromXyz(line.Start.X, line.Start.Y, 0));
-                    points.Add(TrajectoryPoint.FromXyz(line.End.X, line.End.Y, 0));
+                    case LineEntity line:
+                        prims.Add(ContourPrimitive.Line(line.Start.X, line.Start.Y, line.End.X, line.End.Y));
+                        break;
+                    case ArcEntity arc:
+                        prims.Add(ContourPrimitive.Arc(arc.Center.X, arc.Center.Y, arc.Radius,
+                            arc.StartAngle, arc.SweepAngle));
+                        break;
+                    case CircleEntity circle:
+                        prims.Add(ContourPrimitive.Circle(circle.Center.X, circle.Center.Y, circle.Radius));
+                        break;
+                    case RectangleEntity rect:
+                        prims.Add(ContourPrimitive.Line(rect.X0, rect.Y0, rect.X1, rect.Y0));
+                        prims.Add(ContourPrimitive.Line(rect.X1, rect.Y0, rect.X1, rect.Y1));
+                        prims.Add(ContourPrimitive.Line(rect.X1, rect.Y1, rect.X0, rect.Y1));
+                        prims.Add(ContourPrimitive.Line(rect.X0, rect.Y1, rect.X0, rect.Y0));
+                        break;
+                    case PolylineEntity pl when pl.Points.Count > 1:
+                        for (int i = 1; i < pl.Points.Count; i++)
+                            prims.Add(ContourPrimitive.Line(
+                                pl.Points[i - 1].X, pl.Points[i - 1].Y,
+                                pl.Points[i].X, pl.Points[i].Y));
+                        if (pl.IsClosed)
+                            prims.Add(ContourPrimitive.Line(
+                                pl.Points[^1].X, pl.Points[^1].Y,
+                                pl.Points[0].X, pl.Points[0].Y));
+                        break;
                 }
-                else if (entity is CircleEntity circle)
-                    points.Add(TrajectoryPoint.FromXyz(circle.Center.X, circle.Center.Y, 0));
-                else if (entity is RectangleEntity rect)
-                {
-                    points.Add(TrajectoryPoint.FromXyz(rect.X0, rect.Y0, 0));
-                    points.Add(TrajectoryPoint.FromXyz(rect.X1, rect.Y0, 0));
-                    points.Add(TrajectoryPoint.FromXyz(rect.X1, rect.Y1, 0));
-                    points.Add(TrajectoryPoint.FromXyz(rect.X0, rect.Y1, 0));
-                }
-                else if (entity is PolylineEntity pl)
-                    foreach (var p in pl.Points)
-                        points.Add(TrajectoryPoint.FromXyz(p.X, p.Y, 0));
             }
-            return points;
+            return ContourToolpath.Build(prims, ContourStepMm);
         }
 
         private List<TrajectoryPoint> GetActiveTrajectory()
