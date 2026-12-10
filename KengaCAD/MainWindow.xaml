@@ -880,8 +880,13 @@
                                                  LostFocus="WorkplaneSettings_Changed"/>
                                     </StackPanel>
                                     <TextBlock x:Name="WorkplaneHintText" Foreground="#9AA4B2" FontSize="11"
-                                               TextWrapping="Wrap"
+                                               TextWrapping="Wrap" Margin="0,0,0,6"
                                                Text="Чертёж ложится в выбранную плоскость; горелка смотрит на деталь."/>
+                                    <Button Content="Контур → программа" Click="ContourToProgram_Click"
+                                            HorizontalAlignment="Stretch" Padding="8,4"/>
+                                    <TextBlock x:Name="ContourProgramHintText" Foreground="#9AA4B2" FontSize="11"
+                                               TextWrapping="Wrap" Margin="0,4,0,0"
+                                               Text="Строит точки и операции по контуру: подход MoveJ, обход MoveL."/>
                                 </StackPanel>
                             </Border>
 

@@ -1356,12 +1356,9 @@ namespace KengaCAD
 
         private void TrajFromPolyline()
         {
-            var pts = GetActiveTrajectory();
-            if (pts.Count == 0)
-                StatusText.Text = "Постройте полилинию или дугу, затем запустите симуляцию.";
-            else
-                StatusText.Text = $"Траектория из чертежа: {pts.Count} точек. Нажмите Старт для симуляции.";
-            AppendOutput(StatusText.Text);
+            // Команда ленты: контур чертежа заменяет программу. Раньше она лишь показывала
+            // число точек, и контур нельзя было проверить/экспортировать как программу.
+            BuildProgramFromContour();
         }
 
         private void SetCurrentCommand(string cmd)
@@ -1478,11 +1475,9 @@ namespace KengaCAD
             return WorkplaneUiMapping.StepFromText(text, ContourStepMmDefault);
         }
 
-        private List<TrajectoryPoint> GetTrajectoryFromEntities()
+        /// <summary>Плоские примитивы чертежа в порядке обхода (линии, дуги, окружности, прямоугольники).</summary>
+        private List<ContourPrimitive> BuildContourPrimitives()
         {
-            // Плоские сущности дискретизируются с гарантированным шагом: раньше круг
-            // отдавался одной точкой в центре, дуга терялась, полилиния шла без
-            // промежуточных точек — траектория по контуру из AutoCAD была непригодна.
             var prims = new List<ContourPrimitive>();
             foreach (var entity in _entities)
             {
@@ -1516,8 +1511,73 @@ namespace KengaCAD
                         break;
                 }
             }
-            return WorkplaneToolpath.Build(prims, ReadContourStepMm(), ReadWorkplaneSettings());
+            return prims;
         }
+
+        private List<TrajectoryPoint> GetTrajectoryFromEntities()
+        {
+            // Плоские сущности дискретизируются с гарантированным шагом: раньше круг
+            // отдавался одной точкой в центре, дуга терялась, полилиния шла без
+            // промежуточных точек — траектория по контуру из AutoCAD была непригодна.
+            return WorkplaneToolpath.Build(BuildContourPrimitives(), ReadContourStepMm(), ReadWorkplaneSettings());
+        }
+
+        /// <summary>
+        /// Контур чертежа → полноценная программа: точки с ориентацией инструмента и операции
+        /// (подход MoveJ, обход MoveL). Так контур проходит те же валидацию и экспорт, что и
+        /// ручная программа, вместо обходного пути «только траектория».
+        /// </summary>
+        private void BuildProgramFromContour()
+        {
+            var prims = BuildContourPrimitives();
+            if (prims.Count == 0)
+            {
+                StatusText.Text = "На чертеже нет контура: постройте линию, дугу, круг, прямоугольник или полилинию.";
+                AppendOutput(StatusText.Text);
+                return;
+            }
+
+            var traj = WorkplaneToolpath.Build(prims, ReadContourStepMm(), ReadWorkplaneSettings());
+            if (traj.Count < 2)
+            {
+                StatusText.Text = "Контур вырожден: нужно минимум две точки. Проверьте размеры и шаг.";
+                AppendOutput(StatusText.Text);
+                return;
+            }
+
+            double speed = ParseOrDefault(DefaultWaypointSpeedTextBox.Text, 120);
+            double accel = ParseOrDefault(DefaultWaypointAccelTextBox.Text, 300);
+            var prog = ContourToProgram.Build(traj, speed, accel);
+            if (prog.Waypoints.Count == 0)
+            {
+                StatusText.Text = "Контур → программа: точек не получилось.";
+                AppendOutput(StatusText.Text);
+                return;
+            }
+
+            _programWaypoints.Clear();
+            foreach (var wp in prog.Waypoints) _programWaypoints.Add(wp);
+            _programOperations.Clear();
+            foreach (var op in prog.Operations) _programOperations.Add(op);
+
+            RefreshWaypointsGrid();
+            RefreshOperationsGrid();
+            NormalizeOperationWaypointRefs();
+            UpdateCycleTimeDisplay();
+
+            _selectedWaypointIndex = 0;
+            WaypointsGrid.SelectedIndex = 0;
+
+            string tail = prog.Truncated
+                ? $" ВНИМАНИЕ: контур обрезан до {prog.Waypoints.Count} точек — увеличьте шаг."
+                : "";
+            StatusText.Text = $"Контур → программа: {prog.Waypoints.Count} точек, " +
+                              $"слито {prog.MergedCount}, путь {prog.PathLengthMm:0.#} мм.{tail}";
+            if (ContourProgramHintText != null) ContourProgramHintText.Text = StatusText.Text;
+            AppendOutput(StatusText.Text);
+        }
+
+        private void ContourToProgram_Click(object sender, RoutedEventArgs e) => BuildProgramFromContour();
 
         /// <summary>Смена настроек рабочей плоскости: показать ручные углы и обновить подсказку.</summary>
         private void WorkplaneSettings_Changed(object sender, RoutedEventArgs e)
