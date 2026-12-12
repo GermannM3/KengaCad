@@ -879,6 +879,19 @@
                                         <TextBox x:Name="ToolRzTextBox" Text="0" Width="48"
                                                  LostFocus="WorkplaneSettings_Changed"/>
                                     </StackPanel>
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="60"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Компенсация, мм:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                        <TextBox Grid.Column="1" x:Name="ContourCompensationTextBox" Text="0"
+                                                 LostFocus="WorkplaneSettings_Changed"/>
+                                        <TextBlock Grid.Column="2" Foreground="#9AA4B2" FontSize="11" Margin="8,0,0,0"
+                                                   VerticalAlignment="Center" TextWrapping="Wrap"
+                                                   Text="плюс — наружу, минус — внутрь контура"/>
+                                    </Grid>
                                     <TextBlock x:Name="WorkplaneHintText" Foreground="#9AA4B2" FontSize="11"
                                                TextWrapping="Wrap" Margin="0,0,0,6"
                                                Text="Чертёж ложится в выбранную плоскость; горелка смотрит на деталь."/>

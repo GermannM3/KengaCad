@@ -1475,6 +1475,36 @@ namespace KengaCAD
             return WorkplaneUiMapping.StepFromText(text, ContourStepMmDefault);
         }
 
+        /// <summary>
+        /// Компенсация контура из панели, мм: зазор резака/горелки или припуск.
+        /// Пустой ввод означает «без компенсации», а не ноль по молчанию культуры.
+        /// </summary>
+        private double ReadContourCompensationMm()
+            => WorkplaneUiMapping.NumberFromText(ContourCompensationTextBox?.Text, 0.0);
+
+        /// <summary>
+        /// Траектория контура чертежа в мире робота: перенос в рабочую плоскость, ориентация
+        /// инструмента и компенсация резака. Одно место для симуляции и для построения программы,
+        /// чтобы настройки панели действовали одинаково и там, и там.
+        /// </summary>
+        private List<TrajectoryPoint> BuildContourTrajectory()
+        {
+            var traj = WorkplaneToolpath.Build(BuildContourPrimitives(), ReadContourStepMm(), ReadWorkplaneSettings());
+
+            double comp = ReadContourCompensationMm();
+            if (Math.Abs(comp) > 1e-9)
+                traj = ContourOffset.Apply(traj, comp);
+
+            return traj;
+        }
+
+        /// <summary>
+        /// Траектория по плоским сущностям чертежа. Дискретизация с гарантированным шагом:
+        /// раньше круг отдавался одной точкой в центре, дуга терялась, полилиния шла без
+        /// промежуточных точек — траектория по контуру из AutoCAD была непригодна.
+        /// </summary>
+        private List<TrajectoryPoint> GetTrajectoryFromEntities() => BuildContourTrajectory();
+
         /// <summary>Плоские примитивы чертежа в порядке обхода (линии, дуги, окружности, прямоугольники).</summary>
         private List<ContourPrimitive> BuildContourPrimitives()
         {
@@ -1514,14 +1544,6 @@ namespace KengaCAD
             return prims;
         }
 
-        private List<TrajectoryPoint> GetTrajectoryFromEntities()
-        {
-            // Плоские сущности дискретизируются с гарантированным шагом: раньше круг
-            // отдавался одной точкой в центре, дуга терялась, полилиния шла без
-            // промежуточных точек — траектория по контуру из AutoCAD была непригодна.
-            return WorkplaneToolpath.Build(BuildContourPrimitives(), ReadContourStepMm(), ReadWorkplaneSettings());
-        }
-
         /// <summary>
         /// Контур чертежа → полноценная программа: точки с ориентацией инструмента и операции
         /// (подход MoveJ, обход MoveL). Так контур проходит те же валидацию и экспорт, что и
@@ -1537,7 +1559,7 @@ namespace KengaCAD
                 return;
             }
 
-            var traj = WorkplaneToolpath.Build(prims, ReadContourStepMm(), ReadWorkplaneSettings());
+            var traj = BuildContourTrajectory();
             if (traj.Count < 2)
             {
                 StatusText.Text = "Контур вырожден: нужно минимум две точки. Проверьте размеры и шаг.";
@@ -1571,8 +1593,10 @@ namespace KengaCAD
             string tail = prog.Truncated
                 ? $" ВНИМАНИЕ: контур обрезан до {prog.Waypoints.Count} точек — увеличьте шаг."
                 : "";
+            double comp = ReadContourCompensationMm();
+            string compText = Math.Abs(comp) > 1e-9 ? $", компенсация {comp:0.##} мм" : "";
             StatusText.Text = $"Контур → программа: {prog.Waypoints.Count} точек, " +
-                              $"слито {prog.MergedCount}, путь {prog.PathLengthMm:0.#} мм.{tail}";
+                              $"слито {prog.MergedCount}, путь {prog.PathLengthMm:0.#} мм{compText}.{tail}";
             if (ContourProgramHintText != null) ContourProgramHintText.Text = StatusText.Text;
             AppendOutput(StatusText.Text);
         }
@@ -1595,9 +1619,11 @@ namespace KengaCAD
                 _ => "плита XY"
             };
             var (rx, ry, rz) = WorkplaneToolpath.ToolRpy(settings.Plane, settings.Attitude, settings);
+            double comp = ReadContourCompensationMm();
+            string compText = Math.Abs(comp) > 1e-9 ? $", компенсация {comp:0.##} мм" : "";
             WorkplaneHintText.Text =
                 $"Чертёж → {planeName}, смещение {settings.Offset:0.#} мм. " +
-                $"Инструмент RPY = {rx:0.#}/{ry:0.#}/{rz:0.#}°, шаг {ReadContourStepMm():0.#} мм.";
+                $"Инструмент RPY = {rx:0.#}/{ry:0.#}/{rz:0.#}°, шаг {ReadContourStepMm():0.#} мм{compText}.";
         }
 
         private List<TrajectoryPoint> GetActiveTrajectory()
