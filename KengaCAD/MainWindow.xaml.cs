@@ -98,6 +98,12 @@ namespace KengaCAD
         private int _selectedWaypointIndex = -1;
         private int _selectedOperationIndex = -1;
         private readonly List<ExecutionFrame> _execFrames = new();
+
+        /// <summary>
+        /// Состояние пульта. Копия правил YRC1000: без SERVO ON оси не двигаются,
+        /// аварийный стоп гасит приводы и требует явного сброса.
+        /// </summary>
+        private readonly PendantState _pendant = new();
         private int _execIndex;
         private bool _draggingRobotBase;
         private (double X, double Y, double Z) _robotBaseCad = (0, 0, 0);
@@ -137,6 +143,7 @@ namespace KengaCAD
             BuildGridFloor();
             UpdateCamera();
             InitializeJogPanel();
+            RefreshPendantUi();
             AppendOutput("KengaCAD запущен. Основной холст — 3D. Чертёж: Вид → Чертёж 2D, затем EXTRUDE → 3D.");
             Loaded += MainWindow_FirstRunLoaded;
             Loaded += (_, _) => ApplyWorkspaceMode("3D");
@@ -703,6 +710,7 @@ namespace KengaCAD
 
         private void JogTcpBy(double dx, double dy, double dz)
         {
+            if (!EnsurePendantReady("JOG")) return;
             var fk = RobotKinematics.FkFull(_jointAngles, _currentDh);
             var baseOffset = SelectedBaseOffset;
             var toolOffset = SelectedToolOffset;
@@ -1483,6 +1491,16 @@ namespace KengaCAD
             => WorkplaneUiMapping.NumberFromText(ContourCompensationTextBox?.Text, 0.0);
 
         /// <summary>
+        /// Высота подхода над деталью, мм. Отрицательная высота бессмысленна — уходила бы
+        /// в материал, поэтому такие значения трактуются как «подхода нет».
+        /// </summary>
+        private double ReadContourApproachMm()
+        {
+            double value = WorkplaneUiMapping.NumberFromText(ContourApproachTextBox?.Text, 0.0);
+            return value > 0 ? value : 0.0;
+        }
+
+        /// <summary>
         /// Траектория контура чертежа в мире робота: перенос в рабочую плоскость, ориентация
         /// инструмента и компенсация резака. Одно место для симуляции и для построения программы,
         /// чтобы настройки панели действовали одинаково и там, и там.
@@ -1569,7 +1587,9 @@ namespace KengaCAD
 
             double speed = ParseOrDefault(DefaultWaypointSpeedTextBox.Text, 120);
             double accel = ParseOrDefault(DefaultWaypointAccelTextBox.Text, 300);
-            var prog = ContourToProgram.Build(traj, speed, accel);
+            var prog = ContourToProgram.WithApproach(
+                ContourToProgram.Build(traj, speed, accel),
+                ReadContourApproachMm(), speed, accel);
             if (prog.Waypoints.Count == 0)
             {
                 StatusText.Text = "Контур → программа: точек не получилось.";
@@ -1595,8 +1615,10 @@ namespace KengaCAD
                 : "";
             double comp = ReadContourCompensationMm();
             string compText = Math.Abs(comp) > 1e-9 ? $", компенсация {comp:0.##} мм" : "";
+            double approach = ReadContourApproachMm();
+            string approachText = approach > 0 ? $", подход {approach:0.##} мм" : "";
             StatusText.Text = $"Контур → программа: {prog.Waypoints.Count} точек, " +
-                              $"слито {prog.MergedCount}, путь {prog.PathLengthMm:0.#} мм{compText}.{tail}";
+                              $"слито {prog.MergedCount}, путь {prog.PathLengthMm:0.#} мм{compText}{approachText}.{tail}";
             if (ContourProgramHintText != null) ContourProgramHintText.Text = StatusText.Text;
             AppendOutput(StatusText.Text);
         }
@@ -1635,6 +1657,12 @@ namespace KengaCAD
 
         private void MoveRobotToWaypoint(ProgramWaypoint wp)
         {
+            if (!_pendant.MotionAllowed)
+            {
+                StatusText.Text = "Переход к точке: приводы выключены или активен аварийный стоп.";
+                AppendOutput(StatusText.Text);
+                return;
+            }
             var robotTarget = ToRobotTcp((wp.X, wp.Y, wp.Z));
             var rpy = (wp.Rx, wp.Ry, wp.Rz);
             double[] solvedFull;
@@ -3109,8 +3137,94 @@ namespace KengaCAD
             e.Handled = true;
         }
 
+        /// <summary>
+        /// Отрисовка пульта: подпись и цвет кнопки, индикатор, состояние аварийного стопа.
+        /// Вызывается при каждом изменении состояния, чтобы UI не расходился с моделью.
+        /// </summary>
+        private void RefreshPendantUi()
+        {
+            bool on = _pendant.IsServoOn;
+
+            if (ServoToggleButton != null)
+            {
+                ServoToggleButton.Content = on ? "SERVO OFF" : "SERVO ON";
+                ServoToggleButton.Background = new SolidColorBrush(on
+                    ? Color.FromRgb(0x2E, 0x7D, 0x32)
+                    : Color.FromRgb(0xB7, 0x1C, 0x1C));
+            }
+
+            if (PendantLed != null)
+                PendantLed.Fill = new SolidColorBrush(on
+                    ? Color.FromRgb(0x4C, 0xAF, 0x50)
+                    : Color.FromRgb(0xB7, 0x1C, 0x1C));
+
+            if (PendantStatusText != null)
+            {
+                string mode = _pendant.Mode == PendantMode.Play ? "PLAY" : "MANUAL";
+                PendantStatusText.Text = _pendant.EmergencyStop
+                    ? "АВАРИЙНЫЙ СТОП · СБРОС ТРЕБУЕТСЯ"
+                    : $"{(on ? "ON" : "OFF")} · {mode}";
+                PendantStatusText.Foreground = new SolidColorBrush(_pendant.EmergencyStop
+                    ? Color.FromRgb(0xFF, 0x3B, 0x3B)
+                    : on ? Color.FromRgb(0x4C, 0xAF, 0x50) : Color.FromRgb(0xFF, 0x6B, 0x6B));
+            }
+        }
+
+        private void ServoToggle_Click(object sender, RoutedEventArgs e)
+        {
+            bool on = _pendant.ToggleServo();
+            RefreshPendantUi();
+
+            if (!on && _pendant.EmergencyStop)
+            {
+                StatusText.Text = "Аварийный стоп активен: сначала нажмите сброс, затем SERVO ON.";
+            }
+            else
+            {
+                StatusText.Text = on
+                    ? "Приводы включены (SERVO ON). JOG и симуляция разрешены."
+                    : "Приводы выключены (SERVO OFF). Движение запрещено.";
+            }
+            AppendOutput(StatusText.Text);
+        }
+
+        private void EStop_Click(object sender, RoutedEventArgs e)
+        {
+            bool wasStopped = _pendant.EmergencyStop;
+            if (wasStopped)
+            {
+                _pendant.ResetEmergencyStop();
+                RefreshPendantUi();
+                StatusText.Text = "Аварийный стоп сброшен. Нажмите SERVO ON для продолжения.";
+            }
+            else
+            {
+                StopSimulation();
+                _pendant.TriggerEmergencyStop();
+                RefreshPendantUi();
+                StatusText.Text = "АВАРИЙНЫЙ СТОП: приводы обесточены, движение запрещено.";
+            }
+            AppendOutput(StatusText.Text);
+        }
+
+        /// <summary>
+        /// Проверка готовности пульта к движению. Возвращает false и пишет причину в статус,
+        /// если привод выключен или активен аварийный стоп.
+        /// </summary>
+        private bool EnsurePendantReady(string action)
+        {
+            if (_pendant.MotionAllowed) return true;
+
+            StatusText.Text = _pendant.EmergencyStop
+                ? $"{action}: аварийный стоп. Сбросьте кнопку и включите SERVO ON."
+                : $"{action}: приводы выключены. Нажмите SERVO ON.";
+            AppendOutput(StatusText.Text);
+            return false;
+        }
+
         private void StartSimulation()
         {
+            if (!EnsurePendantReady("Симуляция")) return;
             if (_currentCommand.ToUpper() == "POLYLINE" && _polylinePoints.Count >= 2)
                 FinishPolyline();
             var pts = GetActiveTrajectory();
@@ -3323,6 +3437,16 @@ namespace KengaCAD
         private void SimTimer_Tick(object? sender, EventArgs e)
         {
             if (_execFrames.Count == 0) return;
+
+            // Аварийный стоп гасит приводы — выполнение обязано встать, иначе симулятор
+            // показал бы «рабочую» программу, которую на площадке не запустить.
+            if (!_pendant.MotionAllowed)
+            {
+                StopSimulation();
+                StatusText.Text = "Выполнение прервано: приводы выключены или аварийный стоп.";
+                AppendOutput(StatusText.Text);
+                return;
+            }
 
             if (_execIndex >= _execFrames.Count)
             {

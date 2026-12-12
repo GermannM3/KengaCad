@@ -71,28 +71,32 @@ public class MainWindowContourPipelineTests
         list.AddRange(entities);
     }
 
-    private static Control Find(MainWindow w, string name)
+    /// <summary>
+    /// Поиск элемента окна. x:Name компилируется в поле, а не в свойство, поэтому
+    /// поле проверяется первым; тип возвращается дженериком, чтобы не приводить вручную.
+    /// Ограничения на базовый тип нет: TextBlock — не Control, а FrameworkElement.
+    /// </summary>
+    private static T Find<T>(MainWindow w, string name)
     {
         var type = w.GetType();
-        // x:Name компилируется в поле, а не в свойство — поле ищем первым.
         var field = type.GetField(name, BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
-        if (field != null && field.GetValue(w) is Control byField) return byField;
+        if (field?.GetValue(w) is T byField) return byField;
 
         var prop = type.GetProperty(name, BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
-        if (prop != null && prop.GetValue(w) is Control byProp) return byProp;
+        if (prop?.GetValue(w) is T byProp) return byProp;
 
-        throw new InvalidOperationException($"в окне нет элемента «{name}»");
+        throw new InvalidOperationException($"в окне нет элемента «{name}» типа {typeof(T).Name}");
     }
 
     private static void SetText(MainWindow w, string name, string text)
-        => ((TextBox)Find(w, name)).Text = text;
+        => Find<System.Windows.Controls.TextBox>(w, name).Text = text;
 
     private static void SelectCombo(MainWindow w, string name, int index)
-        => ((ComboBox)Find(w, name)).SelectedIndex = index;
+        => Find<System.Windows.Controls.ComboBox>(w, name).SelectedIndex = index;
 
     private static void SelectStep(MainWindow w, string step)
     {
-        var cb = (ComboBox)Find(w, "ContourStepComboBox");
+        var cb = Find<System.Windows.Controls.ComboBox>(w, "ContourStepComboBox");
         for (int i = 0; i < cb.Items.Count; i++)
         {
             if (((ComboBoxItem)cb.Items[i]).Content?.ToString() == step)
@@ -296,6 +300,135 @@ public class MainWindowContourPipelineTests
             }
             return 0;
             } finally { w.Close(); }
+        });
+    }
+
+    [Fact]
+    public void ApproachFieldAddsLiftPointsToTheProgram()
+    {
+        Run(() =>
+        {
+            var w = CreateWindow();
+            try
+            {
+                SetEntities(w, Square());
+                SelectCombo(w, "WorkPlaneComboBox", 0);
+                SelectStep(w, "10");
+                SetText(w, "ContourCompensationTextBox", "0");
+
+                SetText(w, "ContourApproachTextBox", "0");
+                CallBuildProgram(w);
+                var noApproach = Waypoints(w).Count;
+
+                SetText(w, "ContourApproachTextBox", "12");
+                CallBuildProgram(w);
+                var withApproach = Waypoints(w);
+
+                // Подход и отход — ровно две дополнительные точки.
+                Assert.Equal(noApproach + 2, withApproach.Count);
+                Assert.Equal(12, withApproach[0].Z, 6);
+                Assert.Equal(12, withApproach[^1].Z, 6);
+                // Нумерация обязана быть сквозной: контроллер не примет две точки с одним номером.
+                Assert.Equal(Enumerable.Range(1, withApproach.Count), withApproach.Select(p => p.Index));
+                var ops = Operations(w);
+                Assert.Equal(ops.Count, withApproach.Count);
+                Assert.Equal("MoveJ", ops[0].Type);
+                return 0;
+            }
+            finally { w.Close(); }
+        });
+    }
+
+    [Fact]
+    public void NegativeApproachIsIgnored()
+    {
+        Run(() =>
+        {
+            var w = CreateWindow();
+            try
+            {
+                SetEntities(w, Square());
+                SelectCombo(w, "WorkPlaneComboBox", 0);
+                SelectStep(w, "10");
+                SetText(w, "ContourCompensationTextBox", "0");
+
+                SetText(w, "ContourApproachTextBox", "0");
+                CallBuildProgram(w);
+                var zero = Waypoints(w).Count;
+
+                SetText(w, "ContourApproachTextBox", "-30");
+                CallBuildProgram(w);
+                var negative = Waypoints(w).Count;
+
+                // Отрицательная высота уводила бы горелку в материал — такой подход не строим.
+                Assert.Equal(zero, negative);
+                return 0;
+            }
+            finally { w.Close(); }
+        });
+    }
+
+    [Fact]
+    public void PendantBlocksJogAndSimulationWhenServoIsOff()
+    {
+        Run(() =>
+        {
+            var w = CreateWindow();
+            try
+            {
+                var ensure = typeof(MainWindow).GetMethod("EnsurePendantReady",
+                    BindingFlags.NonPublic | BindingFlags.Instance)!;
+
+                // Привод выключен по умолчанию — движение запрещено.
+                Assert.False((bool)ensure.Invoke(w, new object[] { "Симуляция" })!);
+                var status = Find<System.Windows.Controls.TextBlock>(w, "StatusText").Text;
+                Assert.Contains("SERVO ON", status);
+
+                // Включаем привод тем же обработчиком, что и кнопка.
+                typeof(MainWindow).GetMethod("ServoToggle_Click", BindingFlags.NonPublic | BindingFlags.Instance)!
+                    .Invoke(w, new object[] { null!, new System.Windows.RoutedEventArgs() });
+                Assert.True((bool)ensure.Invoke(w, new object[] { "Симуляция" })!);
+                return 0;
+            }
+            finally { w.Close(); }
+        });
+    }
+
+    [Fact]
+    public void EmergencyStopKillsServoAndBlocksMotion()
+    {
+        Run(() =>
+        {
+            var w = CreateWindow();
+            try
+            {
+                var ensure = typeof(MainWindow).GetMethod("EnsurePendantReady",
+                    BindingFlags.NonPublic | BindingFlags.Instance)!;
+                var click = typeof(MainWindow).GetMethod("ServoToggle_Click",
+                    BindingFlags.NonPublic | BindingFlags.Instance)!;
+                var estop = typeof(MainWindow).GetMethod("EStop_Click",
+                    BindingFlags.NonPublic | BindingFlags.Instance)!;
+                var invokeClick = new System.Action<object>(target =>
+                    click.Invoke(target, new object[] { null!, new System.Windows.RoutedEventArgs() }));
+
+                invokeClick(w);
+                Assert.True((bool)ensure.Invoke(w, new object[] { "JOG" })!);
+
+                estop.Invoke(w, new object[] { null!, new System.Windows.RoutedEventArgs() });
+
+                Assert.False((bool)ensure.Invoke(w, new object[] { "JOG" })!);
+                // Аварийный стоп гасит привод: без сброса SERVO ON не включается.
+                invokeClick(w);
+                Assert.False((bool)ensure.Invoke(w, new object[] { "JOG" })!);
+
+                // Сброс кнопки не поднимает привод сам — нужно отдельное SERVO ON.
+                estop.Invoke(w, new object[] { null!, new System.Windows.RoutedEventArgs() });
+                Assert.False((bool)ensure.Invoke(w, new object[] { "JOG" })!);
+                invokeClick(w);
+                Assert.True((bool)ensure.Invoke(w, new object[] { "JOG" })!);
+                return 0;
+            }
+            finally { w.Close(); }
         });
     }
 

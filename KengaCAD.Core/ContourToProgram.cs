@@ -54,6 +54,126 @@ public static class ContourToProgram
     }
 
     /// <summary>
+    /// Добавить подход и отход к контуру: подъём над первой точкой, опускание на контур,
+    /// обход, подъём в конце.
+    ///
+    /// Зачем: без этого программа стартует и финиширует ровно на плоскости детали. Робот,
+    /// пришедший из парковки, идёт по MoveJ прямо в материал — срез горелки начинается не с
+    /// воздуха, а с удара, а в конце остывает на детали. Подход задаётся одной высотой
+    /// безопасного слоя: он же и высота перемещения между контурами, если их несколько.
+    /// </summary>
+    /// <param name="source">Уже собранная программа контура.</param>
+    /// <param name="approachMm">Высота подхода над плоскостью контура, мм; ≤0 — без подхода.</param>
+    /// <param name="speed">Скорость для точек подхода.</param>
+    /// <param name="accel">Ускорение для точек подхода.</param>
+    public static ContourToProgramResult WithApproach(
+        ContourToProgramResult source,
+        double approachMm,
+        double speed = DefaultSpeedMmS,
+        double accel = DefaultAccelMmS2)
+    {
+        var result = new ContourToProgramResult
+        {
+            MergedCount = source?.MergedCount ?? 0,
+            Truncated = source?.Truncated ?? false
+        };
+        if (source == null) return result;
+
+        foreach (var wp in source.Waypoints)
+            result.Waypoints.Add(Clone(wp));
+        foreach (var op in source.Operations)
+            result.Operations.Add(Clone(op));
+
+        if (source.Waypoints.Count == 0 || approachMm <= 0)
+        {
+            Recount(result);
+            return result;
+        }
+
+        double v = speed > 0 ? speed : DefaultSpeedMmS;
+        double a = accel > 0 ? accel : DefaultAccelMmS2;
+
+        var first = source.Waypoints[0];
+        var last = source.Waypoints[^1];
+
+        // Подход: MoveJ на безопасную высоту над стартом. Касание контура — это уже
+        // первая точка контура, отдельную копию вставлять не нужно, иначе она бы
+        // продублировалась и сдвинула все ссылки на операции.
+        result.Waypoints.Insert(0, new ProgramWaypoint
+        {
+            Index = 1, X = first.X, Y = first.Y, Z = first.Z + approachMm,
+            Rx = first.Rx, Ry = first.Ry, Rz = first.Rz, Speed = v, Accel = a
+        });
+        result.Waypoints.Add(new ProgramWaypoint
+        {
+            Index = result.Waypoints.Count + 1, X = last.X, Y = last.Y, Z = last.Z + approachMm,
+            Rx = last.Rx, Ry = last.Ry, Rz = last.Rz, Speed = v, Accel = a
+        });
+
+        // Подход и отход вставлены в середину списка — сквозная нумерация точек
+        // обязана быть пересчитана, иначе контроллер получит две точки с одним номером.
+        for (int i = 0; i < result.Waypoints.Count; i++)
+            result.Waypoints[i].Index = i + 1;
+
+        // Операции пересобираются вместе с точками: сдвиг ссылок обязателен, иначе
+        // контроллер получит подход к несуществующей точке или потеряет его вовсе.
+        // Схема: MoveJ на подход, MoveL на касание, обход, MoveL на отход.
+        result.Operations.Clear();
+        result.Operations.Add(new ProgramOperation
+        {
+            Index = 1, Type = "MoveJ", WaypointIndex = 1, Speed = v, Accel = a
+        });
+        result.Operations.Add(new ProgramOperation
+        {
+            Index = 2, Type = "MoveL", WaypointIndex = 2, Speed = v, Accel = a
+        });
+        for (int i = 2; i < result.Waypoints.Count - 1; i++)
+        {
+            result.Operations.Add(new ProgramOperation
+            {
+                Index = i + 1,
+                Type = source.Operations[i - 1].Type,
+                WaypointIndex = i + 1,
+                Speed = v,
+                Accel = a
+            });
+        }
+        result.Operations.Add(new ProgramOperation
+        {
+            Index = result.Operations.Count + 1, Type = "MoveL",
+            WaypointIndex = result.Waypoints.Count, Speed = v, Accel = a
+        });
+
+        Recount(result);
+        return result;
+    }
+
+    private static void Recount(ContourToProgramResult result)
+    {
+        double len = 0;
+        for (int i = 1; i < result.Waypoints.Count; i++)
+        {
+            var p = result.Waypoints[i - 1];
+            var q = result.Waypoints[i];
+            double dx = q.X - p.X, dy = q.Y - p.Y, dz = q.Z - p.Z;
+            len += Math.Sqrt(dx * dx + dy * dy + dz * dz);
+        }
+        result.PathLengthMm = len;
+    }
+
+    private static ProgramWaypoint Clone(ProgramWaypoint w) => new()
+    {
+        Index = w.Index, X = w.X, Y = w.Y, Z = w.Z, Rx = w.Rx, Ry = w.Ry, Rz = w.Rz,
+        Speed = w.Speed, Accel = w.Accel
+    };
+
+    private static ProgramOperation Clone(ProgramOperation o) => new()
+    {
+        Index = o.Index, Type = o.Type, WaypointIndex = o.WaypointIndex,
+        Speed = o.Speed, Accel = o.Accel, WaitMs = o.WaitMs, IoChannel = o.IoChannel, IoValue = o.IoValue
+    };
+
+    /// <summary>
     /// Строит программу по траектории. Первая операция — <c>MoveJ</c> (подход к контуру),
     /// остальные — <c>MoveL</c>: резать/варить по контуру нужно строго по прямой между
     /// точками, а не по joint-интерполяции, которая идёт по дуге в пространстве суставов.

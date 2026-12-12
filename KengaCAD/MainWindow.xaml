@@ -292,16 +292,29 @@
                     <!-- Панель СИМУЛЯЦИЯ -->
                     <Border Grid.Column="2" Padding="8" BorderBrush="#505050" BorderThickness="1,0,0,0">
                         <StackPanel Orientation="Horizontal">
-                            <Button Style="{StaticResource RibbonButtonStyle}" 
+                            <!-- Пульт: как на YRC1000, без SERVO ON оси не двигаются -->
+                            <Button x:Name="ServoToggleButton" Style="{StaticResource RibbonButtonStyle}"
+                                    Click="ServoToggle_Click" Content="SERVO ON" MinWidth="90"
+                                    Background="#B71C1C" Foreground="White" FontWeight="SemiBold"
+                                    ToolTip="Включить/выключить приводы. Без SERVO ON JOG и симуляция запрещены."/>
+                            <Button x:Name="EstopButton" Style="{StaticResource RibbonButtonStyle}"
+                                    Click="EStop_Click" Content="АВАРИЙНЫЙ СТОП" MinWidth="120"
+                                    Background="#7F0000" Foreground="White" FontWeight="Bold"
+                                    ToolTip="Аварийный стоп: гасит приводы. Для продолжения — сброс и SERVO ON."/>
+                            <TextBlock x:Name="PendantStatusText" VerticalAlignment="Center" Margin="8,0,8,0"
+                                       Foreground="#FF6B6B" FontWeight="SemiBold" Text="OFF · АВАРИЙНОГО СТОПА НЕТ"/>
+                            <Rectangle x:Name="PendantLed" Width="12" Height="12" RadiusX="6" RadiusY="6"
+                                       Fill="#B71C1C" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}"
                                     Click="RibbonCommand_Click" Tag="SIMULATE" Content="Старт"
                                     ToolTip="SIMULATE - Запуск симуляции"/>
-                            <Button Style="{StaticResource RibbonButtonStyle}" 
+                            <Button Style="{StaticResource RibbonButtonStyle}"
                                     Click="RibbonCommand_Click" Tag="SIMPAUSE" Content="Пауза"
                                     ToolTip="SIM_PAUSE - Пауза"/>
-                            <Button Style="{StaticResource RibbonButtonStyle}" 
+                            <Button Style="{StaticResource RibbonButtonStyle}"
                                     Click="RibbonCommand_Click" Tag="SIMSTOP" Content="Стоп"
                                     ToolTip="SIM_STOP - Остановка"/>
-                            <Button Style="{StaticResource RibbonButtonStyle}" 
+                            <Button Style="{StaticResource RibbonButtonStyle}"
                                     Click="RibbonCommand_Click" Tag="SIMRESET" Content="Сброс"
                                     ToolTip="SIM_RESET - Сброс"/>
                         </StackPanel>
@@ -883,15 +896,19 @@
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto"/>
                                             <ColumnDefinition Width="60"/>
-                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="60"/>
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="Компенсация, мм:" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                         <TextBox Grid.Column="1" x:Name="ContourCompensationTextBox" Text="0"
                                                  LostFocus="WorkplaneSettings_Changed"/>
-                                        <TextBlock Grid.Column="2" Foreground="#9AA4B2" FontSize="11" Margin="8,0,0,0"
-                                                   VerticalAlignment="Center" TextWrapping="Wrap"
-                                                   Text="плюс — наружу, минус — внутрь контура"/>
+                                        <TextBlock Grid.Column="2" Text="Подход, мм:" VerticalAlignment="Center"
+                                                   Margin="12,0,6,0"/>
+                                        <TextBox Grid.Column="3" x:Name="ContourApproachTextBox" Text="5"
+                                                 LostFocus="WorkplaneSettings_Changed"/>
                                     </Grid>
+                                    <TextBlock Foreground="#9AA4B2" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,6"
+                                               Text="Компенсация: плюс — наружу, минус — внутрь. Подход — высота безопасного слоя над деталью."/>
                                     <TextBlock x:Name="WorkplaneHintText" Foreground="#9AA4B2" FontSize="11"
                                                TextWrapping="Wrap" Margin="0,0,0,6"
                                                Text="Чертёж ложится в выбранную плоскость; горелка смотрит на деталь."/>
