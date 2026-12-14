@@ -433,6 +433,68 @@ public class MainWindowContourPipelineTests
     }
 
     [Fact]
+    public void ValidationBuildsProgramFromContourInsteadOfReportingOkOnNothing()
+    {
+        Run(() =>
+        {
+            var w = CreateWindow();
+            try
+            {
+                // Пустая программа + контур на чертеже. Раньше «Проверка» отдавала «OK»,
+                // ничего не посмотрев: валидация получала пустой список точек.
+                SetEntities(w, Square());
+                SelectCombo(w, "WorkPlaneComboBox", 0);
+                SelectStep(w, "10");
+                SetText(w, "ContourCompensationTextBox", "0");
+                SetText(w, "ContourApproachTextBox", "0");
+
+                Assert.Empty(Waypoints(w));
+
+                var validate = typeof(MainWindow).GetMethod("RunProgramValidation",
+                    BindingFlags.NonPublic | BindingFlags.Instance)!;
+                validate.Invoke(w, null);
+
+                Assert.NotEmpty(Waypoints(w));
+                var status = Find<System.Windows.Controls.TextBlock>(w, "StatusText").Text;
+                Assert.Contains("Проверка:", status);
+                // В журнале обязано быть видно, сколько точек реально проверено.
+                Assert.Contains("Точек проверено", OutputText(w));
+                return 0;
+            }
+            finally { w.Close(); }
+        });
+    }
+
+    [Fact]
+    public void ValidationWithoutDrawingSaysThereIsNothingToCheck()
+    {
+        Run(() =>
+        {
+            var w = CreateWindow();
+            try
+            {
+                SetEntities(w);
+
+                var validate = typeof(MainWindow).GetMethod("RunProgramValidation",
+                    BindingFlags.NonPublic | BindingFlags.Instance)!;
+                validate.Invoke(w, null);
+
+                Assert.Empty(Waypoints(w));
+                Assert.Contains("Нечего проверять", Find<System.Windows.Controls.TextBlock>(w, "StatusText").Text);
+                return 0;
+            }
+            finally { w.Close(); }
+        });
+    }
+
+    /// <summary>Журнал вывода: AppendOutput пишет строки в OutputListBox.</summary>
+    private static string OutputText(MainWindow w)
+    {
+        var box = Find<System.Windows.Controls.ListBox>(w, "OutputListBox");
+        return string.Join("\n", box.Items.Cast<object>().Select(i => i?.ToString() ?? ""));
+    }
+
+    [Fact]
     public void FinerStepMeansMorePoints()
     {
         Run(() =>

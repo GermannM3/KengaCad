@@ -4231,8 +4231,31 @@ namespace KengaCAD
                 .Select(o => new AabbObstacle(o.Name, o.X, o.Y, o.Z, o.SizeX, o.SizeY, o.SizeZ))
                 .ToList();
 
+        /// <summary>
+        /// Если программа пуста, но на чертеже есть контур — собрать программу из него.
+        ///
+        /// Зачем: «Проверка» и «Обойти» работали только с _programWaypoints. Оператор строил
+        /// контур, нажимал «Проверка» — и получал «OK» на пустом списке: валидация не видела
+        /// ни достижимости, ни коллизий. Тихое «OK» на непроверенной геометрии опаснее отказа.
+        /// </summary>
+        /// <returns>true, если после вызова есть что проверять.</returns>
+        private bool EnsureProgramFromContour()
+        {
+            if (_programWaypoints.Count > 0) return true;
+            if (BuildContourPrimitives().Count == 0) return false;
+
+            BuildProgramFromContour();
+            return _programWaypoints.Count > 0;
+        }
+
         private void RunProgramValidation()
         {
+            if (!EnsureProgramFromContour())
+            {
+                StatusText.Text = "Нечего проверять: нет программы и нет контура на чертеже.";
+                AppendOutput(StatusText.Text);
+                return;
+            }
             EnsureMoveOpsFromWaypoints();
             var robot = _currentRobotDef ?? RobotLibrary.Robots.FirstOrDefault()
                 ?? new RobotDefinition { Name = "demo", DhParams = _currentDh, JointMin = _jointMinLimits, JointMax = _jointMaxLimits, MaxReachMm = 800 };
@@ -4246,11 +4269,18 @@ namespace KengaCAD
             AppendOutput(StatusText.Text);
             foreach (var e in report.Errors.Take(12)) AppendOutput("  ERR " + e);
             foreach (var w in report.Warnings.Take(8)) AppendOutput("  WRN " + w);
+            AppendOutput($"  Точек проверено: {_programWaypoints.Count}");
             BuildRobot3D();
         }
 
         private void RunReplanCollisions()
         {
+            if (!EnsureProgramFromContour())
+            {
+                StatusText.Text = "Обойти: нет программы и нет контура на чертеже.";
+                AppendOutput(StatusText.Text);
+                return;
+            }
             EnsureMoveOpsFromWaypoints();
             if (_programWaypoints.Count == 0)
             {
