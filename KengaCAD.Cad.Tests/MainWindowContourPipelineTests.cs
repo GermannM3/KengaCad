@@ -495,12 +495,49 @@ public class MainWindowContourPipelineTests
     }
 
     [Fact]
+    public void ContourReportNamesDefectsBeforeExport()
+    {
+        Run(() =>
+        {
+            var w = CreateWindow();
+            try
+            {
+                // «Бабочка»: самопересекающийся контур. До экспорта на контроллер такой дефект
+                // должен называться в журнале, а не всплывать отказом пульта в цеху.
+                SetEntities(w, new PolylineEntity(
+                    new List<SKPoint> { P(0, 0), P(100, 100), P(100, 0), P(0, 100) },
+                    Colors.White, "0", isClosed: true));
+                SelectCombo(w, "WorkPlaneComboBox", 0);
+                SelectStep(w, "10");
+                SetText(w, "ContourCompensationTextBox", "0");
+                SetText(w, "ContourApproachTextBox", "0");
+
+                CallBuildProgram(w);
+
+                var log = OutputText(w);
+                Assert.Contains("Контур:", log);
+                Assert.Contains("Самопересечени", log);
+                Assert.Contains("Замечаний по контуру", Find<System.Windows.Controls.TextBlock>(w, "StatusText").Text);
+
+                // Чистый контур отчёта не пугает: замечаний нет — и в статусе, и в журнале.
+                SetEntities(w, Square());
+                CallBuildProgram(w);
+                Assert.DoesNotContain("Замечаний по контуру",
+                    Find<System.Windows.Controls.TextBlock>(w, "StatusText").Text);
+                return 0;
+            }
+            finally { w.Close(); }
+        });
+    }
+
+    [Fact]
     public void FinerStepMeansMorePoints()
     {
         Run(() =>
         {
             var w = CreateWindow();
-            try {
+            try
+            {
             SetEntities(w, Square());
             SelectCombo(w, "WorkPlaneComboBox", 0);
             SetText(w, "ContourCompensationTextBox", "0");

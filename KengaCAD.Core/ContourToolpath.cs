@@ -53,6 +53,29 @@ public readonly struct ContourPrimitive
 }
 
 /// <summary>
+/// Зазор между двумя соседними примитивами контура: насколько конец одного разошёлся
+/// с началом следующего, мм.
+///
+/// Зачем: чертёж обводят по отрезкам, и обводка почти никогда не сходится точно — линия
+/// №3 заканчивается в 4 мм от начала линии №4. <see cref="ContourToolpath.Build"/> ставит
+/// такие точки просто подряд, и робот идёт между ними хордой: деталь получает скошенный
+/// угол вместо вершины. Зазор обязан называться до экспорта, а не всплывать на контроллере.
+/// </summary>
+public readonly struct ContourGap
+{
+    /// <summary>Порядковый номер примитива, который закончился раньше.</summary>
+    public int From { get; init; }
+
+    /// <summary>Порядковый номер примитива, который начался позже.</summary>
+    public int To { get; init; }
+
+    /// <summary>Расстояние между концом <see cref="From"/> и началом <see cref="To"/>, мм.</summary>
+    public double LengthMm { get; init; }
+
+    public override string ToString() => $"P{From}→P{To}: {LengthMm:0.##} мм";
+}
+
+/// <summary>
 /// Превращение контура чертежа в траекторию TCP.
 ///
 /// Зачем: раньше плоские сущности отдавались в симуляцию «как есть» — круг превращался
@@ -192,4 +215,39 @@ public static class ContourToolpath
     /// <summary>Полная окружность как замкнутый контур.</summary>
     public static List<TrajectoryPoint> BuildCircle(double cx, double cy, double radius, double stepMm, double z = 0)
         => Build(new[] { ContourPrimitive.Circle(cx, cy, radius) }, stepMm, z, closeLoop: true);
+
+    /// <summary>
+    /// Зазоры между примитивами в порядке обхода. Считаются только концы примитивов, поэтому
+    /// дёшевы и не зависят от шага дискретизации: сходится обводка или нет — вопрос геометрии,
+    /// а не плотности точек.
+    /// </summary>
+    /// <param name="primitives">Контур в порядке обхода.</param>
+    /// <param name="stepMm">Шаг дискретизации — нужен только для дуг и окружностей.</param>
+    public static List<ContourGap> PrimitiveGaps(IEnumerable<ContourPrimitive>? primitives, double stepMm)
+    {
+        var gaps = new List<ContourGap>();
+        if (primitives == null) return gaps;
+
+        (double X, double Y)? prevEnd = null;
+        int index = 0;
+        foreach (var p in primitives)
+        {
+            var pts = PrimitivePoints(p, stepMm);
+            if (pts.Count == 0) continue; // пустой примитив контур не рвёт
+
+            var start = pts[0];
+            if (prevEnd.HasValue)
+            {
+                double dx = prevEnd.Value.X - start.X;
+                double dy = prevEnd.Value.Y - start.Y;
+                double dist = System.Math.Sqrt(dx * dx + dy * dy);
+                if (dist > JoinTol)
+                    gaps.Add(new ContourGap { From = index - 1, To = index, LengthMm = dist });
+            }
+
+            prevEnd = pts[^1];
+            index++;
+        }
+        return gaps;
+    }
 }

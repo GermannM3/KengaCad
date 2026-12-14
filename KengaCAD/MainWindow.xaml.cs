@@ -1585,6 +1585,16 @@ namespace KengaCAD
                 return;
             }
 
+            // Отчёт по геометрии контура — до экспорта на контроллер. Разрывы обводки,
+            // самопересечения и нулевые отрезки видны на чертеже и здесь называются сразу;
+            // до JE-валидации они доходят уже как отказ пульта в цеху, когда флешка записана.
+            var contourReport = ContourReport.Build(
+                traj,
+                ContourToolpath.PrimitiveGaps(prims, ReadContourStepMm()));
+            AppendOutput("Контур: " + contourReport.Summary);
+            foreach (var w in contourReport.Warnings.Take(6))
+                AppendOutput("  ВНИМАНИЕ: " + w);
+
             double speed = ParseOrDefault(DefaultWaypointSpeedTextBox.Text, 120);
             double accel = ParseOrDefault(DefaultWaypointAccelTextBox.Text, 300);
             var prog = ContourToProgram.WithApproach(
@@ -1617,8 +1627,11 @@ namespace KengaCAD
             string compText = Math.Abs(comp) > 1e-9 ? $", компенсация {comp:0.##} мм" : "";
             double approach = ReadContourApproachMm();
             string approachText = approach > 0 ? $", подход {approach:0.##} мм" : "";
+            string warnText = contourReport.Warnings.Count > 0
+                ? $" Замечаний по контуру: {contourReport.Warnings.Count} (см. журнал)."
+                : "";
             StatusText.Text = $"Контур → программа: {prog.Waypoints.Count} точек, " +
-                              $"слито {prog.MergedCount}, путь {prog.PathLengthMm:0.#} мм{compText}{approachText}.{tail}";
+                              $"слито {prog.MergedCount}, путь {prog.PathLengthMm:0.#} мм{compText}{approachText}.{tail}{warnText}";
             if (ContourProgramHintText != null) ContourProgramHintText.Text = StatusText.Text;
             AppendOutput(StatusText.Text);
         }

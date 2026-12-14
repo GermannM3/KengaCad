@@ -176,4 +176,69 @@ public class ContourToolpathTests
         var pts = ContourToolpath.LinePoints(0, 0, 10, 0, 0);
         Assert.Equal(2, pts.Count);
     }
+
+    [Fact]
+    public void PrimitiveGaps_EmptyForConnectedContour()
+    {
+        var contour = new[]
+        {
+            ContourPrimitive.Line(0, 0, 100, 0),
+            ContourPrimitive.Line(100, 0, 100, 100),
+            ContourPrimitive.Line(100, 100, 0, 100),
+        };
+        Assert.Empty(ContourToolpath.PrimitiveGaps(contour, 20));
+    }
+
+    [Fact]
+    public void PrimitiveGaps_FindsMisalignedTrace()
+    {
+        // Обводка не сошлась: вторая линия начинается на 4 мм дальше.
+        var contour = new[]
+        {
+            ContourPrimitive.Line(0, 0, 100, 0),
+            ContourPrimitive.Line(104, 0, 104, 100),
+        };
+        var gaps = ContourToolpath.PrimitiveGaps(contour, 20);
+
+        Assert.Single(gaps);
+        Assert.Equal(0, gaps[0].From);
+        Assert.Equal(1, gaps[0].To);
+        Assert.Equal(4, gaps[0].LengthMm, 9);
+    }
+
+    [Fact]
+    public void PrimitiveGaps_UsesArcEndpointsNotEverySample()
+    {
+        // Дуга из 90° радиуса 50: конец — (0, 50). Следующая линия начинается там же.
+        var contour = new[]
+        {
+            ContourPrimitive.Arc(0, 0, 50, 0, 90),
+            ContourPrimitive.Line(0, 50, 0, 200),
+        };
+        Assert.Empty(ContourToolpath.PrimitiveGaps(contour, 1));
+
+        var broken = new[]
+        {
+            ContourPrimitive.Arc(0, 0, 50, 0, 90),
+            ContourPrimitive.Line(0, 60, 0, 200),
+        };
+        var gaps = ContourToolpath.PrimitiveGaps(broken, 1);
+        Assert.Single(gaps);
+        Assert.Equal(10, gaps[0].LengthMm, 6);
+    }
+
+    [Fact]
+    public void PrimitiveGaps_SkipsEmptyPrimitivesAndNullInput()
+    {
+        Assert.Empty(ContourToolpath.PrimitiveGaps(null, 10));
+
+        // Вырожденная дуга (нулевой радиус) точек не даёт и контур не рвёт.
+        var contour = new[]
+        {
+            ContourPrimitive.Line(0, 0, 10, 0),
+            ContourPrimitive.Arc(0, 0, 0, 0, 90),
+            ContourPrimitive.Line(10, 0, 20, 0),
+        };
+        Assert.Empty(ContourToolpath.PrimitiveGaps(contour, 10));
+    }
 }
