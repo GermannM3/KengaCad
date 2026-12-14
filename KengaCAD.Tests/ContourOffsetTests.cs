@@ -38,7 +38,7 @@ public class ContourOffsetTests
         var src = Sq();
         var r = ContourOffset.Apply(src, 0);
 
-        Assert.Equal(4, r.Count);
+        Assert.Equal(5, r.Count);
         for (int i = 0; i < 4; i++)
         {
             Assert.Equal(src[i].X, r[i].X, 9);
@@ -121,14 +121,17 @@ public class ContourOffsetTests
     }
 
     [Fact]
-    public void ClosedDuplicateTailIsDropped()
+    public void ClosedDuplicateTailIsKeptAsTheClosingPoint()
     {
-        // Дубль первой точки в конце — не вершина. С ним первая точка получала нормаль
-        // только по одному отрезку и угол расходился с остальными.
+        // Дубль первой точки — не вершина для расчёта нормалей, но в результате он
+        // нужен: вместе с ним пропадает замыкающий отрезок и робот не возвращается в старт.
         var r = ContourOffset.Apply(Sq(), 3);
-        Assert.Equal(4, r.Count);
+        Assert.Equal(5, r.Count);
         Assert.Equal(-3, r[0].X, 6);
         Assert.Equal(-3, r[0].Y, 6);
+        // Замыкающая точка смещена тем же вектором, что и первая.
+        Assert.Equal(r[0].X, r[^1].X, 9);
+        Assert.Equal(r[0].Y, r[^1].Y, 9);
     }
 
     [Fact]
@@ -171,8 +174,8 @@ public class ContourOffsetTests
         var circle = ContourToolpath.BuildCircle(0, 0, 50, 5.0);
         var r = ContourOffset.Apply(circle, 5);
 
-        // Дубль замыкающей точки снят: 64 точки круга → 63 вершины.
-        Assert.Equal(circle.Count - 1, r.Count);
+        // Замыкающий дубль сохранён: количество точек не изменилось.
+        Assert.Equal(circle.Count, r.Count);
         // Правильный многоугольник: miter чуть длиннее радиуса (cos(π/63) ≈ 0.999), допуск 0.5 мм.
         foreach (var p in r)
             Assert.True(Math.Abs(Dist(p.X, p.Y) - 55) < 0.5, $"r={Dist(p.X, p.Y)}");

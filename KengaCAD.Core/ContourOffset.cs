@@ -70,14 +70,15 @@ public static class ContourOffset
         if (points == null || points.Count == 0) return result;
 
         // Замкнутый контур обычно приходит с дублем: последняя точка равна первой
-        // (так строятся круг и замкнутая полилиния). Это не вершина, а хвост — с ним
-        // у первой точки «предыдущая» совпадает с ней самой, нормаль считается по одному
-        // отрезку и угол расходится. Дубль убирается, кольцо работает по m вершинам.
+        // (так строятся круг и замкнутая полилиния). Для РАСЧЁТА нормалей это не вершина,
+        // а хвост: с ним у первой точки «предыдущая» совпадает с ней самой и нормаль
+        // считается по одному отрезку. Но из РЕЗУЛЬТАТА дубль убирать нельзя — вместе с
+        // ним пропадает замыкающий отрезок, и робот не возвращается в старт.
         int n = points.Count;
         bool dropTail = closed && n >= 3 && SamePoint(points[0], points[n - 1], ClosedTolMm);
         int m = dropTail ? n - 1 : n;
 
-        for (int i = 0; i < m; i++)
+        for (int i = 0; i < n; i++)
         {
             var p = points[i];
             result.Add(TrajectoryPoint.FromXyz(p.X, p.Y, p.Z, p.Rx, p.Ry, p.Rz));
@@ -134,6 +135,14 @@ public static class ContourOffset
         {
             result[i].X += normals[i].X * normals[i].Shift;
             result[i].Y += normals[i].Y * normals[i].Shift;
+        }
+
+        // Замыкающий дубль — та же вершина, что и первая: смещать его надо тем же
+        // вектором, иначе отрезок «последняя точка → старт» уедет и контур разорвётся.
+        if (dropTail && result.Count > n)
+        {
+            result[^1].X = result[0].X;
+            result[^1].Y = result[0].Y;
         }
 
         return result;
