@@ -54,12 +54,7 @@ public class MainWindowContourPipelineTests
     /// без них StaticResource в MainWindow.xaml не находится и окно не создаётся.
     /// InitializeComponent грузит BAML в Application.Current.Resources без запуска приложения.
     /// </summary>
-    private static void EnsureAppResources()
-    {
-        if (System.Windows.Application.Current != null) return;
-        var app = new App();
-        app.InitializeComponent();
-    }
+    private static void EnsureAppResources() => WpfTestApp.Ensure();
 
     private static void SetEntities(MainWindow w, params CadEntity[] entities)
     {

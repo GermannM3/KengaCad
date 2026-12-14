@@ -790,6 +790,32 @@
                                         Click="ZeroJointsButton_Click"/>
                             </Grid>
 
+                            <!-- Кнопка мёртвой зоны: удержание мышью, как enable switch на YRC1000.
+                                 Отпущена или нажата до упора — JOG запрещён. -->
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="64"/>
+                                </Grid.ColumnDefinitions>
+                                <Button Grid.Column="0" x:Name="EnableSwitchButton"
+                                        Content="КНОПКА МЁРТВОЙ ЗОНЫ" Padding="8,6" FontWeight="SemiBold"
+                                        Background="#3A3D42" Foreground="White"
+                                        PreviewMouseLeftButtonDown="EnableSwitchButton_MouseDown"
+                                        PreviewMouseLeftButtonUp="EnableSwitchButton_MouseUp"
+                                        LostMouseCapture="EnableSwitchButton_LostCapture"
+                                        ToolTip="Удерживайте для JOG. Отпущенная кнопка или нажатие до упора останавливает оси — как на реальном YRC1000."/>
+                                <TextBlock Grid.Column="1" Text="Скорость, %:" VerticalAlignment="Center" Margin="8,0,6,0"/>
+                                <ComboBox Grid.Column="2" x:Name="JogSpeedComboBox" SelectedIndex="3"
+                                          SelectionChanged="JogSpeedComboBox_SelectionChanged"
+                                          ToolTip="Процент от шага JOG — как переключатель скорости на пульте">
+                                    <ComboBoxItem Content="10"/>
+                                    <ComboBoxItem Content="25"/>
+                                    <ComboBoxItem Content="50"/>
+                                    <ComboBoxItem Content="100"/>
+                                </ComboBox>
+                            </Grid>
+
                             <Grid Margin="0,0,0,8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto"/>
@@ -942,7 +968,13 @@
                                         <TextBlock Text="V, мм/с:" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                         <TextBox x:Name="DefaultWaypointSpeedTextBox" Text="120" Width="46" Margin="0,0,10,0"/>
                                         <TextBlock Text="A, мм/с²:" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                        <TextBox x:Name="DefaultWaypointAccelTextBox" Text="300" Width="52"/>
+                                        <TextBox x:Name="DefaultWaypointAccelTextBox" Text="300" Width="52" Margin="0,0,10,0"/>
+                                        <TextBlock Text="Тип:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                        <ComboBox x:Name="TeachMoveTypeComboBox" Width="70" SelectedIndex="1"
+                                                  ToolTip="Тип операции, которая ставится при записи точки с пульта. MOVC (непрерывный путь) не поддерживается: синтаксис YRC1000 для него не подтверждён.">
+                                            <ComboBoxItem Content="MOVJ"/>
+                                            <ComboBoxItem Content="MOVL"/>
+                                        </ComboBox>
                                     </StackPanel>
                                     <DataGrid x:Name="WaypointsGrid" Grid.Row="3" AutoGenerateColumns="False"
                                               CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column"

@@ -648,6 +648,15 @@ namespace KengaCAD
         private void JointSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
             if (_updatingJogUi) return;
+            if (!_pendant.JogAllowed)
+            {
+                // Привод выключен или кнопка мёртвой зоны не удерживается: оси не двигаются.
+                // Слайдер уже сдвинут мышью — возвращаем его к фактическому углу, иначе
+                // положение на экране разойдётся с положением робота.
+                SyncJointSlidersFromModel();
+                EnsureJogReady("JOG");
+                return;
+            }
             _jointAngles[0] = Joint1Slider.Value;
             _jointAngles[1] = Joint2Slider.Value;
             _jointAngles[2] = Joint3Slider.Value;
@@ -659,20 +668,30 @@ namespace KengaCAD
             UpdateJogTelemetry();
         }
 
+        /// <summary>
+        /// JOG одной оси на один шаг. Единая точка для кнопок ± и клавиатуры: привод обязан
+        /// проверяться в одном месте, иначе один из путей обходит блокировку.
+        /// </summary>
+        private void NudgeAxis(int jointIndex, int direction)
+        {
+            if (jointIndex < 0 || jointIndex >= RobotKinematics.NumJoints) return;
+            if (!EnsureJogReady("JOG")) return;
+
+            var slider = GetJointSlider(jointIndex);
+            if (slider == null) return;
+
+            double delta = _pendant.ScaleJogStep(direction * JogStepDeg);
+            slider.Value = Math.Clamp(slider.Value + delta, slider.Minimum, slider.Maximum);
+            AppendOutput($"J{jointIndex + 1}: {slider.Value:F1} deg");
+        }
+
         private void JogNudgeButton_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not Button button || button.Tag is not string tag || tag.Length < 3)
                 return;
             int jointIndex = int.Parse(tag[1].ToString()) - 1;
             bool increment = tag.EndsWith("+", StringComparison.Ordinal);
-            if (jointIndex < 0 || jointIndex >= RobotKinematics.NumJoints) return;
-
-            var slider = GetJointSlider(jointIndex);
-            if (slider == null) return;
-
-            double delta = increment ? JogStepDeg : -JogStepDeg;
-            slider.Value = Math.Clamp(slider.Value + delta, slider.Minimum, slider.Maximum);
-            AppendOutput($"J{jointIndex + 1}: {slider.Value:F1} deg");
+            NudgeAxis(jointIndex, increment ? 1 : -1);
         }
 
         private void ZeroJointsButton_Click(object sender, RoutedEventArgs e)
@@ -696,7 +715,7 @@ namespace KengaCAD
         {
             if (sender is not Button button || button.Tag is not string tag)
                 return;
-            double step = TcpStepMm;
+            double step = _pendant.ScaleJogStep(TcpStepMm);
             double dx = 0, dy = 0, dz = 0;
             if (tag == "X+") dx = step;
             else if (tag == "X-") dx = -step;
@@ -710,7 +729,7 @@ namespace KengaCAD
 
         private void JogTcpBy(double dx, double dy, double dz)
         {
-            if (!EnsurePendantReady("JOG")) return;
+            if (!EnsureJogReady("TCP-JOG")) return;
             var fk = RobotKinematics.FkFull(_jointAngles, _currentDh);
             var baseOffset = SelectedBaseOffset;
             var toolOffset = SelectedToolOffset;
@@ -788,10 +807,10 @@ namespace KengaCAD
             _selectedWaypointIndex = _programWaypoints.Count - 1;
             WaypointsGrid.SelectedIndex = _selectedWaypointIndex;
             if (_programOperations.Count == 0)
-                AddOperation("MoveL");
+                AddOperation(ReadTeachMoveType());
             NormalizeOperationWaypointRefs();
             UpdateCycleTimeDisplay();
-            AppendOutput($"Добавлена программная точка P{_programWaypoints.Count:000}.");
+            AppendOutput($"Добавлена программная точка P{_programWaypoints.Count:000} ({ReadTeachMoveType()}).");
         }
 
         private void ClearWaypointsButton_Click(object sender, RoutedEventArgs e)
@@ -2954,12 +2973,67 @@ namespace KengaCAD
                 e.Handled = true;
                 return;
             }
+            if (TryJogKey(e.Key))
+            {
+                e.Handled = true;
+                return;
+            }
             if (e.Key != Key.Enter) return;
             if (_currentCommand.ToUpper() == "POLYLINE" && _polylinePoints.Count >= 2)
             {
                 FinishPolyline();
                 e.Handled = true;
             }
+        }
+
+        /// <summary>
+        /// JOG с клавиатуры, как на пульте: ←/→ выбирают ось, «−»/«+» двигают её на шаг.
+        ///
+        /// Ограничение фокуса здесь принципиально: PreviewKeyDown висит на окне и ловит ввод
+        /// в любом TextBox. Без проверки «фокус не в поле ввода» стрелки перестали бы
+        /// двигать курсор в командной строке, а «+» попадал бы в числа.
+        /// </summary>
+        private bool TryJogKey(Key key)
+        {
+            if (key is not (Key.Left or Key.Right or Key.Add or Key.Subtract or Key.OemPlus or Key.OemMinus))
+                return false;
+            if (_pendant.Mode != PendantMode.Manual) return false;
+            if (!IsJogKeyboardFocus()) return false;
+
+            switch (key)
+            {
+                case Key.Left:
+                    _pendant.NextAxis(-1);
+                    RefreshPendantUi();
+                    StatusText.Text = $"Ось JOG: J{_pendant.SelectedAxis + 1}";
+                    return true;
+                case Key.Right:
+                    _pendant.NextAxis(1);
+                    RefreshPendantUi();
+                    StatusText.Text = $"Ось JOG: J{_pendant.SelectedAxis + 1}";
+                    return true;
+                case Key.Add:
+                case Key.OemPlus:
+                    NudgeAxis(_pendant.SelectedAxis, +1);
+                    return true;
+                case Key.Subtract:
+                case Key.OemMinus:
+                    NudgeAxis(_pendant.SelectedAxis, -1);
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// JOG-клавиатура работает только когда фокус на чертеже или на самом окне: в поле
+        /// ввода, списке или таблице клавиши обязаны оставаться служебными.
+        /// </summary>
+        private bool IsJogKeyboardFocus()
+        {
+            var focused = System.Windows.Input.Keyboard.FocusedElement;
+            return focused == null
+                || ReferenceEquals(focused, this)
+                || ReferenceEquals(focused, DrawingCanvas);
         }
 
         private void FinishPolyline()
@@ -3174,12 +3248,30 @@ namespace KengaCAD
             if (PendantStatusText != null)
             {
                 string mode = _pendant.Mode == PendantMode.Play ? "PLAY" : "MANUAL";
+                // Кнопка мёртвой зоны показывается отдельным флагом: «привод включён» само по себе
+                // не означает, что JOG пойдёт — оператор обязан видеть, почему ось не двигается.
+                string enable = _pendant.EnableSwitch switch
+                {
+                    EnableSwitchState.On => "DEADMAN",
+                    EnableSwitchState.Off => "DEADMAN ЖЁСТКО",
+                    _ => "DEADMAN ОТПУЩЕНА"
+                };
                 PendantStatusText.Text = _pendant.EmergencyStop
                     ? "АВАРИЙНЫЙ СТОП · СБРОС ТРЕБУЕТСЯ"
-                    : $"{(on ? "ON" : "OFF")} · {mode}";
+                    : $"{(on ? "ON" : "OFF")} · {mode} · {enable} · {_pendant.JogSpeedPercent}%";
                 PendantStatusText.Foreground = new SolidColorBrush(_pendant.EmergencyStop
                     ? Color.FromRgb(0xFF, 0x3B, 0x3B)
                     : on ? Color.FromRgb(0x4C, 0xAF, 0x50) : Color.FromRgb(0xFF, 0x6B, 0x6B));
+            }
+
+            if (EnableSwitchButton != null)
+            {
+                EnableSwitchButton.Background = new SolidColorBrush(_pendant.EnableSwitch switch
+                {
+                    EnableSwitchState.On => Color.FromRgb(0x2E, 0x7D, 0x32),
+                    EnableSwitchState.Off => Color.FromRgb(0xB7, 0x1C, 0x1C),
+                    _ => Color.FromRgb(0x3A, 0x3D, 0x42)
+                });
             }
         }
 
@@ -3233,6 +3325,63 @@ namespace KengaCAD
                 : $"{action}: приводы выключены. Нажмите SERVO ON.";
             AppendOutput(StatusText.Text);
             return false;
+        }
+
+        /// <summary>
+        /// Гейт JOG: кроме привода и аварийного стопа нужна удерживаемая кнопка мёртвой зоны.
+        /// На YRC1000 отпущенная кнопка останавливает оси мгновенно, и оператор привыкает
+        /// двигать робота только двумя руками. Симулятор, который этого не повторяет, учит
+        /// неверной привычке: на площадке ось встанет посреди движения.
+        /// </summary>
+        private bool EnsureJogReady(string action)
+        {
+            if (_pendant.JogAllowed) return true;
+            if (!EnsurePendantReady(action)) return false;
+
+            StatusText.Text = _pendant.EnableSwitch == EnableSwitchState.Off
+                ? $"{action}: кнопка мёртвой зоны нажата до упора — движение запрещено. Отпустите до среднего положения."
+                : $"{action}: удерживайте кнопку мёртвой зоны (enable switch).";
+            AppendOutput(StatusText.Text);
+            return false;
+        }
+
+        private void EnableSwitchButton_MouseDown(object sender, MouseButtonEventArgs e)
+        {
+            _pendant.SetEnableSwitch(EnableSwitchState.On);
+            RefreshPendantUi();
+        }
+
+        private void EnableSwitchButton_MouseUp(object sender, MouseButtonEventArgs e)
+        {
+            _pendant.SetEnableSwitch(EnableSwitchState.OffCenter);
+            RefreshPendantUi();
+        }
+
+        /// <summary>Переключатель скорости JOG: процент от шага.</summary>
+        private void JogSpeedComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (JogSpeedComboBox == null) return;
+            string text = (JogSpeedComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "100";
+            _pendant.SetJogSpeedPercent((int)ParseOrDefault(text, 100));
+            RefreshPendantUi();
+        }
+
+        /// <summary>
+        /// Отпускание кнопки мёртвой зоны. Отдельный обработчик, потому что LostMouseCapture —
+        /// RoutedEventHandler: без него курсор, унесённый за пределы кнопки, оставил бы
+        /// привод «разрешённым» при уже отпущенной кнопке.
+        /// </summary>
+        private void EnableSwitchButton_LostCapture(object sender, RoutedEventArgs e)
+        {
+            _pendant.SetEnableSwitch(EnableSwitchState.OffCenter);
+            RefreshPendantUi();
+        }
+
+        /// <summary>Тип движения, который ставится при записи точки с пульта.</summary>
+        private string ReadTeachMoveType()
+        {
+            string? text = (TeachMoveTypeComboBox?.SelectedItem as ComboBoxItem)?.Content?.ToString();
+            return string.Equals(text, "MOVJ", StringComparison.OrdinalIgnoreCase) ? "MoveJ" : "MoveL";
         }
 
         private void StartSimulation()
