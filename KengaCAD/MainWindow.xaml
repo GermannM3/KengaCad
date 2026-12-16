@@ -790,6 +790,22 @@
                                         Click="ZeroJointsButton_Click"/>
                             </Grid>
 
+                            <!-- Ключ режима пульта MANUAL/PLAY: как физический переключатель на YRC1000.
+                                 В PLAY ручное перемещение осей запрещено. -->
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Режим пульта:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <ComboBox Grid.Column="1" x:Name="PendantModeComboBox" SelectedIndex="0"
+                                          SelectionChanged="PendantModeComboBox_SelectionChanged"
+                                          ToolTip="MANUAL — JOG разрешён. PLAY — выполнение программы, JOG запрещён.">
+                                    <ComboBoxItem Content="MANUAL"/>
+                                    <ComboBoxItem Content="PLAY"/>
+                                </ComboBox>
+                            </Grid>
+
                             <!-- Кнопка мёртвой зоны: удержание мышью, как enable switch на YRC1000.
                                  Отпущена или нажата до упора — JOG запрещён. -->
                             <Grid Margin="0,0,0,8">

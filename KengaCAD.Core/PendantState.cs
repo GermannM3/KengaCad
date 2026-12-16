@@ -77,10 +77,14 @@ public sealed class PendantState
     public bool MotionAllowed => IsServoOn;
 
     /// <summary>
-    /// Разрешён ли JOG: привод включён, аварийного стопа нет и кнопка мёртвой зоны удерживается
-    /// в среднем положении.
+    /// Разрешён ли JOG: привод включён, аварийного стопа нет, кнопка мёртвой зоны удерживается
+    /// в среднем положении и переключатель стоит в MANUAL.
+    ///
+    /// Режим здесь не для порядка: на YRC1000 переключатель MANUAL/PLAY — физический ключ, и в
+    /// PLAY ручное перемещение осей с пульта запрещено. Если правило держать только в UI,
+    /// кнопки «±» продолжат двигать оси при переключении в PLAY, и режим останется декорацией.
     /// </summary>
-    public bool JogAllowed => IsServoOn && EnableSwitch == EnableSwitchState.On;
+    public bool JogAllowed => IsServoOn && EnableSwitch == EnableSwitchState.On && Mode == PendantMode.Manual;
 
     /// <summary>
     /// Включить привод. Аварийный стоп блокирует включение: сначала сброс, как на панели.

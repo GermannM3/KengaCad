@@ -299,4 +299,51 @@ public class PendantStateTests
         Assert.Equal(2, p.SetSelectedAxis(6));
         Assert.Equal(2, p.SetSelectedAxis(-1));
     }
+
+    // ── Ключ режима MANUAL/PLAY ──────────────────────────────────────────────
+
+    [Fact]
+    public void JogRequiresManualMode()
+    {
+        var p = new PendantState();
+        p.TryServoOn();
+        p.SetEnableSwitch(EnableSwitchState.On);
+        Assert.True(p.JogAllowed);
+
+        // PLAY — физический ключ «вынуть» из ручного режима: оси с пульта не двигаются.
+        p.SetMode(PendantMode.Play);
+        Assert.False(p.JogAllowed);
+
+        p.SetMode(PendantMode.Manual);
+        Assert.True(p.JogAllowed);
+    }
+
+    [Fact]
+    public void PlayModeBlocksJogButStillRunsProgram()
+    {
+        var p = new PendantState();
+        p.TryServoOn();
+        p.SetEnableSwitch(EnableSwitchState.On);
+        p.SetMode(PendantMode.Play);
+
+        // Выполнение программы режимом ограничено не должно быть: иначе в PLAY нельзя
+        // запустить то, ради чего ключ и переводят.
+        Assert.False(p.JogAllowed);
+        Assert.True(p.MotionAllowed);
+    }
+
+    [Fact]
+    public void EmergencyStopReturnsKeyToManual()
+    {
+        var p = new PendantState();
+        p.TryServoOn();
+        p.SetEnableSwitch(EnableSwitchState.On);
+        p.SetMode(PendantMode.Play);
+
+        p.TriggerEmergencyStop();
+
+        // Аварийный стоп возвращает ключ в MANUAL: после сброса оператор не должен
+        // получать «PLAY, JOG запрещён» и не понимать, почему пульт не слушается.
+        Assert.Equal(PendantMode.Manual, p.Mode);
+    }
 }

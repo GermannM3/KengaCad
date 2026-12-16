@@ -238,4 +238,93 @@ public class MainWindowPendantTests
             finally { w.Close(); }
         });
     }
+
+    [Fact]
+    public void PlayModeBlocksAxisJogButtons()
+    {
+        Run(() =>
+        {
+            var w = CreateWindow();
+            try
+            {
+                ReadyToJog(w);
+                double before = Joint1(w);
+                ClickJog(w, "J1+");
+                Assert.True(Joint1(w) > before, "в MANUAL оси обязаны двигаться");
+
+                // Ключ в PLAY: те же кнопки обязаны остановиться. Иначе режим — декорация.
+                Find<ComboBox>(w, "PendantModeComboBox").SelectedIndex = 1;
+                Assert.Equal(PendantMode.Play, Pendant(w).Mode);
+
+                double inPlay = Joint1(w);
+                ClickJog(w, "J1+");
+                Assert.Equal(inPlay, Joint1(w), 9);
+                Assert.Contains("PLAY", Find<TextBlock>(w, "StatusText").Text);
+
+                // Выполнение программы режим ограничивать не должен.
+                Assert.True(Pendant(w).MotionAllowed);
+                return 0;
+            }
+            finally { w.Close(); }
+        });
+    }
+
+    [Fact]
+    public void EmergencyStopReturnsModeKeyToManual()
+    {
+        Run(() =>
+        {
+            var w = CreateWindow();
+            try
+            {
+                ReadyToJog(w);
+                var modeCombo = Find<ComboBox>(w, "PendantModeComboBox");
+                modeCombo.SelectedIndex = 1;
+                Assert.Equal(PendantMode.Play, Pendant(w).Mode);
+
+                // Аварийный стоп возвращает ядро в MANUAL — ключ обязан последовать за ним,
+                // иначе пульт показывает PLAY при фактически ручном режиме.
+                Call(w, "EStop_Click", null, new System.Windows.RoutedEventArgs());
+
+                Assert.Equal(PendantMode.Manual, Pendant(w).Mode);
+                Assert.Equal(0, modeCombo.SelectedIndex);
+                return 0;
+            }
+            finally { w.Close(); }
+        });
+    }
+
+    [Fact]
+    public void TcpJogNamesTheReasonWhenTargetIsUnreachable()
+    {
+        Run(() =>
+        {
+            var w = CreateWindow();
+            try
+            {
+                // Проверка объёма опирается на паспортный reach робота. Без загруженной
+                // модели MaxReachMm неизвестен и проверка честно пропускается — поэтому
+                // модель грузим, иначе тест проверял бы ничего.
+                var presets = Find<ComboBox>(w, "RobotPresetComboBox");
+                presets.SelectedIndex = 1;
+                Call(w, "LoadSelectedRobotPreset");
+                Assert.NotNull(typeof(MainWindow)
+                    .GetField("_currentRobotDef", BindingFlags.NonPublic | BindingFlags.Instance)!
+                    .GetValue(w));
+
+                ReadyToJog(w);
+                var jog = typeof(MainWindow).GetMethod("JogTcpBy", BindingFlags.NonPublic | BindingFlags.Instance)!;
+
+                // Цель в 100 м — за пределами рабочего объёма. «Нет сходимости» не говорит
+                // оператору, что делать; причина обязана быть названа.
+                jog.Invoke(w, new object[] { 100000.0, 0.0, 0.0 });
+
+                string status = Find<TextBlock>(w, "StatusText").Text;
+                Assert.Contains("TCP-Jog:", status);
+                Assert.Contains("рабочего объёма", status);
+                return 0;
+            }
+            finally { w.Close(); }
+        });
+    }
 }

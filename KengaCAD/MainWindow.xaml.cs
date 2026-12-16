@@ -104,6 +104,19 @@ namespace KengaCAD
         /// аварийный стоп гасит приводы и требует явного сброса.
         /// </summary>
         private readonly PendantState _pendant = new();
+
+        /// <summary>
+        /// Защита от рекурсии при синхронизации ключа режима: RefreshPendantUi выставляет
+        /// SelectedIndex, тот порождает SelectionChanged, который снова зовёт RefreshPendantUi.
+        /// </summary>
+        private bool _syncingPendantMode;
+
+        /// <summary>
+        /// Окно достроено. SelectionChanged у ключа режима приходит ещё во время разбора XAML —
+        /// когда StatusText и журнал ещё не созданы, и обработчик падал бы на NullReference.
+        /// </summary>
+        private bool _pendantUiReady;
+
         private int _execIndex;
         private bool _draggingRobotBase;
         private (double X, double Y, double Z) _robotBaseCad = (0, 0, 0);
@@ -143,6 +156,7 @@ namespace KengaCAD
             BuildGridFloor();
             UpdateCamera();
             InitializeJogPanel();
+            _pendantUiReady = true;
             RefreshPendantUi();
             AppendOutput("KengaCAD запущен. Основной холст — 3D. Чертёж: Вид → Чертёж 2D, затем EXTRUDE → 3D.");
             Loaded += MainWindow_FirstRunLoaded;
@@ -742,14 +756,21 @@ namespace KengaCAD
                 worldTarget.Item2 - baseOffset.Y - toolOffset.Y,
                 worldTarget.Item3 - baseOffset.Z - toolOffset.Z);
 
-            if (!SolveIkPosition(robotTarget, out var solved))
+            // CheckReach вместо голой IK: она различает «цель вне рабочего объёма», «IK не
+            // сошлась» и «сустав вышел за лимит». Оператору нужно знать, что делать —
+            // подвинуться ближе или переставить базу, — а «нет сходимости» не подсказывает ничего.
+            var reach = RobotKinematics.CheckReach(
+                robotTarget, _currentDh, _jointMinLimits, _jointMaxLimits,
+                _currentRobotDef?.MaxReachMm ?? 0, _jointAngles);
+            _ikConverged = reach.Reachable;
+            if (!reach.Reachable || reach.JointsDeg == null)
             {
-                StatusText.Text = "TCP-Jog: нет сходимости — подвиньте оси (joint jog) ближе к цели";
+                StatusText.Text = $"TCP-Jog: {reach.Reason}";
                 AppendOutput(StatusText.Text);
                 return;
             }
 
-            _jointAngles = solved;
+            _jointAngles = reach.JointsDeg;
             BuildRobot3D();
             SyncScene3D();
             UpdateJogTelemetry();
@@ -3273,6 +3294,19 @@ namespace KengaCAD
                     _ => Color.FromRgb(0x3A, 0x3D, 0x42)
                 });
             }
+
+            // Ключ обязан следовать за ядром: аварийный стоп принудительно возвращает режим
+            // MANUAL, и если не синхронизировать, пульт покажет PLAY при фактически ручном.
+            if (PendantModeComboBox != null && !_syncingPendantMode)
+            {
+                int want = _pendant.Mode == PendantMode.Play ? 1 : 0;
+                if (PendantModeComboBox.SelectedIndex != want)
+                {
+                    _syncingPendantMode = true;
+                    PendantModeComboBox.SelectedIndex = want;
+                    _syncingPendantMode = false;
+                }
+            }
         }
 
         private void ServoToggle_Click(object sender, RoutedEventArgs e)
@@ -3328,7 +3362,8 @@ namespace KengaCAD
         }
 
         /// <summary>
-        /// Гейт JOG: кроме привода и аварийного стопа нужна удерживаемая кнопка мёртвой зоны.
+        /// Гейт JOG: кроме привода и аварийного стопа нужны удерживаемая кнопка мёртвой зоны
+        /// и переключатель в MANUAL.
         /// На YRC1000 отпущенная кнопка останавливает оси мгновенно, и оператор привыкает
         /// двигать робота только двумя руками. Симулятор, который этого не повторяет, учит
         /// неверной привычке: на площадке ось встанет посреди движения.
@@ -3338,11 +3373,33 @@ namespace KengaCAD
             if (_pendant.JogAllowed) return true;
             if (!EnsurePendantReady(action)) return false;
 
+            if (_pendant.Mode != PendantMode.Manual)
+            {
+                StatusText.Text = $"{action}: режим PLAY — ручное перемещение осей запрещено. Переведите ключ пульта в MANUAL.";
+                AppendOutput(StatusText.Text);
+                return false;
+            }
+
             StatusText.Text = _pendant.EnableSwitch == EnableSwitchState.Off
                 ? $"{action}: кнопка мёртвой зоны нажата до упора — движение запрещено. Отпустите до среднего положения."
                 : $"{action}: удерживайте кнопку мёртвой зоны (enable switch).";
             AppendOutput(StatusText.Text);
             return false;
+        }
+
+        /// <summary>Переключатель режима пульта MANUAL/PLAY — физический ключ на YRC1000.</summary>
+        private void PendantModeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (PendantModeComboBox == null || _syncingPendantMode || !_pendantUiReady) return;
+            string text = (PendantModeComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "MANUAL";
+            _pendant.SetMode(string.Equals(text, "PLAY", StringComparison.OrdinalIgnoreCase)
+                ? PendantMode.Play
+                : PendantMode.Manual);
+            RefreshPendantUi();
+            StatusText.Text = _pendant.Mode == PendantMode.Play
+                ? "Режим PLAY: выполнение программы разрешено, JOG запрещён."
+                : "Режим MANUAL: JOG разрешён, выполнение программы — на свой страх и риск.";
+            AppendOutput(StatusText.Text);
         }
 
         private void EnableSwitchButton_MouseDown(object sender, MouseButtonEventArgs e)
