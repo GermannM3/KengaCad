@@ -154,7 +154,7 @@ namespace KengaCAD
             InitializeRobotPresets();
             BindCheckboxes();
             BuildGridFloor();
-            UpdateCamera();
+            FitViewToContent();
             InitializeJogPanel();
             _pendantUiReady = true;
             RefreshPendantUi();
@@ -3905,6 +3905,67 @@ namespace KengaCAD
             UpdateCamera();
         }
 
+        /// <summary>
+        /// Вписать вид по содержимому: робот с его рабочим объёмом, объекты ячейки, пол.
+        ///
+        /// Раньше стартовая камера стояла в 900 мм от нуля координат — то есть показывала
+        /// базу робота крупным планом. Оператор открывал программу и не видел ни стола,
+        /// ни траектории, а колесо масштабировало вокруг базы. Теперь старт и кнопка
+        /// «Вписать» считают габарит содержимого и отодвигают камеру настолько, чтобы оно
+        /// целиком попало в кадр.
+        /// </summary>
+        internal void FitViewToContent()
+        {
+            // Габарит считаем по содержимому, а не по полу: сетка рисуется от -1400 до 1400,
+            // и «вписать весь пол» отодвигало камеру так, что робот становился невидимым.
+            double minX = double.NaN, maxX = double.NaN, minY = double.NaN, maxY = double.NaN, maxZ = 0;
+
+            void Include(double x0, double y0, double z0, double x1, double y1, double z1)
+            {
+                if (double.IsNaN(minX))
+                {
+                    minX = x0; maxX = x1; minY = y0; maxY = y1; maxZ = z1;
+                    return;
+                }
+                minX = Math.Min(minX, x0); maxX = Math.Max(maxX, x1);
+                minY = Math.Min(minY, y0); maxY = Math.Max(maxY, y1);
+                maxZ = Math.Max(maxZ, z1);
+            }
+
+            // Сцена хранит Y с обратным знаком относительно чертежа.
+            foreach (var o in _workcellObjects.Where(o => o.Visible))
+            {
+                var b = o.GetAabb();
+                Include(b.MinX, -b.MaxY, b.MinZ, b.MaxX, -b.MinY, b.MaxZ);
+            }
+
+            // База робота есть всегда, даже когда модель ещё не выбрана. Без неё камера
+            // уезжала бы к дальнему столу и оставляла робота за кадром.
+            double bx = _robotBaseCad.X, by = -_robotBaseCad.Y;
+            Include(bx - 300, by - 300, 0, bx + 300, by + 300, 600);
+
+            if (_currentRobotDef != null)
+            {
+                // Рабочий объём робота, а не только его тушка: иначе рука уезжает за кадр.
+                double reach = _currentRobotDef.MaxReachMm > 0 ? _currentRobotDef.MaxReachMm : 1500;
+                Include(bx - reach, by - reach, 0, bx + reach, by + reach, reach * 0.7);
+            }
+
+            _camTarget = new Point3D((minX + maxX) * 0.5, (minY + maxY) * 0.5, Math.Max(maxZ * 0.5, 150));
+
+            // Экран шире, чем выше, поэтому дальше считаем по большей полуоси.
+            // Нижняя граница 2200 мм — чтобы пустая ячейка не показывала робота во всю стену.
+            double halfExtent = Math.Max((maxX - minX) * 0.5, (maxY - minY) * 0.5);
+            _camDist = Math.Clamp(halfExtent * 2.2, 2200, 5000);
+            UpdateCamera();
+        }
+
+        private void FitView_Click(object sender, RoutedEventArgs e)
+        {
+            FitViewToContent();
+            StatusText.Text = "Вид вписан по содержимому ячейки.";
+        }
+
         private void ViewTop_Click(object sender, RoutedEventArgs e)
         {
             _camYaw = 0; _camPitch = 89.5; _camDist = 2200; _camTarget = new Point3D(500, -500, 0);
@@ -4164,15 +4225,18 @@ namespace KengaCAD
             if (!TryGetGroundPointFromScreen(pos, out var groundScene))
                 return;
 
-            if (e.ClickCount >= 2)
+            bool ctrl = Keyboard.IsKeyDown(Key.LeftCtrl) || Keyboard.IsKeyDown(Key.RightCtrl);
+            switch (SceneClickPolicy.Resolve(e.ClickCount, ctrl))
             {
-                AddWaypointFromScenePoint(groundScene);
-                return;
+                case GroundClickAction.DragRobotBase:
+                    _draggingRobotBase = true;
+                    ViewportBorder.CaptureMouse();
+                    MoveRobotBaseCad(groundScene.X, -groundScene.Y, log: true);
+                    break;
+                case GroundClickAction.AddWaypoint:
+                    AddWaypointFromScenePoint(groundScene);
+                    break;
             }
-
-            _draggingRobotBase = true;
-            ViewportBorder.CaptureMouse();
-            MoveRobotBaseCad(groundScene.X, -groundScene.Y, log: true);
         }
 
         private void Viewport3D_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)

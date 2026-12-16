@@ -670,7 +670,7 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <TextBlock Grid.Row="0" x:Name="Workspace3DBadge"
-                               Text="3D сцена (основной режим) · Чертёж 2D — отдельно на вкладке Вид"
+                               Text="3D сцена · ЛКМ — точка траектории · Ctrl+ЛКМ — двигать базу · ПКМ — орбита · колесо — масштаб"
                                Margin="8,6,8,2" Foreground="#AAB2BD" FontSize="11"/>
                     <Border Grid.Row="1" x:Name="ViewportBorder" Background="#101729" Margin="4,0,4,0"
                             MouseMove="Viewport3D_MouseMove"
@@ -714,6 +714,8 @@
                             <Button Content="Изометрия" Margin="2" Padding="8,4" Click="ViewIso_Click"/>
                             <Button Content="Сверху" Margin="2" Padding="8,4" Click="ViewTop_Click"/>
                             <Button Content="Спереди" Margin="2" Padding="8,4" Click="ViewFront_Click"/>
+                            <Button Content="Вписать" Margin="2" Padding="8,4" Click="FitView_Click"
+                                    ToolTip="Вписать по содержимому: робот, стол, объекты ячейки"/>
                             <Button Content="Сброс" Margin="2" Padding="8,4" Click="ResetView_Click"/>
                             <Separator Width="12"/>
                             <Button Content="Сброс базы" Margin="2" Padding="8,4" Click="ResetRobotBase_Click"/>
