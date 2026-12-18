@@ -13,7 +13,8 @@ namespace KengaCAD
 
         public static string GetConfigDirectory() => AppPaths.GetConfigDirectory();
 
-        public static bool TryExport(string brandKey, IReadOnlyList<TrajectoryPoint> points, string filePath, double speedOverride = 0)
+        public static bool TryExport(string brandKey, IReadOnlyList<TrajectoryPoint> points, string filePath,
+            double speedOverride = 0, double blendPercent = 0, IEnumerable<int>? exactPoints = null)
         {
             if (points == null || points.Count == 0) return false;
             try
@@ -51,6 +52,12 @@ namespace KengaCAD
                 scriptObj.Add("accel", accel);
                 scriptObj.Add("date", DateTime.Now.ToString("yyyy/MM/dd HH:mm", inv));
                 scriptObj.Add("points", BuildPointList(points));
+
+                // Зона непрерывного пути: индекс по точкам для шаблона и общее правило.
+                // exactPoints — индексы, где остановка обязательна (сварка, обход).
+                var blend = PathBlending.ForContour(points.Count, blendPercent, exactPoints);
+                scriptObj.Add("blend_percent", blendPercent);
+                scriptObj.Add("blends", BuildBlendList(blend, inv));
 
                 // Scriban форматирует числа через собственный инвариантный контекст (не потоковый
                 // CurrentCulture), поэтому ru-RU в цехе не ломает десятичный разделитель.
@@ -91,6 +98,31 @@ namespace KengaCAD
                     q2 = q.Q2,
                     q3 = q.Q3,
                     q4 = q.Q4
+                });
+            }
+            return list;
+        }
+
+        /// <summary>
+        /// Список зон по точкам для шаблона. Каждое имя — имя точки (C00001, C00002, ...),
+        /// значение — строка диалекта: "FINE" для точной остановки или "CNT20" для зоны.
+        /// Готовая строка, а не число: диалекты пишут зону по-разному, и не каждый шаблон
+        /// захочет сам разбираться, что такое FINE.
+        /// </summary>
+        private static List<object> BuildBlendList(BlendDecision[] blend, System.Globalization.CultureInfo inv)
+        {
+            var list = new List<object>(blend.Length);
+            for (int i = 0; i < blend.Length; i++)
+            {
+                var d = blend[i];
+                list.Add(new
+                {
+                    i = i,
+                    idx = i.ToString("D5", inv),
+                    name = $"C{i:D5}",
+                    exact = d.IsExact,
+                    percent = d.Value,
+                    cnt = d.IsExact ? "FINE" : $"CNT{(int)Math.Round(d.Value)}"
                 });
             }
             return list;

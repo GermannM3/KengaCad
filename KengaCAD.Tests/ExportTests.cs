@@ -44,6 +44,36 @@ public class ExportTests
     }
 
     [Fact]
+    public void YaskawaInform_StopsExactlyByDefault()
+    {
+        // По умолчанию рез заканчивается там, где задумано: CNT не должно появляться само.
+        var text = WithTemp(".jbi", p => Postprocessors.ExportYaskawaInform(Demo(), p, 80));
+        Assert.DoesNotContain("CNT", text);
+        Assert.Contains("FINE", text);
+    }
+
+    [Fact]
+    public void YaskawaInform_WritesBlendZonesWhenAsked()
+    {
+        var text = WithTemp(".jbi", p => Postprocessors.ExportYaskawaInform(Demo(), p, 80, blendPercent: 25));
+
+        // Подход и последняя точка остаются точными, середина получает зону.
+        Assert.Contains("MOVJ C00000 VJ=50.00", text);
+        Assert.Contains("MOVL C00001 V=80.0 CNT25", text);
+        Assert.Contains("MOVL C00002 V=80.0 FINE", text);
+    }
+
+    [Fact]
+    public void YaskawaInform_ForcedPointsStayExact()
+    {
+        // Сварка в точке 1: зона там недопустима, даже когда оператор включил сглаживание.
+        var text = WithTemp(".jbi", p => Postprocessors.ExportYaskawaInform(Demo(), p, 80,
+            blendPercent: 30, exactPoints: new[] { 1 }));
+
+        Assert.Contains("MOVL C00001 V=80.0 FINE", text);
+    }
+
+    [Fact]
     public void KukaKrl_HasLinqAndVelocity()
     {
         var text = WithTemp(".krl", p => Postprocessors.ExportKukaKrl(Demo(), p, 100));

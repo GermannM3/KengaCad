@@ -1839,14 +1839,26 @@ namespace KengaCAD
                 return ProgramExporter.Export(brand, _programWaypoints.ToList(), _programOperations.ToList(), path);
 
             var pts = GetActiveTrajectory();
+            double blend = ReadBlendPercent();
             return brand switch
             {
                 "abb" => Postprocessors.ExportAbbRapid(pts, path),
                 "fanuc" => Postprocessors.ExportFanucTp(pts, path),
                 "ur" => Postprocessors.ExportUrScript(pts, path),
-                "yaskawa" => Postprocessors.ExportYaskawaInform(pts, path),
+                "yaskawa" => Postprocessors.ExportYaskawaInform(pts, path, blendPercent: blend),
                 _ => Postprocessors.ExportKukaKrl(pts, path)
             };
+        }
+
+        /// <summary>
+        /// Зона непрерывного пути в процентах, выставленная оператором.
+        /// По умолчанию 0 — жёсткие остановки: срезать угол там, где его срезать
+        /// нельзя, хуже, чем ехать с остановками.
+        /// </summary>
+        private double ReadBlendPercent()
+        {
+            if (BlendPercentBox == null) return 0;
+            return ParseOrDefault(BlendPercentBox.Text, 0);
         }
 
         private string CurrentShopBrandKey()
@@ -2081,7 +2093,7 @@ namespace KengaCAD
             if (pts.Count == 0) { StatusText.Text = "Нет траектории. Добавьте точки или полилинию."; return; }
             var dlg = new SaveFileDialog { Filter = "Yaskawa INFORM (*.jbi)|*.jbi|All (*.*)|*.*", FileName = "trajectory.jbi" };
             if (dlg.ShowDialog() != true) return;
-            if (Postprocessors.ExportYaskawaInform(pts, dlg.FileName))
+            if (Postprocessors.ExportYaskawaInform(pts, dlg.FileName, blendPercent: ReadBlendPercent()))
             {
                 _lastExportPath = dlg.FileName;
                 StatusText.Text = "Экспорт Yaskawa INFORM: " + dlg.FileName;

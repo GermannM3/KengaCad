@@ -533,6 +533,22 @@
                                 <ComboBoxItem Content="Fanuc"/>
                                 <ComboBoxItem Content="UR"/>
                             </ComboBox>
+                            <!-- Зона непрерывного пути: CNT для INFORM. 0 = жёсткие остановки. -->
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="56"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Зона CNT, %:" VerticalAlignment="Center"
+                                           FontSize="10" Margin="0,0,4,0"/>
+                                <TextBox Grid.Column="1" x:Name="BlendPercentBox" Text="0" FontSize="10"
+                                         Background="#161A1F" Foreground="#E6E6E6" BorderBrush="#3B414A"
+                                         Padding="3,2" TextAlignment="Center"
+                                         ToolTip="Сглаживание углов в процентах (0..100). 0 — точные остановки во всех точках. Подход и конец реза точны всегда."/>
+                                <TextBlock Grid.Column="2" Text="0 = точные остановки" VerticalAlignment="Center"
+                                           FontSize="9" Foreground="#8A9099" Margin="6,0,0,0"/>
+                            </Grid>
                             <WrapPanel Margin="0,0,0,6">
                                 <Button Content="На флешку" Padding="10,4" Margin="0,0,4,4" FontSize="11"
                                         Background="#2E7D32" Foreground="White" FontWeight="SemiBold"

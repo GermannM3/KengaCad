@@ -15,7 +15,7 @@ C{{ pt.idx }}={{ pt.x | math.format "F3" }},{{ pt.y | math.format "F3" }},{{ pt.
 ///COMM {{ comment }}
 NOP
 {{ for pt in points -}}
-{{ if for.first }}MOVJ C{{ pt.idx }} VJ=50.00{{ else }}MOVL C{{ pt.idx }} V={{ speed_mms | math.format "F1" }}{{ end }}
+{{ if for.first }}MOVJ C{{ pt.idx }} VJ=50.00{{ else }}MOVL C{{ pt.idx }} V={{ speed_mms | math.format "F1" }} {{ blends[pt.i].cnt }}{{ end }}
 {{ end -}}
 END
 /END
