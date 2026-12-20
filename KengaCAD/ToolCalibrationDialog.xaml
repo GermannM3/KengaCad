@@ -1,0 +1,69 @@
+<Window x:Class="KengaCAD.ToolCalibrationDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Калибровка инструмента (TCP)"
+        Height="470" Width="460"
+        WindowStartupLocation="CenterOwner"
+        Background="#1B1D22"
+        ResizeMode="NoResize">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- 1. Точка касания (игла) в мировых координатах -->
+        <StackPanel Grid.Row="0">
+            <TextBlock Text="1. Точка касания иглы (мировые координаты, мм)"
+                       Foreground="#C8CDD4" Margin="0,0,0,6"/>
+            <StackPanel Orientation="Horizontal">
+                <TextBox x:Name="NeedleXBox" Width="90" Text="500" Margin="0,0,8,0" Padding="6,4"
+                         Background="#161A1F" Foreground="#E6E6E6" BorderBrush="#3B414A"/>
+                <TextBox x:Name="NeedleYBox" Width="90" Text="0" Margin="0,0,8,0" Padding="6,4"
+                         Background="#161A1F" Foreground="#E6E6E6" BorderBrush="#3B414A"/>
+                <TextBox x:Name="NeedleZBox" Width="90" Text="300" Padding="6,4"
+                         Background="#161A1F" Foreground="#E6E6E6" BorderBrush="#3B414A"/>
+            </StackPanel>
+            <TextBlock Text="X  Y  Z" Foreground="#6E7681" FontSize="10" Margin="0,2,0,0"/>
+        </StackPanel>
+
+        <!-- 2. Позы касания -->
+        <StackPanel Grid.Row="1" Margin="0,14,0,0">
+            <TextBlock Text="2. Позы касания: наведите иглу и зафиксируйте позу (минимум 3, с разным поворотом)"
+                       Foreground="#C8CDD4" TextWrapping="Wrap" Margin="0,0,0,6"/>
+            <StackPanel Orientation="Horizontal">
+                <Button Content="Зафиксировать позу" Click="Capture_Click" Padding="10,4"
+                        Background="#1F6FEB" Foreground="White"/>
+                <Button Content="Очистить" Click="Clear_Click" Padding="10,4" Margin="8,0,0,0"/>
+            </StackPanel>
+        </StackPanel>
+
+        <ListBox x:Name="PosesList" Grid.Row="2" Height="150" Margin="0,8,0,0"
+                 Background="#161A1F" Foreground="#E6E6E6" BorderBrush="#3B414A"/>
+
+        <!-- 3. Результат -->
+        <StackPanel Grid.Row="3" Margin="0,12,0,0">
+            <Button Content="Рассчитать смещение" Click="Compute_Click" Padding="10,5"
+                    HorizontalAlignment="Left"/>
+            <TextBlock x:Name="ResultText" Text="—" Foreground="#8BE58B" TextWrapping="Wrap"
+                       Margin="0,8,0,0"/>
+        </StackPanel>
+
+        <!-- 4. Имя инструмента и применение -->
+        <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="0,12,0,0">
+            <TextBlock Text="Имя инструмента:" Foreground="#C8CDD4" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <TextBox x:Name="ToolNameBox" Width="150" Text="TOOL_CAL" Padding="6,4"
+                     Background="#161A1F" Foreground="#E6E6E6" BorderBrush="#3B414A"/>
+        </StackPanel>
+
+        <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button Content="Закрыть" Width="90" IsCancel="True" Click="Close_Click"/>
+            <Button x:Name="ApplyButton" Content="Применить" Width="110" Margin="8,0,0,0"
+                    Background="#2E7D32" Foreground="White" IsEnabled="False" Click="Apply_Click"/>
+        </StackPanel>
+    </Grid>
+</Window>

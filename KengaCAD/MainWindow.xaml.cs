@@ -1194,6 +1194,7 @@ namespace KengaCAD
             if (cmd == "EXPORTCSV") { ExportTrajectoryCsv(); return; }
             if (cmd == "IMPORTCSV") { ImportTrajectoryCsv(); return; }
             if (cmd == "IMPORTPRG") { ImportControllerProgram(); return; }
+            if (cmd == "CALIBTCP") { CalibrateTool(); return; }
             if (cmd == "INSERTBLOCK") { BeginInsertBlock(); return; }
             if (cmd == "TEXT" || cmd == "DIMLINEAR" || cmd == "DIMRADIUS") { SetCurrentCommand(cmd); return; }
             if (cmd == "ROTATE" || cmd == "SCALE" || cmd == "MIRROR" || cmd == "TRIM" || cmd == "EXTEND" || cmd == "FILLET") { SetCurrentCommand(cmd); return; }
@@ -1366,6 +1367,32 @@ namespace KengaCAD
             _selectedWaypointIndex = 0;
             WaypointsGrid.SelectedIndex = 0;
             StatusText.Text = $"Импорт {program.Brand.ToUpperInvariant()}: {program.Waypoints.Count} точек, {program.Operations.Count} операций";
+            AppendOutput(StatusText.Text);
+        }
+
+        /// <summary>Калибровка инструмента по касаниям иглы (4-точечный метод).</summary>
+        private void CalibrateTool()
+        {
+            var dh = _currentDh;
+            var dlg = new ToolCalibrationDialog(() => ToolCalibration.PoseFromJoints(_jointAngles, dh))
+            {
+                Owner = this
+            };
+            if (dlg.ShowDialog() != true) return;
+            ApplyToolCalibration(dlg.ToolName, dlg.Dx, dlg.Dy, dlg.Dz);
+        }
+
+        /// <summary>Записать (или создать) систему инструмента и выбрать её.</summary>
+        private void ApplyToolCalibration(string name, double dx, double dy, double dz)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return;
+            _toolFrames[name] = (dx, dy, dz);
+
+            ToolFrameComboBox.Items.Clear();
+            foreach (var key in _toolFrames.Keys) ToolFrameComboBox.Items.Add(key);
+            ToolFrameComboBox.SelectedItem = name;
+
+            StatusText.Text = $"Инструмент {name}: ΔX={dx:F2} ΔY={dy:F2} ΔZ={dz:F2} мм";
             AppendOutput(StatusText.Text);
         }
 

@@ -89,6 +89,57 @@ public class MainWindowProgramImportTests
     }
 
     [Fact]
+    public void RibbonHasToolCalibrationButton()
+    {
+        Run(() =>
+        {
+            var w = CreateWindow();
+            try
+            {
+                var buttons = LogicalChildren<Button>(w);
+                var calib = buttons.FirstOrDefault(b => (b.Tag as string) == "CALIBTCP");
+                Assert.NotNull(calib);
+                Assert.False(string.IsNullOrWhiteSpace(calib!.Content?.ToString()));
+                return 0;
+            }
+            finally { w.Close(); }
+        });
+    }
+
+    [Fact]
+    public void ApplyToolCalibrationRegistersFrameAndSelectsIt()
+    {
+        Run(() =>
+        {
+            var w = CreateWindow();
+            try
+            {
+                typeof(MainWindow).GetMethod("ApplyToolCalibration",
+                        BindingFlags.NonPublic | BindingFlags.Instance)!
+                    .Invoke(w, new object[] { "TOOL_NEEDLE", 12.5, -7.0, 220.0 });
+
+                var frames = (System.Collections.IDictionary)Field(w, "_toolFrames")!;
+                Assert.True(frames.Contains("TOOL_NEEDLE"));
+                Assert.Equal(220.0, ((ValueTuple<double, double, double>)frames["TOOL_NEEDLE"]!).Item3, 6);
+
+                // Инструмент обязан стать выбранным, иначе калибровка ни на что не влияет.
+                var combo = (ComboBox)Field(w, "ToolFrameComboBox")!;
+                Assert.Equal("TOOL_NEEDLE", combo.SelectedItem?.ToString());
+
+                // И смещение обязано читаться тем же путём, что и у готовых систем.
+                var offset = typeof(MainWindow)
+                    .GetProperty("SelectedToolOffset", BindingFlags.NonPublic | BindingFlags.Instance)!
+                    .GetValue(w);
+                var tuple = (ValueTuple<double, double, double>)offset!;
+                Assert.Equal(12.5, tuple.Item1, 6);
+                Assert.Equal(220.0, tuple.Item3, 6);
+                return 0;
+            }
+            finally { w.Close(); }
+        });
+    }
+
+    [Fact]
     public void ApplyImportedProgramFillsWaypointsAndOperations()
     {
         Run(() =>

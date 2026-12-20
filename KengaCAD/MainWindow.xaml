@@ -356,6 +356,9 @@
                             <Button Style="{StaticResource RibbonButtonStyle}"
                                     Click="RibbonCommand_Click" Tag="IMPORTPRG" Content="PRG→"
                                     ToolTip="Импорт программы контроллера в список точек: Yaskawa .jbi, KUKA .krl/.src, ABB .mod, Fanuc .ls, UR .urp"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}"
+                                    Click="RibbonCommand_Click" Tag="CALIBTCP" Content="TCP⚙"
+                                    ToolTip="Калибровка инструмента по касаниям: точка иглы + позы с разным поворотом → смещение в системе фланца"/>
                         </StackPanel>
                     </Border>
                 </Grid>

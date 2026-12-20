@@ -15,6 +15,7 @@
 | Контур → траектория → программа | `ContourToolpath`, `ContourOffset`, `ContourToProgram`, `ContourReport` | 60+ тестов |
 | Пульт (SERVO, E-Stop, MANUAL/PLAY, deadman, JOG %) | `PendantState` | `PendantStateTests`, `MainWindowPendantTests` |
 | Зоны CNT (Yaskawa INFORM) | `PathBlending`, `ExportYaskawaInform` | `PathBlendingTests`, `ExportTests` |
+| Калибровка инструмента (TCP) по касаниям | `ToolCalibration`, `ToolCalibrationDialog` | `ToolCalibrationTests`, `MainWindowProgramImportTests` |
 
 ## Библиотека роботов
 

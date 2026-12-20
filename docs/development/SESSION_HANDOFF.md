@@ -17,6 +17,9 @@
   `ApplyImportedProgram`); исправлен шаблон `ur_script.sbn` (ориентация в радианах
   по протоколу UR). Операции MoveJ/MoveL/IO/WAIT и **зоны**
   (`ProgramOperation.ZonePercent`) переносятся и переэкспортируются.
+- Текущий (заход F): калибровка инструмента по касаниям — `ToolCalibration`
+  (4-точечный метод, FK-позы, отказ при <3 позах и без поворота вокруг иглы),
+  `ToolCalibrationDialog`, кнопка «TCP⚙» (Tag `CALIBTCP`), `ApplyToolCalibration`.
 
 ## Что на диске (проверено)
 
@@ -38,8 +41,8 @@
 ## Проверки пройдены
 
 - build: 0 ошибок
-- `KengaCAD.Tests`: 339/339
-- `KengaCAD.Cad.Tests`: 58/58
+- `KengaCAD.Tests`: 344/344
+- `KengaCAD.Cad.Tests`: 60/60
 - 4 smoke: OK
 - exe: Responding=True
 
