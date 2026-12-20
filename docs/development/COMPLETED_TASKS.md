@@ -1,5 +1,16 @@
 # Выполненные задачи
 
+## Зоны непрерывного пути для всех брендов (после Sprint 01)
+
+- `PathBlending` используется не только у Yaskawa: `Postprocessors` получили
+  параметры `blendPercent`/`exactPoints` для KUKA KRL, ABB RAPID, Fanuc TP,
+  UR Script; правила — первая/последняя точка и принудительные точки всегда точные.
+- Диалекты: Yaskawa `CNTn`, KUKA `C_DIS` (вкл/выкл), ABB `zN`/`fine`,
+  Fanuc `CNTn`/`FINE`, UR `r`-радиус (процент от расстояния до следующей точки).
+- Scriban-шаблоны всех 5 брендов переведены на `blends[pt.i].*`.
+- `MainWindow.WriteShopProgramToPath` передаёт зону из «Цеха» всем брендам.
+- Тесты: 8 новых в `ExportTests.cs` (295 всего в `KengaCAD.Tests`).
+
 ## Sprint 01 (2.6.1)
 
 - Аудит подсистем: `docs/audit/*.md` (12 документов) — фактические статусы, без

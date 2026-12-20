@@ -22,7 +22,7 @@ CONTROL_CODE   = 00000000 00000000;
 /MN
    1:  UTOOL_NUM={{ utool_num }} ;
    2:  UFRAME_NUM={{ uframe_num }} ;
-{{ for pt in points }}   {{ pt.i1 + 2 }}:{{ motion_type }} P[{{ pt.i1 }}:point{{ pt.i1 }}] {{ speed_mms | math.format "F0" }}mm/sec FINE    ;
+{{ for pt in points }}   {{ pt.i1 + 2 }}:{{ motion_type }} P[{{ pt.i1 }}:point{{ pt.i1 }}] {{ speed_mms | math.format "F0" }}mm/sec {{ blends[pt.i].cnt }}    ;
 {{ end }}/POS
 {{ for pt in points }}P[{{ pt.i1 }}:"point{{ pt.i1 }}"]{
    GP1:

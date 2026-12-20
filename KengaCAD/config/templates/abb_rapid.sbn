@@ -8,6 +8,6 @@ MODULE {{ module_name }}
   PROC {{ proc_name }}()
     ConfJ \Off;
     ConfL \Off;
-{{ for pt in points }}    MoveL [[{{ pt.x | math.format "F3" }},{{ pt.y | math.format "F3" }},{{ pt.z | math.format "F3" }}],[{{ pt.q1 | math.format "F6" }},{{ pt.q2 | math.format "F6" }},{{ pt.q3 | math.format "F6" }},{{ pt.q4 | math.format "F6" }}],[0,0,0,0],[9E+09,9E+09,9E+09,9E+09,9E+09,9E+09]], v{{ speed_mms | math.round }}, fine, {{ tool_name }};
+{{ for pt in points }}    MoveL [[{{ pt.x | math.format "F3" }},{{ pt.y | math.format "F3" }},{{ pt.z | math.format "F3" }}],[{{ pt.q1 | math.format "F6" }},{{ pt.q2 | math.format "F6" }},{{ pt.q3 | math.format "F6" }},{{ pt.q4 | math.format "F6" }}],[0,0,0,0],[9E+09,9E+09,9E+09,9E+09,9E+09,9E+09]], v{{ speed_mms | math.round }}, {{ blends[pt.i].abb }}, {{ tool_name }};
 {{ end }}  ENDPROC
 ENDMODULE

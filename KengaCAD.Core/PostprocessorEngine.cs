@@ -57,7 +57,7 @@ namespace KengaCAD
                 // exactPoints — индексы, где остановка обязательна (сварка, обход).
                 var blend = PathBlending.ForContour(points.Count, blendPercent, exactPoints);
                 scriptObj.Add("blend_percent", blendPercent);
-                scriptObj.Add("blends", BuildBlendList(blend, inv));
+                scriptObj.Add("blends", BuildBlendList(points, blend, inv));
 
                 // Scriban форматирует числа через собственный инвариантный контекст (не потоковый
                 // CurrentCulture), поэтому ru-RU в цехе не ломает десятичный разделитель.
@@ -104,17 +104,35 @@ namespace KengaCAD
         }
 
         /// <summary>
-        /// Список зон по точкам для шаблона. Каждое имя — имя точки (C00001, C00002, ...),
-        /// значение — строка диалекта: "FINE" для точной остановки или "CNT20" для зоны.
-        /// Готовая строка, а не число: диалекты пишут зону по-разному, и не каждый шаблон
-        /// захочет сам разбираться, что такое FINE.
+        /// Список зон по точкам для шаблона. Каждое имя — имя точки (C00001, C00002, ...).
+        /// Значение каждой зоны — готовые строки для диалектов:
+        ///   cnt   — "FINE" / "CNT20"   (Yaskawa INFORM, Fanuc TP — процент)
+        ///   abb   — "fine" / "z10"     (ABB RAPID: zN = round(percent/2), 1..50)
+        ///   kuka  — "" / " C_DIS"      (KUKA KRL: приближённое позиционирование)
+        ///   ur_r  — радиус в метрах (процент от расстояния до следующей точки, 0 — точно)
+        /// Готовая строка, а не число: диалекты пишут зону по-разному.
         /// </summary>
-        private static List<object> BuildBlendList(BlendDecision[] blend, System.Globalization.CultureInfo inv)
+        private static List<object> BuildBlendList(IReadOnlyList<TrajectoryPoint> points,
+            BlendDecision[] blend, System.Globalization.CultureInfo inv)
         {
             var list = new List<object>(blend.Length);
             for (int i = 0; i < blend.Length; i++)
             {
                 var d = blend[i];
+                double radiusM = 0;
+                if (!d.IsExact && i + 1 < points.Count)
+                {
+                    var cur = points[i];
+                    var next = points[i + 1];
+                    double dx = next.X - cur.X, dy = next.Y - cur.Y, dz = next.Z - cur.Z;
+                    double distanceMm = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+                    radiusM = d.Value / 100.0 * distanceMm / 1000.0;
+                }
+
+                int abbN = (int)Math.Round(d.Value / 2.0);
+                if (abbN < 1) abbN = 1;
+                if (abbN > 50) abbN = 50;
+
                 list.Add(new
                 {
                     i = i,
@@ -122,7 +140,10 @@ namespace KengaCAD
                     name = $"C{i:D5}",
                     exact = d.IsExact,
                     percent = d.Value,
-                    cnt = d.IsExact ? "FINE" : $"CNT{(int)Math.Round(d.Value)}"
+                    cnt = d.IsExact ? "FINE" : $"CNT{(int)Math.Round(d.Value)}",
+                    abb = d.IsExact ? "fine" : $"z{abbN}",
+                    kuka = d.IsExact ? "" : " C_DIS",
+                    ur_r = radiusM
                 });
             }
             return list;

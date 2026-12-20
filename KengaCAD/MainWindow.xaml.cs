@@ -1842,11 +1842,11 @@ namespace KengaCAD
             double blend = ReadBlendPercent();
             return brand switch
             {
-                "abb" => Postprocessors.ExportAbbRapid(pts, path),
-                "fanuc" => Postprocessors.ExportFanucTp(pts, path),
-                "ur" => Postprocessors.ExportUrScript(pts, path),
+                "abb" => Postprocessors.ExportAbbRapid(pts, path, blendPercent: blend),
+                "fanuc" => Postprocessors.ExportFanucTp(pts, path, blendPercent: blend),
+                "ur" => Postprocessors.ExportUrScript(pts, path, blendPercent: blend),
                 "yaskawa" => Postprocessors.ExportYaskawaInform(pts, path, blendPercent: blend),
-                _ => Postprocessors.ExportKukaKrl(pts, path)
+                _ => Postprocessors.ExportKukaKrl(pts, path, blendPercent: blend)
             };
         }
 

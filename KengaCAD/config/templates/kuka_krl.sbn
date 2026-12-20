@@ -2,11 +2,12 @@ DEF {{ program_name }}()
   {{ comment }}
   ; LIN - linear motion in Cartesian space
   ; Points: {{ points.size }}
+  ; $APO.CDIS - approximate positioning distance setting
   $APO.CDIS = 50
   $VEL.CP = {{ (speed_mms / 1000.0) | math.format "F3" }}
   $TOOL = TOOL_DATA[1]
   $BASE = BASE_DATA[0]
 
-{{ for pt in points }}  {{ motion_type }} {X {{ pt.x | math.format "F3" }}, Y {{ pt.y | math.format "F3" }}, Z {{ pt.z | math.format "F3" }}, A {{ pt.rz | math.format "F3" }}, B {{ pt.ry | math.format "F3" }}, C {{ pt.rx | math.format "F3" }}} C_DIS
+{{ for pt in points }}  {{ motion_type }} {X {{ pt.x | math.format "F3" }}, Y {{ pt.y | math.format "F3" }}, Z {{ pt.z | math.format "F3" }}, A {{ pt.rz | math.format "F3" }}, B {{ pt.ry | math.format "F3" }}, C {{ pt.rx | math.format "F3" }}}{{ blends[pt.i].kuka }}
 {{ end }}  ; End trajectory
 END

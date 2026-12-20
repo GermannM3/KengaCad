@@ -121,6 +121,78 @@ public class ExportTests
         Assert.Contains("M30", text);
     }
 
+    // ── Зоны непрерывного пути: KUKA / ABB / Fanuc / UR ──────────────────────────
+    // Раньше зоны были только у Yaskawa (CNT), остальные бренды всегда ехали с
+    // C_DIS / z50 / CNT100 / без r. Теперь зона берётся из PathBlending у всех.
+
+    [Fact]
+    public void KukaKrl_ExactByDefaultHasNoCDIS()
+    {
+        var text = WithTemp(".krl", p => Postprocessors.ExportKukaKrl(Demo(), p, 100));
+        Assert.DoesNotContain("C_DIS", text);
+        Assert.Contains("LIN {X", text);
+    }
+
+    [Fact]
+    public void KukaKrl_BlendWritesCDIS()
+    {
+        var text = WithTemp(".krl", p => Postprocessors.ExportKukaKrl(Demo(), p, 100, blendPercent: 20));
+        Assert.Contains("C_DIS", text);
+        // первая и последняя точки — без C_DIS (подход и конец реза)
+        Assert.DoesNotContain("LIN {X 500.000, Y 0.000, Z 400.000, A 180.000, B 0.000, C 0.000} C_DIS", text);
+    }
+
+    [Fact]
+    public void AbbRapid_ExactByDefaultWritesFine()
+    {
+        var text = WithTemp(".mod", p => Postprocessors.ExportAbbRapid(Demo(), p, 100));
+        Assert.Contains("fine", text);
+        Assert.DoesNotContain("z10", text);
+    }
+
+    [Fact]
+    public void AbbRapid_BlendWritesZone()
+    {
+        var text = WithTemp(".mod", p => Postprocessors.ExportAbbRapid(Demo(), p, 100, blendPercent: 20));
+        // 20% → z10 в середине; концы остаются точными (fine)
+        Assert.Contains("z10", text);
+        Assert.Contains("fine", text);
+    }
+
+    [Fact]
+    public void FanucTp_ExactByDefaultWritesFine()
+    {
+        var text = WithTemp(".ls", p => Postprocessors.ExportFanucTp(Demo(), p, 100));
+        Assert.Contains("FINE", text);
+        Assert.DoesNotContain("CNT", text);
+    }
+
+    [Fact]
+    public void FanucTp_BlendWritesCnt()
+    {
+        var text = WithTemp(".ls", p => Postprocessors.ExportFanucTp(Demo(), p, 100, blendPercent: 30));
+        Assert.Contains("CNT30", text);
+        // концы контура остаются точными
+        Assert.Contains("FINE", text);
+    }
+
+    [Fact]
+    public void UrScript_ExactByDefaultHasZeroRadius()
+    {
+        var text = WithTemp(".urp", p => Postprocessors.ExportUrScript(Demo(), p));
+        Assert.Contains("r=0.0000", text);
+    }
+
+    [Fact]
+    public void UrScript_BlendWritesRadius()
+    {
+        var text = WithTemp(".urp", p => Postprocessors.ExportUrScript(Demo(), p, blendPercent: 50));
+        // середина: 50% от 173.205 мм = 0.0866 м
+        Assert.Contains("r=0.0866", text);
+        // концы — точные (0)
+        Assert.Contains("r=0.0000", text);
+    }
+
     [Fact]
     public void YaskawaInform_DecimalIsInvariantUnderRuLocale()
     {

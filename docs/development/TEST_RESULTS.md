@@ -4,7 +4,7 @@
 
 ## KengaCAD.Tests (net8.0, xUnit)
 
-**287 пройдено / 0 провалено.**
+**295 пройдено / 0 провалено.**
 
 | Файл | Область |
 |---|---|
@@ -17,7 +17,8 @@
 | `CollisionTests.cs`, `SweptCollisionTests.cs` | коллизии |
 | `ContourToolpathTests.cs`, `ContourOffsetTests.cs`, `ContourReportTests.cs`, `ContourToProgramTests.cs`, `ContourApproachTests.cs`, `ContourExportRoundTripTests.cs` | CAM |
 | `CycleTimeTests.cs`, `JointLimitCycleTimeTests.cs` | оценка цикла |
-| `ExportTests.cs`, `DxfRoundTripTests.cs`, `TrajectoryIoTests.cs`, `WorkplaneToolpathTests.cs` | экспорт/импорт |
+| `ExportTests.cs` | экспорт/импорт + зоны CNT/C_DIS/zN/r для 5 брендов |
+| `DxfRoundTripTests.cs`, `TrajectoryIoTests.cs`, `WorkplaneToolpathTests.cs` | DXF, траектории, рабочая плоскость |
 | `PlannerAndValidatorTests.cs` | валидация |
 
 ## KengaCAD.Cad.Tests (net8.0-windows, xUnit, STA)

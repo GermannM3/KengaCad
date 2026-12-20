@@ -13,14 +13,35 @@ namespace KengaCAD
         private static string F(double v, string format = "F3") => v.ToString(format, Inv);
 
         public static bool ExportKukaKrl(IReadOnlyList<TrajectoryPoint> points, string filePath,
-            double speedMmS = 100, string? programName = null)
+            double speedMmS = 100, string? programName = null, double blendPercent = 0,
+            IEnumerable<int>? exactPoints = null)
         {
-            if (PostprocessorEngine.TryExport("kuka_krl", points, filePath, speedMmS)) return true;
-            return ExportKukaKrlFallback(points, filePath, speedMmS, programName);
+            if (PostprocessorEngine.TryExport("kuka_krl", points, filePath, speedMmS,
+                    blendPercent, exactPoints)) return true;
+            return ExportKukaKrlFallback(points, filePath, speedMmS, programName, blendPercent, exactPoints);
+        }
+
+        /// <summary>
+        /// Строка LIN для KUKA KRL.
+        ///
+        /// В KRL нет процентных зон, как у Yaskawa/Fanuc: есть либо approximate
+        /// positioning (<c>C_DIS</c> — контроллер сам срезает угол в пределах
+        /// Advance), либо точная остановка (просто <c>LIN</c> без суффикса).
+        /// Поэтому процент здесь трактуется как «включить/выключить C_DIS»:
+        /// 0 — везде точно, > 0 — C_DIS на всех точках, кроме принудительно точных.
+        /// </summary>
+        internal static string FormatKukaMotion(int index, BlendDecision blend,
+            double x, double y, double z, double rz, double ry, double rx)
+        {
+            string pos = $"{{X {F(x)}, Y {F(y)}, Z {F(z)}, A {F(rz)}, B {F(ry)}, C {F(rx)}}}";
+            return blend.IsExact
+                ? $"  LIN {pos}"
+                : $"  LIN {pos} C_DIS";
         }
 
         private static bool ExportKukaKrlFallback(IReadOnlyList<TrajectoryPoint> points, string filePath,
-            double speedMmS = 100, string? programName = null)
+            double speedMmS = 100, string? programName = null, double blendPercent = 0,
+            IEnumerable<int>? exactPoints = null)
         {
             if (points == null || points.Count == 0) return false;
             programName ??= "KengaCAD_Trajectory";
@@ -33,8 +54,14 @@ namespace KengaCAD
             sb.AppendLine("  $TOOL = TOOL_DATA[1]");
             sb.AppendLine("  $BASE = BASE_DATA[0]");
             sb.AppendLine();
-            foreach (var pt in points)
-                sb.AppendLine($"  LIN {{X {F(pt.X)}, Y {F(pt.Y)}, Z {F(pt.Z)}, A {F(pt.Rz)}, B {F(pt.Ry)}, C {F(pt.Rx)}}} C_DIS");
+
+            var blend = PathBlending.ForContour(points.Count, blendPercent, exactPoints);
+            for (int i = 0; i < points.Count; i++)
+            {
+                var pt = points[i];
+                sb.AppendLine(FormatKukaMotion(i, blend[i], pt.X, pt.Y, pt.Z, pt.Rz, pt.Ry, pt.Rx));
+            }
+
             sb.AppendLine("  ; End trajectory");
             sb.AppendLine("END");
             try
@@ -46,14 +73,35 @@ namespace KengaCAD
         }
 
         public static bool ExportAbbRapid(IReadOnlyList<TrajectoryPoint> points, string filePath,
-            double speedMmS = 100, string? moduleName = null, string? toolName = null)
+            double speedMmS = 100, string? moduleName = null, string? toolName = null,
+            double blendPercent = 0, IEnumerable<int>? exactPoints = null)
         {
-            if (PostprocessorEngine.TryExport("abb_rapid", points, filePath, speedMmS)) return true;
-            return ExportAbbRapidFallback(points, filePath, speedMmS, moduleName, toolName);
+            if (PostprocessorEngine.TryExport("abb_rapid", points, filePath, speedMmS,
+                    blendPercent, exactPoints)) return true;
+            return ExportAbbRapidFallback(points, filePath, speedMmS, moduleName, toolName,
+                blendPercent, exactPoints);
+        }
+
+        /// <summary>
+        /// Зона RAPID для одной точки.
+        ///
+        /// В ABB зона задаётся числом <c>zN</c>, где N — 1..50, и <c>fine</c> —
+        /// точная остановка. Процент переводится в N как round(percent / 2),
+        /// с зажимом в 1..50: процент и z-номер — разные шкалы, и это единственное
+        /// разумное отображение, а не «магическое» число.
+        /// </summary>
+        internal static string FormatAbbZone(BlendDecision blend)
+        {
+            if (blend.IsExact) return "fine";
+            int n = (int)Math.Round(blend.Value / 2.0);
+            if (n < 1) n = 1;
+            if (n > 50) n = 50;
+            return $"z{n}";
         }
 
         private static bool ExportAbbRapidFallback(IReadOnlyList<TrajectoryPoint> points, string filePath,
-            double speedMmS = 100, string? moduleName = null, string? toolName = null)
+            double speedMmS = 100, string? moduleName = null, string? toolName = null,
+            double blendPercent = 0, IEnumerable<int>? exactPoints = null)
         {
             if (points == null || points.Count == 0) return false;
             moduleName ??= "KengaCAD_Trajectory";
@@ -70,10 +118,13 @@ namespace KengaCAD
             sb.AppendLine("    ConfJ \\Off;");
             sb.AppendLine("    ConfL \\Off;");
             int v = (int)Math.Round(speedMmS);
-            foreach (var pt in points)
+
+            var blend = PathBlending.ForContour(points.Count, blendPercent, exactPoints);
+            for (int i = 0; i < points.Count; i++)
             {
+                var pt = points[i];
                 var q = pt.Quaternion;
-                sb.AppendLine($"    MoveL [[{F(pt.X)},{F(pt.Y)},{F(pt.Z)}],[{F(q.Q1, "F6")},{F(q.Q2, "F6")},{F(q.Q3, "F6")},{F(q.Q4, "F6")}],[0,0,0,0],[9E+09,9E+09,9E+09,9E+09,9E+09,9E+09]], v{v}, fine, {toolName};");
+                sb.AppendLine($"    MoveL [[{F(pt.X)},{F(pt.Y)},{F(pt.Z)}],[{F(q.Q1, "F6")},{F(q.Q2, "F6")},{F(q.Q3, "F6")},{F(q.Q4, "F6")}],[0,0,0,0],[9E+09,9E+09,9E+09,9E+09,9E+09,9E+09]], v{v}, {FormatAbbZone(blend[i])}, {toolName};");
             }
             sb.AppendLine("  ENDPROC");
             sb.AppendLine("ENDMODULE");
@@ -86,14 +137,31 @@ namespace KengaCAD
         }
 
         public static bool ExportFanucTp(IReadOnlyList<TrajectoryPoint> points, string filePath,
-            double speedMmS = 100, string? programName = null, int utoolNum = 1, int uframeNum = 0)
+            double speedMmS = 100, string? programName = null, int utoolNum = 1, int uframeNum = 0,
+            double blendPercent = 0, IEnumerable<int>? exactPoints = null)
         {
-            if (PostprocessorEngine.TryExport("fanuc_tp", points, filePath, speedMmS)) return true;
-            return ExportFanucTpFallback(points, filePath, speedMmS, programName, utoolNum, uframeNum);
+            if (PostprocessorEngine.TryExport("fanuc_tp", points, filePath, speedMmS,
+                    blendPercent, exactPoints)) return true;
+            return ExportFanucTpFallback(points, filePath, speedMmS, programName, utoolNum, uframeNum,
+                blendPercent, exactPoints);
+        }
+
+        /// <summary>
+        /// Зона Fanuc TP: <c>CNTn</c> (процент, 0..100) или <c>FINE</c>.
+        /// Та же шкала, что у Yaskawa, поэтому используется как есть.
+        /// </summary>
+        internal static string FormatFanucZone(BlendDecision blend)
+        {
+            if (blend.IsExact) return "FINE";
+            int cnt = (int)Math.Round(blend.Value);
+            if (cnt < 0) cnt = 0;
+            if (cnt > 100) cnt = 100;
+            return $"CNT{cnt}";
         }
 
         private static bool ExportFanucTpFallback(IReadOnlyList<TrajectoryPoint> points, string filePath,
-            double speedMmS = 100, string? programName = null, int utoolNum = 1, int uframeNum = 0)
+            double speedMmS = 100, string? programName = null, int utoolNum = 1, int uframeNum = 0,
+            double blendPercent = 0, IEnumerable<int>? exactPoints = null)
         {
             if (points == null || points.Count == 0) return false;
             programName ??= "KengaCAD_TRAJ";
@@ -122,10 +190,11 @@ namespace KengaCAD
             sb.AppendLine("/MN");
             sb.AppendLine($"   1:  UTOOL_NUM={utoolNum} ;");
             sb.AppendLine($"   2:  UFRAME_NUM={uframeNum} ;");
+            var blend = PathBlending.ForContour(points.Count, blendPercent, exactPoints);
             int idx = 3;
-            foreach (var pt in points)
+            for (int i = 0; i < points.Count; i++)
             {
-                sb.AppendLine($"   {idx}:L P[{idx - 2}:point{idx - 2}] {F(speedMmS, "F0")}mm/sec FINE    ;");
+                sb.AppendLine($"   {idx}:L P[{i + 1}:point{i + 1}] {F(speedMmS, "F0")}mm/sec {FormatFanucZone(blend[i])}    ;");
                 idx++;
             }
             sb.AppendLine("/POS");
@@ -218,14 +287,40 @@ namespace KengaCAD
         }
 
         public static bool ExportUrScript(IReadOnlyList<TrajectoryPoint> points, string filePath,
-            double speedMs = 0.1, double accel = 1.2, string? programName = null)
+            double speedMs = 0.1, double accel = 1.2, string? programName = null,
+            double blendPercent = 0, IEnumerable<int>? exactPoints = null)
         {
-            if (PostprocessorEngine.TryExport("ur_script", points, filePath)) return true;
-            return ExportUrScriptFallback(points, filePath, speedMs, accel, programName);
+            if (PostprocessorEngine.TryExport("ur_script", points, filePath, speedMs,
+                    blendPercent, exactPoints)) return true;
+            return ExportUrScriptFallback(points, filePath, speedMs, accel, programName,
+                blendPercent, exactPoints);
+        }
+
+        /// <summary>
+        /// Радиус сглаживания UR в миллиметрах для точки i.
+        ///
+        /// UR задаёт зону не процентом, а радиусом в мм (0 — точная остановка).
+        /// Чтобы не выдумывать радиус, он берётся как процент от расстояния до
+        /// следующей точки — та же физика, что у CNTn у Yaskawa/Fanuc.
+        /// Для последней точки радиуса нет → 0.
+        /// </summary>
+        internal static double UrBlendRadiusMm(IReadOnlyList<TrajectoryPoint> points, int index,
+            BlendDecision[] decisions)
+        {
+            if (index < 0 || index >= decisions.Length) return 0;
+            if (decisions[index].IsExact) return 0;
+            if (index + 1 >= points.Count) return 0;
+
+            var cur = points[index];
+            var next = points[index + 1];
+            double dx = next.X - cur.X, dy = next.Y - cur.Y, dz = next.Z - cur.Z;
+            double distance = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+            return decisions[index].Value / 100.0 * distance;
         }
 
         private static bool ExportUrScriptFallback(IReadOnlyList<TrajectoryPoint> points, string filePath,
-            double speedMs = 0.1, double accel = 1.2, string? programName = null)
+            double speedMs = 0.1, double accel = 1.2, string? programName = null,
+            double blendPercent = 0, IEnumerable<int>? exactPoints = null)
         {
             if (points == null || points.Count == 0) return false;
             programName ??= "KengaCAD_Trajectory";
@@ -238,10 +333,16 @@ namespace KengaCAD
             sb.AppendLine("def " + programName + "():");
             sb.AppendLine("  set_tcp(p[0.0, 0.0, 0.0, 0.0, 0.0, 0.0])");
             sb.AppendLine();
-            foreach (var pt in points)
+
+            var blend = PathBlending.ForContour(points.Count, blendPercent, exactPoints);
+            for (int i = 0; i < points.Count; i++)
             {
+                var pt = points[i];
                 double x = pt.X / 1000.0, y = pt.Y / 1000.0, z = pt.Z / 1000.0;
-                sb.AppendLine($"  movel(p[{F(x, "F6")}, {F(y, "F6")}, {F(z, "F6")}, {F(pt.Rx, "F4")}, {F(pt.Ry, "F4")}, {F(pt.Rz, "F4")}], a={F(accel, "F1")}, v={F(speedMs, "F3")})");
+                double radiusMm = UrBlendRadiusMm(points, i, blend);
+                // радиус в метрах, 0 — точная остановка
+                double radiusM = radiusMm / 1000.0;
+                sb.AppendLine($"  movel(p[{F(x, "F6")}, {F(y, "F6")}, {F(z, "F6")}, {F(pt.Rx, "F4")}, {F(pt.Ry, "F4")}, {F(pt.Rz, "F4")}], a={F(accel, "F1")}, v={F(speedMs, "F3")}, r={F(radiusM, "F4")})");
             }
             sb.AppendLine("  textmsg(\"" + programName + " completed\")");
             sb.AppendLine("end");
