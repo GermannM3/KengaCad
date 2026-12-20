@@ -89,6 +89,14 @@
 
 ## Sprint 01 (2.6.1)
 
+- Симуляция по реальному времени: `MotionTimeline` (`KengaCAD.Core`) считает момент
+  прохождения каждого шага при трапецеидальном профиле (разгон/плато/торможение,
+  тот же профиль, что в `MotionProfile.TravelTime` и в оценке времени цикла).
+  `ExecutionFrame.TimeMs` заполняется в `BuildExecutionFrames`: WAIT — ровно заданные
+  миллисекунды, MoveL — по скорости и ускорению операции, MoveJ — прежний темп 50 мс/кадр.
+  `SimTimer_Tick` показывает кадры по часам (`Stopwatch`), события WAIT/IO/MOVE
+  проигрываются по одному разу при прохождении кадра; интервал таймера 15 мс.
+  7 тестов `MotionTimelineTests.cs` + 2 UI-теста `MainWindowSimulationTimingTests.cs`.
 - Аудит подсистем: `docs/audit/*.md` (12 документов) — фактические статусы, без
   прикрас.
 - Геометрическое ядро 2D в `KengaCAD.Core`:

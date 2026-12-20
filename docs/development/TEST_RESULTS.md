@@ -4,16 +4,20 @@
 
 ## KengaCAD.Tests (net8.0, xUnit)
 
-**344 пройдено / 0 провалено** (`KengaCAD.Tests`) + **60 / 0** (`KengaCAD.Cad.Tests`).
+**351 пройдено / 0 провалено** (`KengaCAD.Tests`) + **62 / 0** (`KengaCAD.Cad.Tests`).
 
 Добавлено в этой волне: 9 тестов `InformImporterTests.cs` (round-trip экспорт→импорт
 .jbi, зоны CNT/FINE, DOUT/TIMER, неизвестные инструкции), 12 тестов
 `ProgramExporterBlendTests.cs` (зоны в программе ячейки для 5 брендов, IO/WAIT),
 23 теста `ControllerProgramImporterTests.cs` (импорт KUKA/ABB/Fanuc/UR/Yaskawa,
 операции MoveJ/MoveL/IO/WAIT, сохранение зон CNT/zN/C_DIS/r), 5 тестов
-`ToolCalibrationTests.cs` (калибровка инструмента по касаниям) и 5 тестов
+`ToolCalibrationTests.cs` (калибровка инструмента по касаниям), 5 тестов
 `MainWindowProgramImportTests.cs` (кнопки PRG→/TCP⚙, загрузка точек/операций,
-применение системы инструмента).
+применение системы инструмента) и 7 тестов `MotionTimelineTests.cs` (реальное время
+кадров симуляции: трапеция/треугольник, монотонность, совпадение с `MotionProfile`).
+
+UI-тесты за эту же волну: `MainWindowSimulationTimingTests.cs` (2) — кадры симуляции
+получают TimeMs по скорости и ускорению операции, WAIT длится ровно заданные мс.
 
 | Файл | Область |
 |---|---|
@@ -29,17 +33,20 @@
 | `ExportTests.cs` | экспорт/импорт + зоны CNT/C_DIS/zN/r для 5 брендов |
 | `DxfRoundTripTests.cs`, `TrajectoryIoTests.cs`, `WorkplaneToolpathTests.cs` | DXF, траектории, рабочая плоскость |
 | `PlannerAndValidatorTests.cs` | валидация |
+| `MotionTimelineTests.cs` | время кадров симуляции (7) |
 
 ## KengaCAD.Cad.Tests (net8.0-windows, xUnit, STA)
 
-**55 пройдено / 0 провалено.**
+**62 пройдено / 0 провалено.**
 
 | Файл | Область |
 |---|---|
 | `CadSnapGeometryTests.cs` | адаптер OSNAP (9) |
 | `MainWindowPendantTests.cs` | пульт в окне |
 | `MainWindowSceneTests.cs` | 3D-сцена, FitView |
-| `MainWindowContourPipelineTests.cs` | контурный конвейер |
+| `MainWindowContourPipelineTests.cs` | контурный конверт |
+| `MainWindowSimulationTimingTests.cs` | реальное время симуляции (2) |
+| `MainWindowProgramImportTests.cs` | импорт программ и калибровка TCP (5) |
 | `DxfRoundTripTests.cs`, `ContourTrajectoryTests.cs` | DXF, контуры |
 
 ## Smoke

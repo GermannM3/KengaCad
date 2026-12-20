@@ -118,6 +118,15 @@ namespace KengaCAD
         private bool _pendantUiReady;
 
         private int _execIndex;
+
+        /// <summary>
+        /// Часы симуляции: кадры показываются по прошедшему времени (ExecutionFrame.TimeMs),
+        /// а не по одному за тик таймера, иначе скорость воспроизведения не соответствует
+        /// заданным скоростям программы.
+        /// </summary>
+        private long _simClockStart;
+        private double _simElapsedMs;
+
         private bool _draggingRobotBase;
         private (double X, double Y, double Z) _robotBaseCad = (0, 0, 0);
         private RobotDefinition? _currentRobotDef;
@@ -3567,9 +3576,11 @@ namespace KengaCAD
             BuildTrajectory3D();
             _simIndex = 0;
             _execIndex = 0;
+            _simElapsedMs = 0;
+            _simClockStart = System.Diagnostics.Stopwatch.GetTimestamp();
             _simTimer = new DispatcherTimer(DispatcherPriority.Normal)
             {
-                Interval = TimeSpan.FromMilliseconds(50)
+                Interval = TimeSpan.FromMilliseconds(15)
             };
             _simTimer.Tick += SimTimer_Tick;
             _simTimer.Start();
@@ -3588,21 +3599,30 @@ namespace KengaCAD
             var currentFk = RobotKinematics.FkFull(currentJoints, _currentDh);
             var currentWorld = ToWorldTcp(currentFk.TcpPos);
 
+            // Время начала каждого кадра от старта программы (мс). Нужно для
+            // воспроизведения по часам: WAIT идёт столько, сколько задано, MoveL —
+            // по скорости и ускорению операции (MotionTimeline).
+            double timelineMs = 0;
+
             foreach (var op in ops)
             {
                 string t = op.Type?.Trim().ToUpperInvariant() ?? "MOVEL";
                 if (t == "WAIT")
                 {
                     int frames = Math.Max(1, (int)(op.WaitMs / 50.0));
+                    double waitMs = Math.Max(0, op.WaitMs);
+                    double frameStepMs = waitMs / frames;
                     for (int i = 0; i < frames; i++)
                     {
                         _execFrames.Add(new ExecutionFrame
                         {
                             Joints = currentJoints.ToArray(),
                             WaypointIndex = null,
+                            TimeMs = timelineMs + i * frameStepMs,
                             EventMessage = i == 0 ? $"WAIT {op.WaitMs:F0} ms" : null
                         });
                     }
+                    timelineMs += waitMs;
                     continue;
                 }
                 if (t == "IO")
@@ -3611,6 +3631,7 @@ namespace KengaCAD
                     {
                         Joints = currentJoints.ToArray(),
                         WaypointIndex = null,
+                        TimeMs = timelineMs,
                         EventMessage = $"IO {op.IoChannel}={(op.IoValue ? 1 : 0)}"
                     });
                     continue;
@@ -3637,9 +3658,11 @@ namespace KengaCAD
                         {
                             Joints = q,
                             WaypointIndex = wp.Index - 1,
+                            TimeMs = timelineMs + (i - 1) * 50.0,
                             EventMessage = i == 1 ? $"MOVEJ P{wp.Index:000}" : null
                         });
                     }
+                    timelineMs += steps * 50.0;
                     currentJoints = targetJoints.ToArray();
                     currentWorld = (wp.X, wp.Y, wp.Z);
                     continue;
@@ -3650,6 +3673,7 @@ namespace KengaCAD
                 double segmentLen = Math.Max(1.0, op.Speed / 20.0);
                 int moveSteps = Math.Max(2, (int)Math.Ceiling(dist / segmentLen));
                 var seed = currentJoints.ToArray();
+                int segStart = _execFrames.Count;
                 for (int i = 1; i <= moveSteps; i++)
                 {
                     double k = (double)i / moveSteps;
@@ -3667,6 +3691,27 @@ namespace KengaCAD
                         WaypointIndex = wp.Index - 1,
                         EventMessage = i == 1 ? $"MOVEL P{wp.Index:000}" : null
                     });
+                }
+                int added = _execFrames.Count - segStart;
+                if (added > 0)
+                {
+                    // Время шагов по трапецеидальному профилю: разгон, плато, торможение.
+                    double passed = dist * added / moveSteps;
+                    double travelSec = MotionProfile.TravelTime(passed, op.Speed, op.Accel);
+                    if (travelSec > 1e-9)
+                    {
+                        var ends = MotionTimeline.StepEndTimes(added, passed, op.Speed, op.Accel);
+                        for (int k = 0; k < added; k++)
+                            _execFrames[segStart + k].TimeMs = timelineMs + ends[k] * 1000.0;
+                        timelineMs += ends[^1] * 1000.0;
+                    }
+                    else
+                    {
+                        // Скорость или путь не заданы — прежний темп: кадр за 50 мс.
+                        for (int k = 0; k < added; k++)
+                            _execFrames[segStart + k].TimeMs = timelineMs + k * 50.0;
+                        timelineMs += added * 50.0;
+                    }
                 }
                 currentJoints = seed.ToArray();
                 currentWorld = targetWorld;
@@ -3770,18 +3815,30 @@ namespace KengaCAD
                 return;
             }
 
-            if (_execIndex >= _execFrames.Count)
+            // Время с начала воспроизведения по монотонным часам: кадр показывается,
+            // когда наступил его TimeMs. Раньше кадр листался раз в тик, и цикл на
+            // экране не совпадал с заданными скоростями и паузами программы.
+            double elapsedMs = _simElapsedMs +
+                (System.Diagnostics.Stopwatch.GetTimestamp() - _simClockStart) * 1000.0
+                / System.Diagnostics.Stopwatch.Frequency;
+
+            int last = _execFrames.Count - 1;
+            int target = Math.Clamp(_execIndex, 0, last);
+            while (target < last && _execFrames[target + 1].TimeMs <= elapsedMs)
+                target++;
+
+            // События (WAIT/IO/MOVE) проигрываем по одному разу при прохождении кадра.
+            for (int i = _execIndex; i <= target; i++)
             {
-                bool cyclicMode = ProgramRunModeComboBox.SelectedIndex == 1;
-                if (cyclicMode)
-                    _execIndex = 0;
-                else
+                var f = _execFrames[i];
+                if (!string.IsNullOrWhiteSpace(f.EventMessage))
                 {
-                    StopSimulation();
-                    AppendOutput("Выполнение программы завершено.");
-                    return;
+                    AppendOutput(f.EventMessage);
+                    if (f.EventMessage.StartsWith("IO ", StringComparison.Ordinal))
+                        ApplyIoEvent(f.EventMessage);
                 }
             }
+            _execIndex = target;
 
             var frame = _execFrames[_execIndex];
             _jointAngles = frame.Joints.ToArray();
@@ -3795,15 +3852,24 @@ namespace KengaCAD
                 WaypointsGrid.SelectedIndex = _selectedWaypointIndex;
                 _simIndex = Math.Clamp(_selectedWaypointIndex, 0, Math.Max(0, _simTrajectory.Count - 1));
             }
-            if (!string.IsNullOrWhiteSpace(frame.EventMessage))
-            {
-                AppendOutput(frame.EventMessage);
-                if (frame.EventMessage.StartsWith("IO ", StringComparison.Ordinal))
-                    ApplyIoEvent(frame.EventMessage);
-            }
-
-            _execIndex++;
             UpdateTrajectoryBlink();
+
+            bool finished = _execIndex == last && elapsedMs >= _execFrames[last].TimeMs;
+            if (finished)
+            {
+                bool cyclicMode = ProgramRunModeComboBox.SelectedIndex == 1;
+                if (cyclicMode)
+                {
+                    _execIndex = 0;
+                    _simElapsedMs = 0;
+                    _simClockStart = System.Diagnostics.Stopwatch.GetTimestamp();
+                }
+                else
+                {
+                    StopSimulation();
+                    AppendOutput("Выполнение программы завершено.");
+                }
+            }
         }
 
         private void BuildTrajectory3D()
@@ -5013,5 +5079,8 @@ namespace KengaCAD
         public double[] Joints { get; set; } = new double[RobotKinematics.NumJoints];
         public int? WaypointIndex { get; set; }
         public string? EventMessage { get; set; }
+
+        /// <summary>Момент показа кадра от старта программы, мс (реальное время симуляции).</summary>
+        public double TimeMs { get; set; }
     }
 }
