@@ -25,6 +25,26 @@ jobs:
           dotnet-version: '8.0.x'
       - run: dotnet build KengaCAD.Core/KengaCAD.Core.csproj -c Release --nologo
 
+  test-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Unit tests (KengaCAD.Tests)
+        run: dotnet test KengaCAD.Tests/KengaCAD.Tests.csproj -c Release --nologo
+
+  test-ui:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: WPF UI tests (KengaCAD.Cad.Tests)
+        run: dotnet test KengaCAD.Cad.Tests/KengaCAD.Cad.Tests.csproj -c Release --nologo
+
   smoke-core:
     runs-on: windows-latest
     steps:

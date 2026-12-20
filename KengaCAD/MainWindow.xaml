@@ -186,8 +186,9 @@
                                       Foreground="White" VerticalAlignment="Center" Margin="0,0,16,0"/>
                             <CheckBox x:Name="OrthoCheckBox" Content="Орто" 
                                       Foreground="White" VerticalAlignment="Center" Margin="0,0,16,0"/>
-                            <CheckBox x:Name="SnapCheckBox" Content="Привязки" IsChecked="True"
-                                      Foreground="White" VerticalAlignment="Center"/>
+                            <CheckBox x:Name="SnapCheckBox" Content="OSNAP" IsChecked="True"
+                                      Foreground="White" VerticalAlignment="Center"
+                                      ToolTip="Объектные привязки: конец, середина, центр, пересечение, квадрант, перпендикуляр, касательная, ближайшая точка. F8 — вкл/выкл."/>
                         </StackPanel>
                     </Border>
 
@@ -1246,7 +1247,7 @@
             <Separator/>
             <StatusBarItem>
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="ПРИВЯЗКИ: " Foreground="#AAAAAA"/>
+                    <TextBlock Text="OSNAP: " Foreground="#AAAAAA"/>
                     <TextBlock x:Name="SnapStatus" Text="ВКЛ" 
                                Foreground="{StaticResource AccentGreen}"/>
                 </StackPanel>

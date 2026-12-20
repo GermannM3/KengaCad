@@ -2743,13 +2743,37 @@ namespace KengaCAD
             }
         }
 
+        // ╨Э╨░╤Б╤В╤А╨╛╨╣╨║╨╕ ╨╛╨▒╤К╨╡╨║╤В╨╜╤Л╤Е ╨┐╤А╨╕╨▓╤П╨╖╨╛╨║ (OSNAP). ╨б╨╝. KengaCAD.Core/OsnapService.cs
+        private readonly KengaCAD.Core.OsnapOptions _snapOptions = new()
+        {
+            ToleranceMm = 15
+        };
+
         private SKPoint SnapToPoint(SKPoint point)
         {
-            const int snapGridSize = 25;
-            float x = (float)Math.Round(point.X / snapGridSize) * snapGridSize;
-            float y = (float)Math.Round(point.Y / snapGridSize) * snapGridSize;
-            return new SKPoint(x, y);
+            var world = new KengaCAD.Core.Point2D(point.X, point.Y);
+            var geometry = CadSnapGeometry.FromEntities(_entities);
+            var hit = KengaCAD.Core.OsnapService.Resolve(world, geometry, _snapOptions);
+            if (hit == null) return point; // ╨╜╨╕╤З╨╡╨│╨╛ ╨▒╨╗╨╕╨╖╨║╨╛ ╨▒╨╗╨╕╨╖╨║╨╛╤Б╤В╨╕ ╨┐╤А╨╕╨▓╤П╨╖╨║╨╕ ╨╜╨╡╤В тЖТ ╨╛╤Б╤В╨░╨▓╨╗╤П╨╡╨╝ ╨║╨░╨║ ╨╡╤Б╤В╤М
+
+            var snapped = hit.Point;
+            if (SnapStatus != null)
+                SnapStatus.Text = FormatOsnapKind(hit.Kind);
+            return new SKPoint((float)snapped.X, (float)snapped.Y);
         }
+
+        private static string FormatOsnapKind(KengaCAD.Core.OsnapKind kind) => kind switch
+        {
+            KengaCAD.Core.OsnapKind.Endpoint => "╨Ъ╨Ю╨Э╨•╨м",
+            KengaCAD.Core.OsnapKind.Midpoint => "╨б╨е╨а╨Х╨Ф╨Ш╨Э╨Р",
+            KengaCAD.Core.OsnapKind.Center => "╨ж╨Х╨Э╨в╨а",
+            KengaCAD.Core.OsnapKind.Intersection => "╨Я╨Х╨а╨Х╨б╨Х╨§╨Х╨Э╨Ш╨Х",
+            KengaCAD.Core.OsnapKind.Quadrant => "╨и╨’╨Т╨Р╨Ф╨а╨Э╨в",
+            KengaCAD.Core.OsnapKind.Perpendicular => "╨Я╨Х╨а╨Я╨Х╨Э╨Ф╨Ш╨к╨г╨Ы╨п╨а╨а╨а╨а",
+            KengaCAD.Core.OsnapKind.Tangent => "╨и╨Р╨б╨Р╨Ф╨Х╨Э╨в╨Э╨Р╨п",
+            KengaCAD.Core.OsnapKind.Nearest => "╨С╨Ы╨Ш╨Ч╨к╨Р╨п",
+            _ => "╨Я╨а╨Ш╨▓╤П╨╖╨║╨░"
+        };
 
         private static CadEntity? CloneEntity(CadEntity ent, SKPoint delta) => CadGeometry.CloneEntity(ent, delta);
 

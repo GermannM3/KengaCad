@@ -87,6 +87,10 @@ tools/bad_lines.txt
 **/ROADMAP*.md
 **/SESSION_*.md
 **/*_audit.md
+# ...но дорожная карта, аудит и handoff отслеживаются по ТЗ (см. AGENTS.md)
+!ROADMAP.md
+!docs/audit/*.md
+!docs/development/SESSION_HANDOFF.md
 
 # Agent runtime
 agent/.env

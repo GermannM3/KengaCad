@@ -1,0 +1,46 @@
+# Результаты тестов
+
+Дата: декабрь 2026 (Sprint 01, версия 2.6.1).
+
+## KengaCAD.Tests (net8.0, xUnit)
+
+**287 пройдено / 0 провалено.**
+
+| Файл | Область |
+|---|---|
+| `Geometry2DTests.cs` | 2D-ядро: расстояния, проекции, пересечения (17) |
+| `OsnapServiceTests.cs` | OSNAP: все 8 видов, допуск, приоритет, самопересечения (15) |
+| `PendantStateTests.cs` | пульт: JOG, MANUAL/PLAY, E-Stop |
+| `SceneClickPolicyTests.cs` | клик-политика 3D-сцены |
+| `PathBlendingTests.cs` | зоны CNT |
+| `KinematicsFkTests.cs`, `IkRobustnessTests.cs`, `ReachAndSingularityTests.cs` | кинематика |
+| `CollisionTests.cs`, `SweptCollisionTests.cs` | коллизии |
+| `ContourToolpathTests.cs`, `ContourOffsetTests.cs`, `ContourReportTests.cs`, `ContourToProgramTests.cs`, `ContourApproachTests.cs`, `ContourExportRoundTripTests.cs` | CAM |
+| `CycleTimeTests.cs`, `JointLimitCycleTimeTests.cs` | оценка цикла |
+| `ExportTests.cs`, `DxfRoundTripTests.cs`, `TrajectoryIoTests.cs`, `WorkplaneToolpathTests.cs` | экспорт/импорт |
+| `PlannerAndValidatorTests.cs` | валидация |
+
+## KengaCAD.Cad.Tests (net8.0-windows, xUnit, STA)
+
+**55 пройдено / 0 провалено.**
+
+| Файл | Область |
+|---|---|
+| `CadSnapGeometryTests.cs` | адаптер OSNAP (9) |
+| `MainWindowPendantTests.cs` | пульт в окне |
+| `MainWindowSceneTests.cs` | 3D-сцена, FitView |
+| `MainWindowContourPipelineTests.cs` | контурный конвейер |
+| `DxfRoundTripTests.cs`, `ContourTrajectoryTests.cs` | DXF, контуры |
+
+## Smoke
+
+| Smoke | Результат |
+|---|---|
+| YaskawaSmoke | OK (FK + INFORM `.jbi` + USB) |
+| OemSmoke | OK (ячейка + reach + planner + USB) |
+| UxSmoke | OK (экспорт + ru-RU) |
+| MenuSmoke | OK (лента + extrude + AI-шаблоны) |
+
+## Запуск exe
+
+`KengaCAD.exe` — Responding=True, после проверки остановлен.

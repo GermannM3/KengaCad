@@ -1,0 +1,25 @@
+# Выполненные задачи
+
+## Sprint 01 (2.6.1)
+
+- Аудит подсистем: `docs/audit/*.md` (12 документов) — фактические статусы, без
+  прикрас.
+- Геометрическое ядро 2D в `KengaCAD.Core`:
+  `Geometry2D.cs` (Point2D, Vector2D, Segment2D, Circle2D, Arc2D, BoundingBox2D,
+  Transform2D, GeometryTolerance) и `Geometry2DServices.cs` (DistanceService,
+  ProjectionService, IntersectionService). 17 тестов.
+- Настоящий OSNAP: `OsnapService.cs` (8 видов привязок с приоритетом, допуск,
+  пересечения между сущностями и самопересечения полилинии),
+  `CadSnapGeometry.cs` (адаптер сущностей), `MainWindow.SnapToPoint` переведён
+  на OSNAP, статус-строка показывает тип привязки. 15 + 9 тестов.
+- xUnit-тесты в CI: job `test-core` и `test-ui`.
+- Версия 2.6.0 → 2.6.1.
+
+## Ранее (до Sprint 01)
+
+- Teach-пульт (SERVO, E-Stop, MANUAL/PLAY, deadman, JOG %) — 2.6.0.
+- Клик-политика 3D-сцены (`SceneClickPolicy`), `FitViewToContent`.
+- Зоны `CNT` в INFORM, `PathBlending` (первая/последняя точка всегда FINE).
+- Контурная CAM: `ContourToolpath`, `ContourOffset`, `WorkplaneToolpath`.
+- Кинематика: FK/IK/reach/сингулярности; коллизии AABB/OBB/sweep/self/robot-robot.
+- Постпроцессоры 5 брендов (Scriban + fallback).
