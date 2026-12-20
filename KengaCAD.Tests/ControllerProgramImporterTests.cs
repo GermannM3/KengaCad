@@ -234,4 +234,149 @@ end
         Assert.Equal(0, ry, 3);
         Assert.Equal(0, rz, 3);
     }
+
+    // ── Операции (MoveJ/MoveL/IO/WAIT) ──────────────────────────────────────────
+
+    [Fact]
+    public void Yaskawa_ParsesOperations()
+    {
+        const string text = """
+/JOB
+//POS
+C00000=100,200,300,0,0,0
+C00001=400,500,600,0,0,0
+//INST
+NOP
+MOVJ C00000 VJ=50.00
+MOVL C00001 V=80.0 CNT30
+DOUT OT#(5) ON
+TIMER T=2.50
+END
+/END
+""";
+        Assert.True(ControllerProgramImporter.TryParseText("yaskawa", text, out var program));
+        var ops = program!.Operations;
+        Assert.Equal(4, ops.Count);
+        Assert.Equal("MoveJ", ops[0].Type);
+        Assert.Equal(1, ops[0].WaypointIndex);
+        Assert.Equal("MoveL", ops[1].Type);
+        Assert.Equal(2, ops[1].WaypointIndex);
+        Assert.Equal(80, ops[1].Speed, 1);
+        Assert.Equal("IO", ops[2].Type);
+        Assert.Equal("DO5", ops[2].IoChannel);
+        Assert.True(ops[2].IoValue);
+        Assert.Equal("WAIT", ops[3].Type);
+        Assert.Equal(2500, ops[3].WaitMs, 1);
+    }
+
+    [Fact]
+    public void Kuka_ParsesOperations()
+    {
+        const string text = """
+DEF prog()
+  $VEL.CP = 0.080
+  PTP {X 100.000, Y 200.000, Z 300.000, A 0.000, B 0.000, C 0.000}
+  LIN {X 400.000, Y 500.000, Z 600.000, A 0.000, B 0.000, C 0.000}
+  $OUT[3] = TRUE
+  WAIT SEC 1.25
+END
+""";
+        Assert.True(ControllerProgramImporter.TryParseText("kuka", text, out var program));
+        var ops = program!.Operations;
+        Assert.Equal(4, ops.Count);
+        Assert.Equal("MoveJ", ops[0].Type);
+        Assert.Equal(80, ops[0].Speed, 1); // $VEL.CP 0.08 м/с → 80 мм/с
+        Assert.Equal("MoveL", ops[1].Type);
+        Assert.Equal("IO", ops[2].Type);
+        Assert.Equal("DO3", ops[2].IoChannel);
+        Assert.True(ops[2].IoValue);
+        Assert.Equal("WAIT", ops[3].Type);
+        Assert.Equal(1250, ops[3].WaitMs, 1);
+    }
+
+    [Fact]
+    public void Abb_ParsesOperations()
+    {
+        const string text = """
+MODULE m
+  PROC main()
+    MoveL [[111,222,333],[1,0,0,0],[0,0,0,0],[9E9,9E9,9E9,9E9,9E9,9E9]], v100, fine, tool0;
+    SetDO do7, 1;
+    WaitTime 0.75;
+  ENDPROC
+ENDMODULE
+""";
+        Assert.True(ControllerProgramImporter.TryParseText("abb", text, out var program));
+        var ops = program!.Operations;
+        Assert.Equal(3, ops.Count);
+        Assert.Equal("MoveL", ops[0].Type);
+        Assert.Equal(100, ops[0].Speed, 1);
+        Assert.Equal("IO", ops[1].Type);
+        Assert.Equal("DO7", ops[1].IoChannel);
+        Assert.True(ops[1].IoValue);
+        Assert.Equal("WAIT", ops[2].Type);
+        Assert.Equal(750, ops[2].WaitMs, 1);
+    }
+
+    [Fact]
+    public void Fanuc_ParsesOperations()
+    {
+        const string text = """
+/PROG  P
+/MN
+   1:  L P[1:point1] 80mm/sec CNT30    ;
+   2:  J P[2:point2] 50% FINE    ;
+   3:  DO[4]=ON ;
+   4:  WAIT  1.50 sec ;
+/POS
+P[1:"point1"]{
+   GP1:
+  UF : 0, UT : 1,
+  X = 111.000  mm, Y = 222.000  mm, Z = 333.000  mm,
+  W = 0.000  deg, P = 0.000  deg, R = 0.000  deg
+};
+P[2:"point2"]{
+   GP1:
+  UF : 0, UT : 1,
+  X = 444.000  mm, Y = 555.000  mm, Z = 666.000  mm,
+  W = 0.000  deg, P = 0.000  deg, R = 0.000  deg
+};
+/END
+""";
+        Assert.True(ControllerProgramImporter.TryParseText("fanuc", text, out var program));
+        var ops = program!.Operations;
+        Assert.Equal(4, ops.Count);
+        Assert.Equal("MoveL", ops[0].Type);
+        Assert.Equal(1, ops[0].WaypointIndex);
+        Assert.Equal(80, ops[0].Speed, 1);
+        Assert.Equal("MoveJ", ops[1].Type);
+        Assert.Equal(2, ops[1].WaypointIndex);
+        Assert.Equal("IO", ops[2].Type);
+        Assert.Equal("DO4", ops[2].IoChannel);
+        Assert.True(ops[2].IoValue);
+        Assert.Equal("WAIT", ops[3].Type);
+        Assert.Equal(1500, ops[3].WaitMs, 1);
+    }
+
+    [Fact]
+    public void Ur_ParsesOperations()
+    {
+        const string text = """
+def prog():
+  set_digital_out(2, True)
+  sleep(0.5)
+  movel(p[0.111, 0.222, 0.333, 0.0, 0.0, 0.0], a=1.2, v=0.08, r=0.0)
+end
+""";
+        Assert.True(ControllerProgramImporter.TryParseText("ur", text, out var program));
+        var ops = program!.Operations;
+        Assert.Equal(3, ops.Count);
+        Assert.Equal("IO", ops[0].Type);
+        Assert.Equal("DO3", ops[0].IoChannel); // 0-based индекс → DO3
+        Assert.True(ops[0].IoValue);
+        Assert.Equal("WAIT", ops[1].Type);
+        Assert.Equal(500, ops[1].WaitMs, 1);
+        Assert.Equal("MoveL", ops[2].Type);
+        Assert.Equal(80, ops[2].Speed, 1); // 0.08 м/с → 80 мм/с
+    }
 }

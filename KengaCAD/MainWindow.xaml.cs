@@ -1353,10 +1353,13 @@ namespace KengaCAD
             }
             _programWaypoints.Clear();
             foreach (var wp in program.Waypoints) _programWaypoints.Add(wp);
+            _programOperations.Clear();
+            foreach (var op in program.Operations) _programOperations.Add(op);
             RefreshWaypointsGrid();
+            RefreshOperationsGrid();
             _selectedWaypointIndex = 0;
             WaypointsGrid.SelectedIndex = 0;
-            StatusText.Text = $"Импорт {program.Brand.ToUpperInvariant()}: {program.Waypoints.Count} точек";
+            StatusText.Text = $"Импорт {program.Brand.ToUpperInvariant()}: {program.Waypoints.Count} точек, {program.Operations.Count} операций";
             AppendOutput(StatusText.Text);
         }
 

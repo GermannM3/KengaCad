@@ -4,12 +4,13 @@
 
 ## KengaCAD.Tests (net8.0, xUnit)
 
-**328 пройдено / 0 провалено.**
+**333 пройдено / 0 провалено.**
 
 Добавлено в этой волне: 9 тестов `InformImporterTests.cs` (round-trip экспорт→импорт
 .jbi, зоны CNT/FINE, DOUT/TIMER, неизвестные инструкции), 12 тестов
 `ProgramExporterBlendTests.cs` (зоны в программе ячейки для 5 брендов, IO/WAIT) и
-11 тестов `ControllerProgramImporterTests.cs` (импорт KUKA/ABB/Fanuc/UR/Yaskawa).
+17 тестов `ControllerProgramImporterTests.cs` (импорт KUKA/ABB/Fanuc/UR/Yaskawa,
+операции MoveJ/MoveL/IO/WAIT).
 
 | Файл | Область |
 |---|---|

@@ -12,9 +12,10 @@
   зашитых `C_DIS`/`z50`/`CNT100`; исправлен баг `WriteYaskawa` (номер последней
   точки сравнивался с растущим `points.Count`).
 - Текущий: импорт программ KUKA/ABB/Fanuc/UR/Yaskawa — `ControllerProgramImporter`
-  (`TryParse` по расширению → `ControllerProgram { Brand, Waypoints }`), UI-кнопка
-  «PRG→» (Tag `IMPORTPRG`, `ImportControllerProgram`); исправлен шаблон
-  `ur_script.sbn` (ориентация в радианах по протоколу UR).
+  (`TryParse` по расширению → `ControllerProgram { Brand, Waypoints, Operations }`),
+  UI-кнопка «PRG→» (Tag `IMPORTPRG`, `ImportControllerProgram`); исправлен шаблон
+  `ur_script.sbn` (ориентация в радианах по протоколу UR). Операции
+  MoveJ/MoveL/IO/WAIT переносятся в `_programOperations`.
 
 ## Что на диске (проверено)
 
@@ -36,8 +37,8 @@
 ## Проверки пройдены
 
 - build: 0 ошибок
-- `KengaCAD.Tests`: 328/328
-- `KengaCAD.Cad.Tests`: 55/55 (один флейк UI-теста при первом прогоне, повтор — 55/55)
+- `KengaCAD.Tests`: 333/333
+- `KengaCAD.Cad.Tests`: 55/55
 - 4 smoke: OK
 - exe: Responding=True
 
@@ -51,8 +52,9 @@
 ## Что НЕ сделано (честно)
 
 - Документная модель, командная система, OFFSET/CHAMFER/STRETCH/ARRAY/PEDIT.
-- Импорт IO/WAIT/зон из программ контроллеров в список операций (переносятся
-  только точки); `InformImporter` (инструкции .jbi) в UI не задействован.
+- Импорт IO/WAIT/MoveJ/MoveL из программ контроллеров теперь переносится в
+  `_programOperations`; скорости/зоны приближённые. `InformImporter` (инструкции
+  .jbi) в UI не задействован.
 - Виртуальный ПЛК, конвейеры, многороботная симуляция, 3D-обработка.
 - Пересечение «SNAP» с `SnapCheckBox` (F8): чекбокс включает/выключает OSNAP.
 - Реальная проверка на YRC1000 — стенда нет.

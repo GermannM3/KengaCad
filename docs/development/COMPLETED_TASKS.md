@@ -16,8 +16,12 @@
 - Исправлен баг шаблона `ur_script.sbn`: ориентация писалась в градусах, а UR
   ждёт радианы (в `ProgramExporter.WriteUr` было уже верно) — теперь радианы,
   round-trip экспорт→импорт сходится.
-- Тесты: `ControllerProgramImporterTests.cs` (11) — round-trip для 5 брендов,
-  рукописный текст каждого диалекта, бренд по расширению, кватернион; 328 всего.
+- Тесты: `ControllerProgramImporterTests.cs` (17) — round-trip для 5 брендов,
+  рукописный текст каждого диалекта, бренд по расширению, кватернион, операции
+  (MoveJ/MoveL/IO/WAIT) для всех 5 брендов; 333 всего.
+- Операции: `ControllerProgram.Operations` — MoveJ/MoveL (со ссылкой на точку),
+  IO (IoChannel/IoValue), WAIT (WaitMs). Скорости из V=/v=/speed/$VEL.CP.
+  UI (`ImportControllerProgram`) заполняет и точки, и операции.
 
 ## Зоны в программе ячейки (ProgramExporter) — вместо зашитых констант
 

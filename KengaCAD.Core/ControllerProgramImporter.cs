@@ -15,16 +15,24 @@ public sealed class ControllerProgram
 
     /// <summary>Точки из программы (позиции инструмента).</summary>
     public IReadOnlyList<ProgramWaypoint> Waypoints { get; init; } = Array.Empty<ProgramWaypoint>();
+
+    /// <summary>
+    /// Операции программы в порядке исполнения: MoveJ/MoveL (WaypointIndex ссылается
+    /// на <see cref="Waypoints"/>), IO (IoChannel/IoValue), WAIT (WaitMs).
+    /// </summary>
+    public IReadOnlyList<ProgramOperation> Operations { get; init; } = Array.Empty<ProgramOperation>();
 }
 
 /// <summary>
-/// Импорт программ контроллеров KUKA KRL / ABB RAPID / Fanuc TP / UR Script —
-/// обратный ход OLP: программу с пульта можно загрузить, посмотреть точки и
-/// пересохранить. Парсер намеренно терпимый: лишние строки игнорируются, но
-/// если точек нет вовсе — разбор считается неуспешным.
+/// Импорт программ контроллеров KUKA KRL / ABB RAPID / Fanuc TP / UR Script /
+/// Yaskawa INFORM — обратный ход OLP: программу с пульта можно загрузить,
+/// посмотреть точки и операции (движения, IO, паузы) и пересохранить.
+/// Парсер намеренно терпимый: лишние строки игнорируются, но если точек нет
+/// вовсе — разбор считается неуспешным.
 ///
-/// Честно: извлечены позиции (и ориентация, где формат её даёт явно). IO/WAIT и
-/// зоны в список точек не переносятся — это данные программы, а не геометрии.
+/// Честно: извлекаются позиции/ориентация (где формат даёт её явно) и операции
+/// MoveJ/MoveL/IO/WAIT. Зоны сглаживания и скорости в операциях — приближённые
+/// (берутся из V=/v=/speed, где есть), точная семантика контроллера не гарантируется.
 /// </summary>
 public static class ControllerProgramImporter
 {
@@ -51,7 +59,7 @@ public static class ControllerProgramImporter
         program = null;
         if (string.IsNullOrWhiteSpace(text)) return false;
 
-        List<ProgramWaypoint>? points = brand.ToLowerInvariant() switch
+        (List<ProgramWaypoint> Wps, List<ProgramOperation> Ops)? parsed = brand.ToLowerInvariant() switch
         {
             "kuka" or "krl" => ParseKuka(text),
             "abb" or "rapid" => ParseAbb(text),
@@ -61,9 +69,14 @@ public static class ControllerProgramImporter
             _ => null
         };
 
-        if (points == null || points.Count == 0) return false;
+        if (parsed == null || parsed.Value.Wps.Count == 0) return false;
 
-        program = new ControllerProgram { Brand = brand, Waypoints = points };
+        program = new ControllerProgram
+        {
+            Brand = brand,
+            Waypoints = parsed.Value.Wps,
+            Operations = parsed.Value.Ops
+        };
         return true;
     }
 
@@ -78,74 +91,221 @@ public static class ControllerProgramImporter
         _ => ""
     };
 
-    // ── KUKA KRL: PTP/LIN {X .., Y .., Z .., A .., B .., C ..} ──────────────────
-    private static readonly Regex KukaRegex = new(
-        @"(?:PTP|LIN)\s*\{\s*X\s*(?<x>[-\d.eE+]+)\s*,\s*Y\s*(?<y>[-\d.eE+]+)\s*,\s*Z\s*(?<z>[-\d.eE+]+)\s*,\s*A\s*(?<a>[-\d.eE+]+)\s*,\s*B\s*(?<b>[-\d.eE+]+)\s*,\s*C\s*(?<c>[-\d.eE+]+)\s*\}",
-        RegexOptions.Compiled);
+    // ── KUKA KRL ────────────────────────────────────────────────────────────────
+    private static readonly Regex KukaMotion = new(
+        @"^(?<kind>PTP|LIN)\s*\{\s*X\s*(?<x>[-\d.eE+]+)\s*,\s*Y\s*(?<y>[-\d.eE+]+)\s*,\s*Z\s*(?<z>[-\d.eE+]+)\s*,\s*A\s*(?<a>[-\d.eE+]+)\s*,\s*B\s*(?<b>[-\d.eE+]+)\s*,\s*C\s*(?<c>[-\d.eE+]+)\s*\}",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-    private static List<ProgramWaypoint> ParseKuka(string text)
+    private static (List<ProgramWaypoint>, List<ProgramOperation>) ParseKuka(string text)
     {
-        var result = new List<ProgramWaypoint>();
-        foreach (Match m in KukaRegex.Matches(text))
+        var wps = new List<ProgramWaypoint>();
+        var ops = new List<ProgramOperation>();
+        double lastSpeed = 100;
+
+        foreach (var rawLine in text.Split('\n'))
         {
-            // В KRL A = поворот вокруг Z (Rz), B = вокруг Y (Ry), C = вокруг X (Rx).
-            result.Add(new ProgramWaypoint
+            string line = rawLine.Trim();
+            if (line.Length == 0) continue;
+
+            if (line.StartsWith("$VEL.CP", StringComparison.OrdinalIgnoreCase))
             {
-                Index = result.Count + 1,
-                X = Num(m, "x"), Y = Num(m, "y"), Z = Num(m, "z"),
-                Rz = Num(m, "a"), Ry = Num(m, "b"), Rx = Num(m, "c")
-            });
+                var vm = Regex.Match(line, @"=\s*(?<v>[-\d.eE+]+)");
+                if (vm.Success && double.TryParse(vm.Groups["v"].Value, NumberStyles.Float, Inv, out var v))
+                    lastSpeed = v * 1000.0; // м/с → мм/с
+                continue;
+            }
+
+            var mm = KukaMotion.Match(line);
+            if (mm.Success)
+            {
+                // В KRL A = поворот вокруг Z (Rz), B = вокруг Y (Ry), C = вокруг X (Rx).
+                var wp = new ProgramWaypoint
+                {
+                    Index = wps.Count + 1,
+                    X = Num(mm, "x"), Y = Num(mm, "y"), Z = Num(mm, "z"),
+                    Rz = Num(mm, "a"), Ry = Num(mm, "b"), Rx = Num(mm, "c"),
+                    Speed = lastSpeed
+                };
+                wps.Add(wp);
+                ops.Add(new ProgramOperation
+                {
+                    Index = ops.Count + 1,
+                    Type = mm.Groups["kind"].Value.Equals("PTP", StringComparison.OrdinalIgnoreCase) ? "MoveJ" : "MoveL",
+                    WaypointIndex = wp.Index,
+                    Speed = lastSpeed
+                });
+                continue;
+            }
+
+            var io = Regex.Match(line, @"\$OUT\[\s*(?<ch>\d+)\s*\]\s*=\s*(?<val>TRUE|FALSE)", RegexOptions.IgnoreCase);
+            if (io.Success)
+            {
+                ops.Add(new ProgramOperation
+                {
+                    Index = ops.Count + 1,
+                    Type = "IO",
+                    IoChannel = "DO" + io.Groups["ch"].Value,
+                    IoValue = io.Groups["val"].Value.Equals("TRUE", StringComparison.OrdinalIgnoreCase)
+                });
+                continue;
+            }
+
+            var wait = Regex.Match(line, @"WAIT\s+SEC\s+(?<t>[-\d.eE+]+)", RegexOptions.IgnoreCase);
+            if (wait.Success && double.TryParse(wait.Groups["t"].Value, NumberStyles.Float, Inv, out var sec))
+            {
+                ops.Add(new ProgramOperation
+                {
+                    Index = ops.Count + 1,
+                    Type = "WAIT",
+                    WaitMs = Math.Max(0, sec * 1000.0)
+                });
+            }
         }
-        return result;
+        return (wps, ops);
     }
 
-    // ── ABB RAPID: MoveJ/MoveL [[x,y,z],[q1,q2,q3,q4],...] ──────────────────────
-    private static readonly Regex AbbRegex = new(
-        @"(?:MoveJ|MoveL)\s*\[\[\s*(?<x>[-\d.eE+]+)\s*,\s*(?<y>[-\d.eE+]+)\s*,\s*(?<z>[-\d.eE+]+)\s*\]\s*,\s*\[\s*(?<q1>[-\d.eE+]+)\s*,\s*(?<q2>[-\d.eE+]+)\s*,\s*(?<q3>[-\d.eE+]+)\s*,\s*(?<q4>[-\d.eE+]+)\s*\]",
-        RegexOptions.Compiled);
+    // ── ABB RAPID ───────────────────────────────────────────────────────────────
+    private static readonly Regex AbbMotion = new(
+        @"^(?<kind>MoveJ|MoveL)\s*\[\[\s*(?<x>[-\d.eE+]+)\s*,\s*(?<y>[-\d.eE+]+)\s*,\s*(?<z>[-\d.eE+]+)\s*\]\s*,\s*\[\s*(?<q1>[-\d.eE+]+)\s*,\s*(?<q2>[-\d.eE+]+)\s*,\s*(?<q3>[-\d.eE+]+)\s*,\s*(?<q4>[-\d.eE+]+)\s*\].*?,\s*v(?<v>\d+)\s*,",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-    private static List<ProgramWaypoint> ParseAbb(string text)
+    private static (List<ProgramWaypoint>, List<ProgramOperation>) ParseAbb(string text)
     {
-        var result = new List<ProgramWaypoint>();
-        foreach (Match m in AbbRegex.Matches(text))
+        var wps = new List<ProgramWaypoint>();
+        var ops = new List<ProgramOperation>();
+
+        foreach (var rawLine in text.Split('\n'))
         {
-            var (rx, ry, rz) = QuaternionToEuler(Num(m, "q1"), Num(m, "q2"), Num(m, "q3"), Num(m, "q4"));
-            result.Add(new ProgramWaypoint
+            string line = rawLine.Trim();
+            if (line.Length == 0) continue;
+
+            var mm = AbbMotion.Match(line);
+            if (mm.Success)
             {
-                Index = result.Count + 1,
-                X = Num(m, "x"), Y = Num(m, "y"), Z = Num(m, "z"),
-                Rx = rx, Ry = ry, Rz = rz
-            });
+                var (rx, ry, rz) = QuaternionToEuler(Num(mm, "q1"), Num(mm, "q2"), Num(mm, "q3"), Num(mm, "q4"));
+                var wp = new ProgramWaypoint
+                {
+                    Index = wps.Count + 1,
+                    X = Num(mm, "x"), Y = Num(mm, "y"), Z = Num(mm, "z"),
+                    Rx = rx, Ry = ry, Rz = rz
+                };
+                double speed = double.TryParse(mm.Groups["v"].Value, NumberStyles.Float, Inv, out var v) ? v : 100;
+                wp.Speed = speed;
+                wps.Add(wp);
+                ops.Add(new ProgramOperation
+                {
+                    Index = ops.Count + 1,
+                    Type = mm.Groups["kind"].Value.Equals("MoveJ", StringComparison.OrdinalIgnoreCase) ? "MoveJ" : "MoveL",
+                    WaypointIndex = wp.Index,
+                    Speed = speed
+                });
+                continue;
+            }
+
+            var io = Regex.Match(line, @"SetDO\s+(?<ch>do\d+)\s*,\s*(?<val>[01])", RegexOptions.IgnoreCase);
+            if (io.Success)
+            {
+                ops.Add(new ProgramOperation
+                {
+                    Index = ops.Count + 1,
+                    Type = "IO",
+                    IoChannel = "DO" + Regex.Match(io.Groups["ch"].Value, @"\d+").Value,
+                    IoValue = io.Groups["val"].Value == "1"
+                });
+                continue;
+            }
+
+            var wait = Regex.Match(line, @"WaitTime\s+(?<t>[-\d.eE+]+)", RegexOptions.IgnoreCase);
+            if (wait.Success && double.TryParse(wait.Groups["t"].Value, NumberStyles.Float, Inv, out var sec))
+            {
+                ops.Add(new ProgramOperation
+                {
+                    Index = ops.Count + 1,
+                    Type = "WAIT",
+                    WaitMs = Math.Max(0, sec * 1000.0)
+                });
+            }
         }
-        return result;
+        return (wps, ops);
     }
 
-    // ── Fanuc TP: /POS P[n]{...} или P[n:"имя"]{ ... X = .. mm, W/P/R = .. deg } ──
-    private static readonly Regex FanucPosRegex = new(
+    // ── Fanuc TP ────────────────────────────────────────────────────────────────
+    private static readonly Regex FanucPosBlock = new(
         @"P\[\s*(?<n>\d+)(?:\s*:\s*[^\]]*)?\]\s*\{(?<body>.*?)\}\s*;",
         RegexOptions.Compiled | RegexOptions.Singleline);
 
-    private static List<ProgramWaypoint> ParseFanuc(string text)
+    private static (List<ProgramWaypoint>, List<ProgramOperation>) ParseFanuc(string text)
     {
-        var result = new List<ProgramWaypoint>();
-        foreach (Match block in FanucPosRegex.Matches(text))
+        var wps = new List<ProgramWaypoint>();
+        var ops = new List<ProgramOperation>();
+        var pNumToWpIndex = new Dictionary<int, int>();
+
+        // 1) /POS: P[n]{ X = .. mm, Y = .. mm, Z = .. mm, W/P/R = .. deg }
+        foreach (Match block in FanucPosBlock.Matches(text))
         {
             string body = block.Groups["body"].Value;
-            double x = FanucVal(body, "X");
-            double y = FanucVal(body, "Y");
-            double z = FanucVal(body, "Z");
-            // W/P/R — углы Эйлера в градусах (W=Rx, Ry=P, R=Rz в нашей модели).
-            double w = FanucVal(body, "W");
-            double p = FanucVal(body, "P");
-            double r = FanucVal(body, "R");
-            result.Add(new ProgramWaypoint
+            var wp = new ProgramWaypoint
             {
-                Index = result.Count + 1,
-                X = x, Y = y, Z = z,
-                Rx = w, Ry = p, Rz = r
-            });
+                Index = wps.Count + 1,
+                X = FanucVal(body, "X"), Y = FanucVal(body, "Y"), Z = FanucVal(body, "Z"),
+                Rx = FanucVal(body, "W"), Ry = FanucVal(body, "P"), Rz = FanucVal(body, "R")
+            };
+            wps.Add(wp);
+            if (int.TryParse(block.Groups["n"].Value, out var n)) pNumToWpIndex[n] = wp.Index;
         }
-        return result;
+
+        // 2) /MN: движения, IO, паузы (в порядке строк)
+        string mn = text;
+        int mnIdx = text.IndexOf("/MN", StringComparison.OrdinalIgnoreCase);
+        if (mnIdx >= 0) mn = text.Substring(mnIdx);
+
+        foreach (var rawLine in mn.Split('\n'))
+        {
+            string line = rawLine.Trim();
+            if (line.Length == 0) continue;
+
+            var mv = Regex.Match(line, @":\s*(?<kind>[LJ])\s+P\[\s*(?<p>\d+)", RegexOptions.IgnoreCase);
+            if (mv.Success)
+            {
+                int pnum = int.Parse(mv.Groups["p"].Value, Inv);
+                int wpIndex = pNumToWpIndex.TryGetValue(pnum, out var wi) ? wi : pnum;
+                var spd = Regex.Match(line, @"(?<v>[\d.]+)\s*mm/sec", RegexOptions.IgnoreCase);
+                double speed = spd.Success && double.TryParse(spd.Groups["v"].Value, NumberStyles.Float, Inv, out var sv) ? sv : 100;
+                ops.Add(new ProgramOperation
+                {
+                    Index = ops.Count + 1,
+                    Type = mv.Groups["kind"].Value.Equals("J", StringComparison.OrdinalIgnoreCase) ? "MoveJ" : "MoveL",
+                    WaypointIndex = wpIndex,
+                    Speed = speed
+                });
+                continue;
+            }
+
+            var io = Regex.Match(line, @"DO\[\s*(?<ch>\d+)\s*\]\s*=\s*(?<val>ON|OFF)", RegexOptions.IgnoreCase);
+            if (io.Success)
+            {
+                ops.Add(new ProgramOperation
+                {
+                    Index = ops.Count + 1,
+                    Type = "IO",
+                    IoChannel = "DO" + io.Groups["ch"].Value,
+                    IoValue = io.Groups["val"].Value.Equals("ON", StringComparison.OrdinalIgnoreCase)
+                });
+                continue;
+            }
+
+            var wait = Regex.Match(line, @"WAIT\s+(?<t>[\d.]+)\s*sec", RegexOptions.IgnoreCase);
+            if (wait.Success && double.TryParse(wait.Groups["t"].Value, NumberStyles.Float, Inv, out var sec))
+            {
+                ops.Add(new ProgramOperation
+                {
+                    Index = ops.Count + 1,
+                    Type = "WAIT",
+                    WaitMs = Math.Max(0, sec * 1000.0)
+                });
+            }
+        }
+        return (wps, ops);
     }
 
     private static double FanucVal(string body, string key)
@@ -154,54 +314,159 @@ public static class ControllerProgramImporter
         return m.Success ? double.Parse(m.Groups["v"].Value, NumberStyles.Float, Inv) : 0;
     }
 
-    // ── UR Script: movel(p[x,y,z,rx,ry,rz], a=, v=, r=) ─────────────────────────
-    // Координаты в метрах, углы в радианах.
-    private static readonly Regex UrRegex = new(
-        @"movel\(\s*p\[\s*(?<x>[-\d.eE+]+)\s*,\s*(?<y>[-\d.eE+]+)\s*,\s*(?<z>[-\d.eE+]+)\s*,\s*(?<rx>[-\d.eE+]+)\s*,\s*(?<ry>[-\d.eE+]+)\s*,\s*(?<rz>[-\d.eE+]+)\s*\]",
+    // ── UR Script ───────────────────────────────────────────────────────────────
+    private static readonly Regex UrMove = new(
+        @"^movel\(\s*p\[\s*(?<x>[-\d.eE+]+)\s*,\s*(?<y>[-\d.eE+]+)\s*,\s*(?<z>[-\d.eE+]+)\s*,\s*(?<rx>[-\d.eE+]+)\s*,\s*(?<ry>[-\d.eE+]+)\s*,\s*(?<rz>[-\d.eE+]+)\s*\].*?v\s*=\s*(?<v>[-\d.eE+]+)",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-    private static List<ProgramWaypoint> ParseUr(string text)
+    private static (List<ProgramWaypoint>, List<ProgramOperation>) ParseUr(string text)
     {
-        var result = new List<ProgramWaypoint>();
-        foreach (Match m in UrRegex.Matches(text))
+        var wps = new List<ProgramWaypoint>();
+        var ops = new List<ProgramOperation>();
+
+        foreach (var rawLine in text.Split('\n'))
         {
-            result.Add(new ProgramWaypoint
+            string line = rawLine.Trim();
+            if (line.Length == 0) continue;
+
+            var mm = UrMove.Match(line);
+            if (mm.Success)
             {
-                Index = result.Count + 1,
-                X = Num(m, "x") * 1000.0, Y = Num(m, "y") * 1000.0, Z = Num(m, "z") * 1000.0,
-                Rx = Num(m, "rx") * 180.0 / Math.PI,
-                Ry = Num(m, "ry") * 180.0 / Math.PI,
-                Rz = Num(m, "rz") * 180.0 / Math.PI
-            });
+                // UR хранит метры и радианы → мм и градусы.
+                var wp = new ProgramWaypoint
+                {
+                    Index = wps.Count + 1,
+                    X = Num(mm, "x") * 1000.0, Y = Num(mm, "y") * 1000.0, Z = Num(mm, "z") * 1000.0,
+                    Rx = Num(mm, "rx") * 180.0 / Math.PI,
+                    Ry = Num(mm, "ry") * 180.0 / Math.PI,
+                    Rz = Num(mm, "rz") * 180.0 / Math.PI
+                };
+                double speed = double.TryParse(mm.Groups["v"].Value, NumberStyles.Float, Inv, out var v) ? v * 1000.0 : 100;
+                wp.Speed = speed;
+                wps.Add(wp);
+                ops.Add(new ProgramOperation
+                {
+                    Index = ops.Count + 1,
+                    Type = "MoveL",
+                    WaypointIndex = wp.Index,
+                    Speed = speed
+                });
+                continue;
+            }
+
+            var io = Regex.Match(line, @"set_digital_out\(\s*(?<ch>\d+)\s*,\s*(?<val>True|False)", RegexOptions.IgnoreCase);
+            if (io.Success)
+            {
+                int n = int.Parse(io.Groups["ch"].Value, Inv);
+                ops.Add(new ProgramOperation
+                {
+                    Index = ops.Count + 1,
+                    Type = "IO",
+                    IoChannel = "DO" + (n + 1),
+                    IoValue = io.Groups["val"].Value.Equals("True", StringComparison.OrdinalIgnoreCase)
+                });
+                continue;
+            }
+
+            var wait = Regex.Match(line, @"sleep\(\s*(?<t>[-\d.eE+]+)\s*\)", RegexOptions.IgnoreCase);
+            if (wait.Success && double.TryParse(wait.Groups["t"].Value, NumberStyles.Float, Inv, out var sec))
+            {
+                ops.Add(new ProgramOperation
+                {
+                    Index = ops.Count + 1,
+                    Type = "WAIT",
+                    WaitMs = Math.Max(0, sec * 1000.0)
+                });
+            }
         }
-        return result;
+        return (wps, ops);
     }
 
-    // ── Yaskawa INFORM: Cxxxxx=x,y,z,rx,ry,rz (секция //POS) ────────────────────
-    private static readonly Regex YaskawaPointRegex = new(
+    // ── Yaskawa INFORM ──────────────────────────────────────────────────────────
+    private static readonly Regex YaskawaPoint = new(
         @"^C(?<n>\d+)\s*=\s*(?<vals>.+)$",
         RegexOptions.Compiled | RegexOptions.Multiline | RegexOptions.IgnoreCase);
 
-    private static List<ProgramWaypoint> ParseYaskawa(string text)
+    private static (List<ProgramWaypoint>, List<ProgramOperation>) ParseYaskawa(string text)
     {
-        var result = new List<ProgramWaypoint>();
-        foreach (Match m in YaskawaPointRegex.Matches(text))
+        var wps = new List<ProgramWaypoint>();
+        var ops = new List<ProgramOperation>();
+        var cNumToWpIndex = new Dictionary<int, int>();
+
+        // 1) //POS: Cxxxxx=x,y,z,rx,ry,rz
+        foreach (Match m in YaskawaPoint.Matches(text))
         {
             var vals = m.Groups["vals"].Value.Split(',')
                 .Select(v => double.TryParse(v.Trim(), NumberStyles.Float, Inv, out var d) ? d : 0.0)
                 .ToArray();
-            result.Add(new ProgramWaypoint
+            var wp = new ProgramWaypoint
             {
-                Index = result.Count + 1,
+                Index = wps.Count + 1,
                 X = vals.Length > 0 ? vals[0] : 0,
                 Y = vals.Length > 1 ? vals[1] : 0,
                 Z = vals.Length > 2 ? vals[2] : 0,
                 Rx = vals.Length > 3 ? vals[3] : 0,
                 Ry = vals.Length > 4 ? vals[4] : 0,
                 Rz = vals.Length > 5 ? vals[5] : 0
-            });
+            };
+            wps.Add(wp);
+            if (int.TryParse(m.Groups["n"].Value, out var n)) cNumToWpIndex[n] = wp.Index;
         }
-        return result;
+
+        // 2) //INST: MOVJ/MOVL/DOUT/TIMER
+        int instIdx = text.IndexOf("//INST", StringComparison.OrdinalIgnoreCase);
+        string inst = instIdx >= 0 ? text.Substring(instIdx) : "";
+
+        foreach (var rawLine in inst.Split('\n'))
+        {
+            string line = rawLine.Trim();
+            if (line.Length == 0) continue;
+
+            var mv = Regex.Match(line, @"^(?<kind>MOVJ|MOVL)\s+C(?<c>\d+)(?<rest>.*)$", RegexOptions.IgnoreCase);
+            if (mv.Success)
+            {
+                int cnum = int.Parse(mv.Groups["c"].Value, Inv);
+                int wpIndex = cNumToWpIndex.TryGetValue(cnum, out var wi) ? wi : wps.Count + 1;
+
+                double speed = 0;
+                var vm = Regex.Match(line, @"V=(?<v>[-\d.]+)");
+                if (vm.Success && double.TryParse(vm.Groups["v"].Value, NumberStyles.Float, Inv, out var sv)) speed = sv;
+
+                ops.Add(new ProgramOperation
+                {
+                    Index = ops.Count + 1,
+                    Type = mv.Groups["kind"].Value.Equals("MOVJ", StringComparison.OrdinalIgnoreCase) ? "MoveJ" : "MoveL",
+                    WaypointIndex = wpIndex,
+                    Speed = speed > 0 ? speed : 100
+                });
+                continue;
+            }
+
+            var io = Regex.Match(line, @"DOUT\s+OT#\(\s*(?<ch>\d+)\s*\)\s*(?<val>ON|OFF)", RegexOptions.IgnoreCase);
+            if (io.Success)
+            {
+                ops.Add(new ProgramOperation
+                {
+                    Index = ops.Count + 1,
+                    Type = "IO",
+                    IoChannel = "DO" + io.Groups["ch"].Value,
+                    IoValue = io.Groups["val"].Value.Equals("ON", StringComparison.OrdinalIgnoreCase)
+                });
+                continue;
+            }
+
+            var wait = Regex.Match(line, @"TIMER\s+T=(?<t>[-\d.]+)", RegexOptions.IgnoreCase);
+            if (wait.Success && double.TryParse(wait.Groups["t"].Value, NumberStyles.Float, Inv, out var sec))
+            {
+                ops.Add(new ProgramOperation
+                {
+                    Index = ops.Count + 1,
+                    Type = "WAIT",
+                    WaitMs = Math.Max(0, sec * 1000.0)
+                });
+            }
+        }
+        return (wps, ops);
     }
 
     private static double Num(Match m, string group) =>
