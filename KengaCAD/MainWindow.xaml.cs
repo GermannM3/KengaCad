@@ -1861,11 +1861,12 @@ namespace KengaCAD
 
         private bool WriteShopProgramToPath(string brand, string path)
         {
+            double blend = ReadBlendPercent();
             if (_programWaypoints.Count > 0)
-                return ProgramExporter.Export(brand, _programWaypoints.ToList(), _programOperations.ToList(), path);
+                return ProgramExporter.Export(brand, _programWaypoints.ToList(), _programOperations.ToList(), path,
+                    blendPercent: blend);
 
             var pts = GetActiveTrajectory();
-            double blend = ReadBlendPercent();
             return brand switch
             {
                 "abb" => Postprocessors.ExportAbbRapid(pts, path, blendPercent: blend),

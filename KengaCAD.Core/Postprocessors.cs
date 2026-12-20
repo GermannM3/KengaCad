@@ -150,7 +150,13 @@ namespace KengaCAD
         /// Зона Fanuc TP: <c>CNTn</c> (процент, 0..100) или <c>FINE</c>.
         /// Та же шкала, что у Yaskawa, поэтому используется как есть.
         /// </summary>
-        internal static string FormatFanucZone(BlendDecision blend)
+        internal static string FormatFanucZone(BlendDecision blend) => FormatCntZone(blend);
+
+        /// <summary>
+        /// Зона в процентах: <c>FINE</c> или <c>CNTn</c>. Общая шкала для Yaskawa INFORM
+        /// и Fanuc TP (у обоих CNTn — процент от расстояния до следующей точки).
+        /// </summary>
+        internal static string FormatCntZone(BlendDecision blend)
         {
             if (blend.IsExact) return "FINE";
             int cnt = (int)Math.Round(blend.Value);

@@ -1,5 +1,19 @@
 # Выполненные задачи
 
+## Зоны в программе ячейки (ProgramExporter) — вместо зашитых констант
+
+- `ProgramExporter.Export` получил `blendPercent`/`exactPoints`; зоны считает
+  `CellBlendMap` по линейным движениям MoveL (MoveJ — всегда точный), правило
+  `PathBlending.ForContour` (первое/последнее линейное и принудительные — точные).
+- KUKA: `C_DIS` только при зоне (раньше всегда); ABB: `zN`/`fine` (раньше `z50`);
+  Fanuc: `CNTn`/`FINE` (раньше `CNT100`); UR: `r`-радиус в метрах (раньше не было);
+  Yaskawa: `CNTn`/`FINE` (раньше не было). IO/WAIT сохранены.
+- Исправлен баг `WriteYaskawa`: номер последней точки сравнивался с растущим
+  `points.Count`, из-за чего зона ставилась не той точке; сборка теперь в два прохода.
+- `Postprocessors.FormatFanucZone` → общий `FormatCntZone` (шкала Yaskawa/Fanuc).
+- `MainWindow.WriteShopProgramToPath` передаёт `blendPercent` и в ветку программы.
+- Тесты: `ProgramExporterBlendTests.cs` (12) — 316 всего в `KengaCAD.Tests`.
+
 ## Импорт программ Yaskawa INFORM (.jbi) — обратный ход OLP
 
 - `KengaCAD.Core/InformImporter.cs`: `InformImporter.TryParse/TryParseText` →
