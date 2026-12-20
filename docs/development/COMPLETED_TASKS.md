@@ -1,5 +1,24 @@
 # Выполненные задачи
 
+## Импорт программ всех брендов (KUKA/ABB/Fanuc/UR/Yaskawa)
+
+- `KengaCAD.Core/ControllerProgramImporter.cs`: `TryParse/TryParseText` →
+  `ControllerProgram { Brand, Waypoints }`. Бренд определяется по расширению
+  (`.krl/.src`, `.mod`, `.ls`, `.urp`, `.jbi`).
+  - KUKA KRL: `PTP/LIN {X..,Y..,Z..,A..,B..,C..}` → Rx=C, Ry=B, Rz=A.
+  - ABB RAPID: `MoveJ/MoveL [[x,y,z],[q1..q4],...]` → кватернион → углы Эйлера
+    (`QuaternionToEuler`, обратная к `TrajectoryPoint.Quaternion`).
+  - Fanuc TP: секция `/POS` `P[n:"name"]{ X/Y/Z = .. mm, W/P/R = .. deg }`.
+  - UR Script: `movel(p[x,y,z,rx,ry,rz], ...)` — метры→мм, радианы→градусы.
+  - Yaskawa INFORM: секция `//POS` `Cxxxxx=x,y,z,rx,ry,rz`.
+- UI: кнопка «JBI→» заменена на «PRG→» (Tag `IMPORTPRG`, `ImportControllerProgram`):
+  один диалог на все форматы; точки заменяют `_programWaypoints`.
+- Исправлен баг шаблона `ur_script.sbn`: ориентация писалась в градусах, а UR
+  ждёт радианы (в `ProgramExporter.WriteUr` было уже верно) — теперь радианы,
+  round-trip экспорт→импорт сходится.
+- Тесты: `ControllerProgramImporterTests.cs` (11) — round-trip для 5 брендов,
+  рукописный текст каждого диалекта, бренд по расширению, кватернион; 328 всего.
+
 ## Зоны в программе ячейки (ProgramExporter) — вместо зашитых констант
 
 - `ProgramExporter.Export` получил `blendPercent`/`exactPoints`; зоны считает

@@ -46,9 +46,10 @@ Yaskawa INFORM `.jbi`, KUKA KRL `.src`, ABB RAPID `.mod`, Fanuc TP `.ls`, UR Scr
 ## Разрывы с целевой платформой
 
 1. Нет `MOVC`/`MOVS`/`MoveSpline`.
-2. Импорт программ контроллера: только Yaskawa INFORM (`.jbi`) — `InformImporter`
-   (точки //POS + инструкции MOVJ/MOVL/DOUT/TIMER, кнопка «JBI→» в риббоне).
-   KUKA/ABB/Fanuc/UR — нет.
+2. Импорт программ контроллера: точки всех 5 брендов — `ControllerProgramImporter`
+   (Yaskawa `.jbi`, KUKA `.krl/.src`, ABB `.mod`, Fanuc `.ls`, UR `.urp`; кнопка
+   «PRG→»). Переносятся позиции и ориентация; IO/WAIT/зоны — нет. `InformImporter`
+   отдельно разбирает инструкции .jbi (MOVJ/MOVL/DOUT/TIMER).
 3. Нет виртуального ПЛК и производственной линии.
 4. Нет многороботной симуляции (кроме статической проверки коллизий робот↔робот).
 5. Мало данных: паспортные скорости/ускорения у большинства моделей отсутствуют.

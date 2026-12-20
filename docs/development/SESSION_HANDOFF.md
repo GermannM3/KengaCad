@@ -1,29 +1,33 @@
 # Передача сессии
 
-## Последняя завершённая работа
+## Последняя завершённая работа (RoboCAD-направление)
 
-Волна после Sprint 01 (RoboCAD-направление, коммит `30c9e0e` + текущий):
-- Зоны сглаживания для всех 5 брендов: KUKA `C_DIS`, ABB `zN`/`fine`,
-  Fanuc `CNTn`/`FINE`, UR `r`-радиус, Yaskawa `CNTn`.
-  `Postprocessors`, `PostprocessorEngine.BuildBlendList`, 4 Scriban-шаблона,
-  `MainWindow.WriteShopProgramToPath` (`blendPercent` для всех брендов).
-- Импорт Yaskawa INFORM (.jbi): `KengaCAD.Core/InformImporter.cs`
-  (`InformJob`/`InformInstruction`), UI-кнопка «JBI→» (Tag `IMPORTJBI`),
-  `MainWindow.ImportInformProgram()`.
-- Исправлен моджибейк в `MainWindow.xaml.cs` (`FormatOsnapKind`, комментарий OSNAP) —
-  статус привязки снова показывает нормальный русский текст.
+Коммиты после Sprint 01:
+- `30c9e0e` — зоны сглаживания для всех 5 брендов (KUKA `C_DIS`, ABB `zN`/`fine`,
+  Fanuc `CNTn`/`FINE`, UR `r`-радиус, Yaskawa `CNTn`); `Postprocessors`,
+  `PostprocessorEngine.BuildBlendList`, 4 Scriban-шаблона.
+- `27650c4` — импорт Yaskawa INFORM (.jbi): `InformImporter`; починен моджибейк
+  `FormatOsnapKind` (статус OSNAP снова по-русски).
+- `a1762d1` — зоны в программе ячейки `ProgramExporter` из `PathBlending` вместо
+  зашитых `C_DIS`/`z50`/`CNT100`; исправлен баг `WriteYaskawa` (номер последней
+  точки сравнивался с растущим `points.Count`).
+- Текущий: импорт программ KUKA/ABB/Fanuc/UR/Yaskawa — `ControllerProgramImporter`
+  (`TryParse` по расширению → `ControllerProgram { Brand, Waypoints }`), UI-кнопка
+  «PRG→» (Tag `IMPORTPRG`, `ImportControllerProgram`); исправлен шаблон
+  `ur_script.sbn` (ориентация в радианах по протоколу UR).
 
 ## Что на диске (проверено)
 
 - `KengaCAD.Core/Geometry2D.cs`, `Geometry2DServices.cs`, `OsnapService.cs`
-- `KengaCAD.Core/PathBlending.cs`, `Postprocessors.cs`, `PostprocessorEngine.cs`
-- `KengaCAD.Core/InformImporter.cs`
+- `KengaCAD.Core/PathBlending.cs`, `Postprocessors.cs`, `PostprocessorEngine.cs`,
+  `ProgramExporter.cs`
+- `KengaCAD.Core/InformImporter.cs`, `ControllerProgramImporter.cs`
 - `KengaCAD/config/templates/{kuka_krl,abb_rapid,fanuc_tp,ur_script,yaskawa_inform}.sbn`
 - `KengaCAD/CadSnapGeometry.cs`
-- `KengaCAD/MainWindow.xaml{,.cs}` — OSNAP, `WriteShopProgramToPath`, `ImportInformProgram`,
-  кнопка `IMPORTJBI`
-- `KengaCAD.Tests/Geometry2DTests.cs`, `OsnapServiceTests.cs`, `InformImporterTests.cs`,
-  `ExportTests.cs` (зоны + 9 информаторов)
+- `KengaCAD/MainWindow.xaml{,.cs}` — OSNAP, `WriteShopProgramToPath`,
+  `ImportControllerProgram`, кнопка `IMPORTPRG`
+- `KengaCAD.Tests/` — `Geometry2DTests`, `OsnapServiceTests`, `InformImporterTests`,
+  `ProgramExporterBlendTests`, `ControllerProgramImporterTests`, `ExportTests`
 - `KengaCAD.Cad.Tests/CadSnapGeometryTests.cs`
 - `.github/workflows/ci.yml` — job `test-core`, `test-ui`
 - `KengaCAD/KengaCAD.csproj` — 2.6.1
@@ -32,23 +36,23 @@
 ## Проверки пройдены
 
 - build: 0 ошибок
-- `KengaCAD.Tests`: 304/304
-- `KengaCAD.Cad.Tests`: 55/55
+- `KengaCAD.Tests`: 328/328
+- `KengaCAD.Cad.Tests`: 55/55 (один флейк UI-теста при первом прогоне, повтор — 55/55)
 - 4 smoke: OK
 - exe: Responding=True
 
 ## С чего продолжать
 
-Sprint 02 — Документная модель (см. `NEXT_TASK.md`): перенос 2D-сущностей в ядро,
-`EntityId`, транзакции, `UndoRedoManager`, `DocumentSerializer`, миграции.
-Или (RoboCAD-линия): импорт программ KUKA/ABB/Fanuc/UR, `MOVC`/`MOVS`.
+- RoboCAD-линия: `MOVC`/`MOVS` (дуговое/сплайновое движение INFORM), автоповтор JOG.
+- Или по ТЗ: Sprint 02 — Документная модель (см. `NEXT_TASK.md`): перенос
+  2D-сущностей в ядро, `EntityId`, транзакции, `UndoRedoManager`,
+  `DocumentSerializer`, миграции.
 
 ## Что НЕ сделано (честно)
 
 - Документная модель, командная система, OFFSET/CHAMFER/STRETCH/ARRAY/PEDIT.
-- Импорт программ KUKA/ABB/Fanuc/UR (`.src`, `.mod`, `.ls`, `.urp`).
-- Зоны/IO/WAIT из импортированного .jbi в траекторию не переносятся.
+- Импорт IO/WAIT/зон из программ контроллеров в список операций (переносятся
+  только точки); `InformImporter` (инструкции .jbi) в UI не задействован.
 - Виртуальный ПЛК, конвейеры, многороботная симуляция, 3D-обработка.
-- Пересечение «SNAP» с `SnapCheckBox` (F8): чекбокс включает/выключает OSNAP,
-  отдельного grid-snap в UI нет (осознанно).
+- Пересечение «SNAP» с `SnapCheckBox` (F8): чекбокс включает/выключает OSNAP.
 - Реальная проверка на YRC1000 — стенда нет.

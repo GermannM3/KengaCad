@@ -1193,7 +1193,7 @@ namespace KengaCAD
             if (cmd == "EXPORTPDF") { ExportPdfDrawing(); return; }
             if (cmd == "EXPORTCSV") { ExportTrajectoryCsv(); return; }
             if (cmd == "IMPORTCSV") { ImportTrajectoryCsv(); return; }
-            if (cmd == "IMPORTJBI") { ImportInformProgram(); return; }
+            if (cmd == "IMPORTPRG") { ImportControllerProgram(); return; }
             if (cmd == "INSERTBLOCK") { BeginInsertBlock(); return; }
             if (cmd == "TEXT" || cmd == "DIMLINEAR" || cmd == "DIMRADIUS") { SetCurrentCommand(cmd); return; }
             if (cmd == "ROTATE" || cmd == "SCALE" || cmd == "MIRROR" || cmd == "TRIM" || cmd == "EXTEND" || cmd == "FILLET") { SetCurrentCommand(cmd); return; }
@@ -1332,27 +1332,31 @@ namespace KengaCAD
         }
 
         /// <summary>
-        /// Импорт программы Yaskawa INFORM (.jbi): точки из //POS заменяют текущий
-        /// список точек программы, чтобы можно было редактировать или пересохранить
-        /// траекторию как в RoboCAD.
+        /// <summary>
+        /// Импорт программы контроллера в список точек программы (обратный ход OLP):
+        /// Yaskawa .jbi, KUKA .krl/.src, ABB .mod, Fanuc .ls, UR .urp. Бренд
+        /// определяется по расширению. Точки заменяют текущий список, чтобы можно
+        /// было редактировать или пересохранить траекторию как в RoboCAD.
         /// </summary>
-        private void ImportInformProgram()
+        private void ImportControllerProgram()
         {
-            var dlg = new OpenFileDialog { Filter = "Yaskawa INFORM (*.jbi)|*.jbi|All (*.*)|*.*" };
-            if (dlg.ShowDialog() != true) return;
-            if (!InformImporter.TryParse(dlg.FileName, out var job) || job == null)
+            var dlg = new OpenFileDialog
             {
-                StatusText.Text = "INFORM: точки не найдены.";
+                Filter = "Программа контроллера (*.jbi;*.krl;*.src;*.mod;*.ls;*.urp)|*.jbi;*.krl;*.src;*.mod;*.ls;*.urp|All (*.*)|*.*"
+            };
+            if (dlg.ShowDialog() != true) return;
+            if (!ControllerProgramImporter.TryParse(dlg.FileName, out var program) || program == null)
+            {
+                StatusText.Text = "Импорт программы: точки не найдены.";
                 AppendOutput(StatusText.Text);
                 return;
             }
             _programWaypoints.Clear();
-            foreach (var wp in job.Waypoints) _programWaypoints.Add(wp);
+            foreach (var wp in program.Waypoints) _programWaypoints.Add(wp);
             RefreshWaypointsGrid();
             _selectedWaypointIndex = 0;
             WaypointsGrid.SelectedIndex = 0;
-            string name = string.IsNullOrWhiteSpace(job.Name) ? "" : $" ({job.Name})";
-            StatusText.Text = $"INFORM импорт: {job.Waypoints.Count} точек, {job.Instructions.Count} инструкций{name}";
+            StatusText.Text = $"Импорт {program.Brand.ToUpperInvariant()}: {program.Waypoints.Count} точек";
             AppendOutput(StatusText.Text);
         }
 
