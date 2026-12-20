@@ -21,7 +21,16 @@
   (MoveJ/MoveL/IO/WAIT) для всех 5 брендов; 333 всего.
 - Операции: `ControllerProgram.Operations` — MoveJ/MoveL (со ссылкой на точку),
   IO (IoChannel/IoValue), WAIT (WaitMs). Скорости из V=/v=/speed/$VEL.CP.
-  UI (`ImportControllerProgram`) заполняет и точки, и операции.
+  UI (`ApplyImportedProgram`) заполняет и точки, и операции.
+- Зоны при импорте сохраняются: `ProgramOperation.ZonePercent` (0 — точно, <0 — не
+  задана). Импорт: Yaskawa `CNTn`/`FINE`, KUKA `C_DIS`, ABB `zN`(N·2)/`fine`,
+  Fanuc `CNTn`/`FINE`, UR `r=` → процент от расстояния до следующей точки.
+  `ProgramExporter.CellBlendMap` отдаёт приоритет явной зоне операции над общей
+  настройкой; в Yaskawa-экспорте первая операция сохранена как `MOVL`, если у неё
+  явно задана зона (раньше подход всегда превращался в MOVJ — потеря данных).
+- UI-тесты: `MainWindowProgramImportTests` (3) — кнопка PRG→ в риббоне,
+  `ApplyImportedProgram` заполняет точки/операции/сетку, реальный .jbi проходит
+  экспорт → импорт → сетка.
 
 ## Зоны в программе ячейки (ProgramExporter) — вместо зашитых констант
 

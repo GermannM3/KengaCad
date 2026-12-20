@@ -1351,6 +1351,12 @@ namespace KengaCAD
                 AppendOutput(StatusText.Text);
                 return;
             }
+            ApplyImportedProgram(program);
+        }
+
+        /// <summary>Загрузить разобранный контроллером в список точек и операций ячейки.</summary>
+        private void ApplyImportedProgram(ControllerProgram program)
+        {
             _programWaypoints.Clear();
             foreach (var wp in program.Waypoints) _programWaypoints.Add(wp);
             _programOperations.Clear();

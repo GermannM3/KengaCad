@@ -127,12 +127,19 @@ public static class ControllerProgramImporter
                     Speed = lastSpeed
                 };
                 wps.Add(wp);
+                bool isPtp = mm.Groups["kind"].Value.Equals("PTP", StringComparison.OrdinalIgnoreCase);
+                // KUKA: C_DIS включает сглаживание; без него LIN — точная остановка.
+                // Для PTP зона не применяется (оставляем «не задана»).
+                double zone = isPtp
+                    ? -1
+                    : (line.Contains("C_DIS", StringComparison.OrdinalIgnoreCase) ? PathBlending.DefaultPercent : 0);
                 ops.Add(new ProgramOperation
                 {
                     Index = ops.Count + 1,
-                    Type = mm.Groups["kind"].Value.Equals("PTP", StringComparison.OrdinalIgnoreCase) ? "MoveJ" : "MoveL",
+                    Type = isPtp ? "MoveJ" : "MoveL",
                     WaypointIndex = wp.Index,
-                    Speed = lastSpeed
+                    Speed = lastSpeed,
+                    ZonePercent = zone
                 });
                 continue;
             }
@@ -192,12 +199,25 @@ public static class ControllerProgramImporter
                 double speed = double.TryParse(mm.Groups["v"].Value, NumberStyles.Float, Inv, out var v) ? v : 100;
                 wp.Speed = speed;
                 wps.Add(wp);
+                bool isMoveJ = mm.Groups["kind"].Value.Equals("MoveJ", StringComparison.OrdinalIgnoreCase);
+                // ABB: зона — аргумент после скорости: fine или zN (N*2 ≈ процент).
+                double zone = -1;
+                if (!isMoveJ)
+                {
+                    var zm = Regex.Match(line, @"v\d+\s*,\s*(?<zone>fine|z\d+)", RegexOptions.IgnoreCase);
+                    if (zm.Success)
+                    {
+                        string z = zm.Groups["zone"].Value.ToLowerInvariant();
+                        zone = z == "fine" ? 0 : int.Parse(z.Substring(1), Inv) * 2.0;
+                    }
+                }
                 ops.Add(new ProgramOperation
                 {
                     Index = ops.Count + 1,
-                    Type = mm.Groups["kind"].Value.Equals("MoveJ", StringComparison.OrdinalIgnoreCase) ? "MoveJ" : "MoveL",
+                    Type = isMoveJ ? "MoveJ" : "MoveL",
                     WaypointIndex = wp.Index,
-                    Speed = speed
+                    Speed = speed,
+                    ZonePercent = zone
                 });
                 continue;
             }
@@ -271,12 +291,25 @@ public static class ControllerProgramImporter
                 int wpIndex = pNumToWpIndex.TryGetValue(pnum, out var wi) ? wi : pnum;
                 var spd = Regex.Match(line, @"(?<v>[\d.]+)\s*mm/sec", RegexOptions.IgnoreCase);
                 double speed = spd.Success && double.TryParse(spd.Groups["v"].Value, NumberStyles.Float, Inv, out var sv) ? sv : 100;
+                bool isJ = mv.Groups["kind"].Value.Equals("J", StringComparison.OrdinalIgnoreCase);
+                // Fanuc: зона после скорости — CNTn или FINE; у J-перемещений зона не задаётся.
+                double zone = -1;
+                if (!isJ)
+                {
+                    var zm = Regex.Match(line, @"\b(?<z>CNT\d+|FINE)\b", RegexOptions.IgnoreCase);
+                    if (zm.Success)
+                    {
+                        string z = zm.Groups["z"].Value.ToUpperInvariant();
+                        zone = z == "FINE" ? 0 : double.Parse(z.Substring(3), Inv);
+                    }
+                }
                 ops.Add(new ProgramOperation
                 {
                     Index = ops.Count + 1,
-                    Type = mv.Groups["kind"].Value.Equals("J", StringComparison.OrdinalIgnoreCase) ? "MoveJ" : "MoveL",
+                    Type = isJ ? "MoveJ" : "MoveL",
                     WaypointIndex = wpIndex,
-                    Speed = speed
+                    Speed = speed,
+                    ZonePercent = zone
                 });
                 continue;
             }
@@ -323,6 +356,7 @@ public static class ControllerProgramImporter
     {
         var wps = new List<ProgramWaypoint>();
         var ops = new List<ProgramOperation>();
+        var radii = new List<(int OpIndex, double RadiusM)>();
 
         foreach (var rawLine in text.Split('\n'))
         {
@@ -343,7 +377,7 @@ public static class ControllerProgramImporter
                 };
                 double speed = double.TryParse(mm.Groups["v"].Value, NumberStyles.Float, Inv, out var v) ? v * 1000.0 : 100;
                 wp.Speed = speed;
-                wps.Add(wp);
+                int opIndex = ops.Count;
                 ops.Add(new ProgramOperation
                 {
                     Index = ops.Count + 1,
@@ -351,6 +385,12 @@ public static class ControllerProgramImporter
                     WaypointIndex = wp.Index,
                     Speed = speed
                 });
+                wps.Add(wp);
+                // r= — радиус сглаживания в метрах (0 — точно). В проценты переведём ниже,
+                // когда будут известны соседние точки: процент = радиус / путь до следующей.
+                var rm = Regex.Match(line, @"\br\s*=\s*(?<r>[-\d.eE+]+)");
+                if (rm.Success && double.TryParse(rm.Groups["r"].Value, NumberStyles.Float, Inv, out var r))
+                    radii.Add((opIndex, r));
                 continue;
             }
 
@@ -378,6 +418,25 @@ public static class ControllerProgramImporter
                     WaitMs = Math.Max(0, sec * 1000.0)
                 });
             }
+        }
+
+        // r-радиус UR (метры) → процент от расстояния до следующей точки: так его
+        // не теряет ни экспорт, ни PathBlending. 0 → точная остановка.
+        foreach (var (opIndex, radiusM) in radii)
+        {
+            if (opIndex < 0 || opIndex >= ops.Count) continue;
+            int wpIdx = ops[opIndex].WaypointIndex - 1;
+            double percent = 0;
+            if (radiusM > 0 && wpIdx >= 0 && wpIdx + 1 < wps.Count)
+            {
+                var cur = wps[wpIdx];
+                var next = wps[wpIdx + 1];
+                double dx = next.X - cur.X, dy = next.Y - cur.Y, dz = next.Z - cur.Z;
+                double distanceMm = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+                if (distanceMm > 1e-6)
+                    percent = Math.Clamp(radiusM * 1000.0 / distanceMm * 100.0, 0, 100);
+            }
+            ops[opIndex].ZonePercent = percent;
         }
         return (wps, ops);
     }
@@ -432,12 +491,26 @@ public static class ControllerProgramImporter
                 var vm = Regex.Match(line, @"V=(?<v>[-\d.]+)");
                 if (vm.Success && double.TryParse(vm.Groups["v"].Value, NumberStyles.Float, Inv, out var sv)) speed = sv;
 
+                bool isMovJ = mv.Groups["kind"].Value.Equals("MOVJ", StringComparison.OrdinalIgnoreCase);
+                // Yaskawa: зона — FINE или CNTn; у MOVJ зоны нет.
+                double yZone = -1;
+                if (!isMovJ)
+                {
+                    var zm = Regex.Match(line, @"\b(?<z>CNT\d+|FINE)\b", RegexOptions.IgnoreCase);
+                    if (zm.Success)
+                    {
+                        string z = zm.Groups["z"].Value.ToUpperInvariant();
+                        yZone = z == "FINE" ? 0 : double.Parse(z.Substring(3), Inv);
+                    }
+                }
+
                 ops.Add(new ProgramOperation
                 {
                     Index = ops.Count + 1,
                     Type = mv.Groups["kind"].Value.Equals("MOVJ", StringComparison.OrdinalIgnoreCase) ? "MoveJ" : "MoveL",
                     WaypointIndex = wpIndex,
-                    Speed = speed > 0 ? speed : 100
+                    Speed = speed > 0 ? speed : 100,
+                    ZonePercent = yZone
                 });
                 continue;
             }

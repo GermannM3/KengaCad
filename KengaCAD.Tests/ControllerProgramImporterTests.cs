@@ -379,4 +379,146 @@ end
         Assert.Equal("MoveL", ops[2].Type);
         Assert.Equal(80, ops[2].Speed, 1); // 0.08 м/с → 80 мм/с
     }
+
+    // ── Зоны из импортированной программы сохраняются ───────────────────────────
+
+    [Fact]
+    public void Yaskawa_KeepsZones()
+    {
+        const string text = """
+/JOB
+//POS
+C00000=0,0,300,0,0,0
+C00001=100,0,300,0,0,0
+C00002=200,0,300,0,0,0
+//INST
+MOVJ C00000 VJ=50.00
+MOVL C00001 V=80.0 CNT30
+MOVL C00002 V=80.0 FINE
+END
+/END
+""";
+        Assert.True(ControllerProgramImporter.TryParseText("yaskawa", text, out var p));
+        var ops = p!.Operations;
+        Assert.Equal(-1, ops[0].ZonePercent, 6); // MOVJ — зона не задаётся
+        Assert.Equal(30, ops[1].ZonePercent, 6);
+        Assert.Equal(0, ops[2].ZonePercent, 6);
+    }
+
+    [Fact]
+    public void Kuka_KeepsZones()
+    {
+        const string text = """
+DEF prog()
+  LIN {X 0.000, Y 0.000, Z 300.000, A 0.000, B 0.000, C 0.000}
+  LIN {X 100.000, Y 0.000, Z 300.000, A 0.000, B 0.000, C 0.000} C_DIS
+  LIN {X 200.000, Y 0.000, Z 300.000, A 0.000, B 0.000, C 0.000}
+END
+""";
+        Assert.True(ControllerProgramImporter.TryParseText("kuka", text, out var p));
+        var ops = p!.Operations;
+        Assert.Equal(0, ops[0].ZonePercent, 6); // без C_DIS — точно
+        Assert.True(ops[1].ZonePercent > 0, "C_DIS должен дать зону");
+        Assert.Equal(0, ops[2].ZonePercent, 6);
+    }
+
+    [Fact]
+    public void Abb_KeepsZones()
+    {
+        const string text = """
+MODULE m
+  PROC main()
+    MoveL [[0,0,300],[1,0,0,0],[0,0,0,0],[9E9,9E9,9E9,9E9,9E9,9E9]], v100, z10, tool0;
+    MoveL [[100,0,300],[1,0,0,0],[0,0,0,0],[9E9,9E9,9E9,9E9,9E9,9E9]], v100, fine, tool0;
+    MoveJ [[200,0,300],[1,0,0,0],[0,0,0,0],[9E9,9E9,9E9,9E9,9E9,9E9]], v100, z5, tool0;
+  ENDPROC
+ENDMODULE
+""";
+        Assert.True(ControllerProgramImporter.TryParseText("abb", text, out var p));
+        var ops = p!.Operations;
+        Assert.Equal(20, ops[0].ZonePercent, 6); // z10 → 20 %
+        Assert.Equal(0, ops[1].ZonePercent, 6);  // fine
+        Assert.Equal(-1, ops[2].ZonePercent, 6); // MoveJ — зона не задаётся
+    }
+
+    [Fact]
+    public void Fanuc_KeepsZones()
+    {
+        const string text = """
+/PROG  P
+/MN
+   1:  L P[1:point1] 80mm/sec CNT30    ;
+   2:  L P[2:point2] 80mm/sec FINE    ;
+   3:  J P[3:point3] 50% CNT100    ;
+/POS
+P[1:"point1"]{
+  X = 0.000  mm, Y = 0.000  mm, Z = 300.000  mm,
+  W = 0.000  deg, P = 0.000  deg, R = 0.000  deg
+};
+P[2:"point2"]{
+  X = 100.000  mm, Y = 0.000  mm, Z = 300.000  mm,
+  W = 0.000  deg, P = 0.000  deg, R = 0.000  deg
+};
+P[3:"point3"]{
+  X = 200.000  mm, Y = 0.000  mm, Z = 300.000  mm,
+  W = 0.000  deg, P = 0.000  deg, R = 0.000  deg
+};
+/END
+""";
+        Assert.True(ControllerProgramImporter.TryParseText("fanuc", text, out var p));
+        var ops = p!.Operations;
+        Assert.Equal(30, ops[0].ZonePercent, 6);
+        Assert.Equal(0, ops[1].ZonePercent, 6);
+        Assert.Equal(-1, ops[2].ZonePercent, 6);
+    }
+
+    [Fact]
+    public void Ur_ConvertsRadiusToZonePercent()
+    {
+        // Точки на 100 мм по X; r=0.02 м = 20 мм → 20 % пути до следующей точки.
+        const string text = """
+def prog():
+  movel(p[0.0, 0.0, 0.0, 0.0, 0.0, 0.0], a=1.2, v=0.1, r=0.0)
+  movel(p[0.1, 0.0, 0.0, 0.0, 0.0, 0.0], a=1.2, v=0.1, r=0.02)
+  movel(p[0.2, 0.0, 0.0, 0.0, 0.0, 0.0], a=1.2, v=0.1, r=0.0)
+end
+""";
+        Assert.True(ControllerProgramImporter.TryParseText("ur", text, out var p));
+        var ops = p!.Operations;
+        Assert.Equal(0, ops[0].ZonePercent, 6);
+        Assert.Equal(20, ops[1].ZonePercent, 3);
+        Assert.Equal(0, ops[2].ZonePercent, 6);
+    }
+
+    [Fact]
+    public void RoundTrip_YaskawaZonesSurviveExport()
+    {
+        // Экспорт программы ячейки (без общей зоны: blendPercent=0), но с явной зоной
+        // операции CNT30 — после импорта она снова обязана быть в программе.
+        var wps = new List<ProgramWaypoint>
+        {
+            new() { Index = 1, X = 0, Y = 0, Z = 300, Speed = 80 },
+            new() { Index = 2, X = 100, Y = 0, Z = 300, Speed = 80 },
+            new() { Index = 3, X = 200, Y = 0, Z = 300, Speed = 80 },
+        };
+        var ops = new List<ProgramOperation>
+        {
+            new() { Index = 1, Type = "MoveL", WaypointIndex = 1, Speed = 80, ZonePercent = 0 },
+            new() { Index = 2, Type = "MoveL", WaypointIndex = 2, Speed = 80, ZonePercent = 30 },
+            new() { Index = 3, Type = "MoveL", WaypointIndex = 3, Speed = 80, ZonePercent = 0 },
+        };
+        string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(),
+            "kengacad_zone_rt_" + Guid.NewGuid().ToString("N") + ".jbi");
+        try
+        {
+            Assert.True(ProgramExporter.Export("yaskawa", wps, ops, path, blendPercent: 0));
+            Assert.True(ControllerProgramImporter.TryParse(path, out var back));
+            var backOps = back!.Operations;
+            Assert.Equal(3, backOps.Count);
+            Assert.Equal(0, backOps[0].ZonePercent, 6);
+            Assert.Equal(30, backOps[1].ZonePercent, 6);
+            Assert.Equal(0, backOps[2].ZonePercent, 6);
+        }
+        finally { try { System.IO.File.Delete(path); } catch { } }
+    }
 }

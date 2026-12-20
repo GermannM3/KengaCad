@@ -34,5 +34,12 @@ namespace KengaCAD
         public double WaitMs { get; set; } = 500;
         public string IoChannel { get; set; } = "DO1";
         public bool IoValue { get; set; }
+
+        /// <summary>
+        /// Явная зона сглаживания операции в процентах (0 — точная остановка,
+        /// &lt;0 — не задана, берётся из <see cref="PathBlending"/>). Нужна для честного
+        /// round-trip: импортированная программа сохраняет свои CNT/FINE/C_DIS/zN.
+        /// </summary>
+        public double ZonePercent { get; set; } = -1;
     }
 }

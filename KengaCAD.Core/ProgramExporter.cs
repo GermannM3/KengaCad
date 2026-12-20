@@ -99,6 +99,13 @@ public static class ProgramExporter
             var decisions = PathBlending.ForContour(linearWps.Count, blendPercent, forcedLinear);
             for (int k = 0; k < linearOps.Count; k++)
             {
+                // Явная зона операции (из импортированной программы) важнее общей настройки.
+                double explicitZone = ops[linearOps[k]].ZonePercent;
+                if (explicitZone >= 0)
+                    decisions[k] = explicitZone > 0
+                        ? BlendDecision.Percent(explicitZone)
+                        : BlendDecision.Exact();
+
                 map._byOp[linearOps[k]] = decisions[k];
                 if (decisions[k].IsExact || k + 1 >= linearWps.Count) continue;
 
@@ -363,7 +370,18 @@ public static class ProgramExporter
 
             if (i == 0)
             {
-                inst.AppendLine($"MOVJ {name} VJ=50.00");
+                // Подход обычно MOVJ, но если первая операция — MoveL с явной зоной
+                // (например, из импортированной программы), тип обязан сохраниться:
+                // молча превращать его в подход — это потеря данных.
+                var first = ops[oi];
+                bool keepLinear = first.Type.Equals("MoveL", StringComparison.OrdinalIgnoreCase)
+                                  && first.ZonePercent >= 0;
+                if (!keepLinear)
+                {
+                    inst.AppendLine($"MOVJ {name} VJ=50.00");
+                    continue;
+                }
+                inst.AppendLine($"MOVL {name} V={F(speed, "F1")} {Postprocessors.FormatCntZone(blend.For(oi))}");
                 continue;
             }
 

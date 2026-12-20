@@ -13,9 +13,10 @@
   точки сравнивался с растущим `points.Count`).
 - Текущий: импорт программ KUKA/ABB/Fanuc/UR/Yaskawa — `ControllerProgramImporter`
   (`TryParse` по расширению → `ControllerProgram { Brand, Waypoints, Operations }`),
-  UI-кнопка «PRG→» (Tag `IMPORTPRG`, `ImportControllerProgram`); исправлен шаблон
-  `ur_script.sbn` (ориентация в радианах по протоколу UR). Операции
-  MoveJ/MoveL/IO/WAIT переносятся в `_programOperations`.
+  UI-кнопка «PRG→» (Tag `IMPORTPRG`, `ImportControllerProgram` →
+  `ApplyImportedProgram`); исправлен шаблон `ur_script.sbn` (ориентация в радианах
+  по протоколу UR). Операции MoveJ/MoveL/IO/WAIT и **зоны**
+  (`ProgramOperation.ZonePercent`) переносятся и переэкспортируются.
 
 ## Что на диске (проверено)
 
@@ -37,8 +38,8 @@
 ## Проверки пройдены
 
 - build: 0 ошибок
-- `KengaCAD.Tests`: 333/333
-- `KengaCAD.Cad.Tests`: 55/55
+- `KengaCAD.Tests`: 339/339
+- `KengaCAD.Cad.Tests`: 58/58
 - 4 smoke: OK
 - exe: Responding=True
 
