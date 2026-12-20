@@ -31,7 +31,7 @@
 | Оценка цикла | `VERIFIED` | `EstimateCycleTime` (по паспортным скоростям), `CycleTimeTests`. |
 | Библиотека роботов | `PARTIAL` | 21 определение (KUKA 6, ABB 5, Fanuc 4, Yaskawa 4, демо, «своя»). Паспортные `joint_speed_dps` — только у GP25. |
 | Контурная обработка (CAM) | `VERIFIED` | `ContourToolpath`, `ContourOffset`, `WorkplaneToolpath`, `ContourReport`; 60+ тестов. |
-| Постпроцессоры | `PARTIAL` | 5 брендов (Yaskawa INFORM, KUKA KRL, ABB RAPID, Fanuc TP, UR Script) через Scriban-шаблоны + fallback. Зоны сглаживания — все бренды. Импорта программ нет. |
+| Постпроцессоры | `PARTIAL` | 5 брендов (Yaskawa INFORM, KUKA KRL, ABB RAPID, Fanuc TP, UR Script) через Scriban-шаблоны + fallback. Зоны сглаживания — все бренды. Импорт: только Yaskawa INFORM (.jbi) — `InformImporter`. |
 | Teach-пульт | `IMPLEMENTED` | `PendantState` (SERVO, E-Stop, MANUAL/PLAY, deadman, JOG %), JOG по осям и TCP; тесты ядра и UI. |
 | Симуляция | `PARTIAL` | Проигрывание траектории по точкам (SIMULATE), без реального времени и без ПЛК. |
 | Производственная линия | `MISSING` | Конвейеров, датчиков, виртуального ПЛК нет (есть только объекты ячейки как меши). |

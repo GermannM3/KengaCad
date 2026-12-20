@@ -1,5 +1,19 @@
 # Выполненные задачи
 
+## Импорт программ Yaskawa INFORM (.jbi) — обратный ход OLP
+
+- `KengaCAD.Core/InformImporter.cs`: `InformImporter.TryParse/TryParseText` →
+  `InformJob { Name, Waypoints, Instructions }`, `InformInstruction { Kind, Raw,
+  PointIndex, Speed, SpeedJ, Zone }`. Разбирает `//NAME`, `//POS` (Cxxxxx=...),
+  `//INST` (MOVJ/MOVL/DOUT/TIMER/NOP, неизвестные — `OTHER`).
+- UI: кнопка «JBI→» (Tag `IMPORTJBI`) → `MainWindow.ImportInformProgram()`:
+  точки программы заменяют `_programWaypoints` (как импорт CSV).
+- Тесты: `InformImporterTests.cs` (9) — round-trip экспорт→импорт (координаты,
+  MOVJ-подход, зоны CNT20/FINE), имя, DOUT/TIMER, неизвестные инструкции,
+  скорость V/VJ, пустой файл/отсутствующий файл.
+- Честно: зоны/IO/WAIT из импортированного файла в траекторию не переносятся;
+  другие бренды (KUKA/ABB/Fanuc/UR) не импортируются.
+
 ## Зоны непрерывного пути для всех брендов (после Sprint 01)
 
 - `PathBlending` используется не только у Yaskawa: `Postprocessors` получили

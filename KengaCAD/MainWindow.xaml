@@ -353,6 +353,9 @@
                             <Button Style="{StaticResource RibbonButtonStyle}"
                                     Click="RibbonCommand_Click" Tag="IMPORTCSV" Content="CSV→"
                                     ToolTip="Импорт траектории из CSV"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}"
+                                    Click="RibbonCommand_Click" Tag="IMPORTJBI" Content="JBI→"
+                                    ToolTip="Импорт программы Yaskawa INFORM (.jbi) в список точек программы"/>
                         </StackPanel>
                     </Border>
                 </Grid>

@@ -1193,6 +1193,7 @@ namespace KengaCAD
             if (cmd == "EXPORTPDF") { ExportPdfDrawing(); return; }
             if (cmd == "EXPORTCSV") { ExportTrajectoryCsv(); return; }
             if (cmd == "IMPORTCSV") { ImportTrajectoryCsv(); return; }
+            if (cmd == "IMPORTJBI") { ImportInformProgram(); return; }
             if (cmd == "INSERTBLOCK") { BeginInsertBlock(); return; }
             if (cmd == "TEXT" || cmd == "DIMLINEAR" || cmd == "DIMRADIUS") { SetCurrentCommand(cmd); return; }
             if (cmd == "ROTATE" || cmd == "SCALE" || cmd == "MIRROR" || cmd == "TRIM" || cmd == "EXTEND" || cmd == "FILLET") { SetCurrentCommand(cmd); return; }
@@ -1327,6 +1328,31 @@ namespace KengaCAD
             _selectedWaypointIndex = 0;
             WaypointsGrid.SelectedIndex = 0;
             StatusText.Text = $"CSV импорт: {wps.Count} точек программы";
+            AppendOutput(StatusText.Text);
+        }
+
+        /// <summary>
+        /// Импорт программы Yaskawa INFORM (.jbi): точки из //POS заменяют текущий
+        /// список точек программы, чтобы можно было редактировать или пересохранить
+        /// траекторию как в RoboCAD.
+        /// </summary>
+        private void ImportInformProgram()
+        {
+            var dlg = new OpenFileDialog { Filter = "Yaskawa INFORM (*.jbi)|*.jbi|All (*.*)|*.*" };
+            if (dlg.ShowDialog() != true) return;
+            if (!InformImporter.TryParse(dlg.FileName, out var job) || job == null)
+            {
+                StatusText.Text = "INFORM: точки не найдены.";
+                AppendOutput(StatusText.Text);
+                return;
+            }
+            _programWaypoints.Clear();
+            foreach (var wp in job.Waypoints) _programWaypoints.Add(wp);
+            RefreshWaypointsGrid();
+            _selectedWaypointIndex = 0;
+            WaypointsGrid.SelectedIndex = 0;
+            string name = string.IsNullOrWhiteSpace(job.Name) ? "" : $" ({job.Name})";
+            StatusText.Text = $"INFORM импорт: {job.Waypoints.Count} точек, {job.Instructions.Count} инструкций{name}";
             AppendOutput(StatusText.Text);
         }
 
@@ -2743,7 +2769,7 @@ namespace KengaCAD
             }
         }
 
-        // ╨Э╨░╤Б╤В╤А╨╛╨╣╨║╨╕ ╨╛╨▒╤К╨╡╨║╤В╨╜╤Л╤Е ╨┐╤А╨╕╨▓╤П╨╖╨╛╨║ (OSNAP). ╨б╨╝. KengaCAD.Core/OsnapService.cs
+        // Настройки объектных привязок (OSNAP). См. KengaCAD.Core/OsnapService.cs
         private readonly KengaCAD.Core.OsnapOptions _snapOptions = new()
         {
             ToleranceMm = 15
@@ -2754,7 +2780,7 @@ namespace KengaCAD
             var world = new KengaCAD.Core.Point2D(point.X, point.Y);
             var geometry = CadSnapGeometry.FromEntities(_entities);
             var hit = KengaCAD.Core.OsnapService.Resolve(world, geometry, _snapOptions);
-            if (hit == null) return point; // ╨╜╨╕╤З╨╡╨│╨╛ ╨▒╨╗╨╕╨╖╨║╨╛ ╨▒╨╗╨╕╨╖╨║╨╛╤Б╤В╨╕ ╨┐╤А╨╕╨▓╤П╨╖╨║╨╕ ╨╜╨╡╤В тЖТ ╨╛╤Б╤В╨░╨▓╨╗╤П╨╡╨╝ ╨║╨░╨║ ╨╡╤Б╤В╤М
+            if (hit == null) return point; // ничего близко — привязки нет, оставляем как есть
 
             var snapped = hit.Point;
             if (SnapStatus != null)
@@ -2764,15 +2790,15 @@ namespace KengaCAD
 
         private static string FormatOsnapKind(KengaCAD.Core.OsnapKind kind) => kind switch
         {
-            KengaCAD.Core.OsnapKind.Endpoint => "╨Ъ╨Ю╨Э╨•╨м",
-            KengaCAD.Core.OsnapKind.Midpoint => "╨б╨е╨а╨Х╨Ф╨Ш╨Э╨Р",
-            KengaCAD.Core.OsnapKind.Center => "╨ж╨Х╨Э╨в╨а",
-            KengaCAD.Core.OsnapKind.Intersection => "╨Я╨Х╨а╨Х╨б╨Х╨§╨Х╨Э╨Ш╨Х",
-            KengaCAD.Core.OsnapKind.Quadrant => "╨и╨’╨Т╨Р╨Ф╨а╨Э╨в",
-            KengaCAD.Core.OsnapKind.Perpendicular => "╨Я╨Х╨а╨Я╨Х╨Э╨Ф╨Ш╨к╨г╨Ы╨п╨а╨а╨а╨а",
-            KengaCAD.Core.OsnapKind.Tangent => "╨и╨Р╨б╨Р╨Ф╨Х╨Э╨в╨Э╨Р╨п",
-            KengaCAD.Core.OsnapKind.Nearest => "╨С╨Ы╨Ш╨Ч╨к╨Р╨п",
-            _ => "╨Я╨а╨Ш╨▓╤П╨╖╨║╨░"
+            KengaCAD.Core.OsnapKind.Endpoint => "КОНЕЦ",
+            KengaCAD.Core.OsnapKind.Midpoint => "СЕРЕДИНА",
+            KengaCAD.Core.OsnapKind.Center => "ЦЕНТР",
+            KengaCAD.Core.OsnapKind.Intersection => "ПЕРЕСЕЧЕНИЕ",
+            KengaCAD.Core.OsnapKind.Quadrant => "КВАДРАНТ",
+            KengaCAD.Core.OsnapKind.Perpendicular => "ПЕРПЕНДИКУЛЯР",
+            KengaCAD.Core.OsnapKind.Tangent => "КАСАТЕЛЬНАЯ",
+            KengaCAD.Core.OsnapKind.Nearest => "БЛИЖАЙШАЯ",
+            _ => "ПРИВЯЗКА"
         };
 
         private static CadEntity? CloneEntity(CadEntity ent, SKPoint delta) => CadGeometry.CloneEntity(ent, delta);
