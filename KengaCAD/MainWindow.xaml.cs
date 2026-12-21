@@ -34,6 +34,12 @@ namespace KengaCAD
         // Коллекция одна на весь UI: _entities — просто её имя внутри окна.
         private readonly CadDocument _document = new(new EntityCollection());
         private readonly EntityCollection _entities;
+
+        // Командная система: разбор строки и интерактивные команды живут в ядре,
+        // окно только подсказывает слой/цвет и перерисовывает холст.
+        private readonly CommandRegistry _commandRegistry;
+        private readonly CommandProcessor _commandProcessor;
+        private readonly CommandContext _commandContext;
         
         // Настройки
         private bool _orthoMode = false;
@@ -157,6 +163,9 @@ namespace KengaCAD
         public MainWindow()
         {
             _entities = _document.Entities;
+            _commandRegistry = CommandProcessor.DefaultRegistry();
+            _commandProcessor = new CommandProcessor(_commandRegistry);
+            _commandContext = new CommandContext(_document, _history);
             InitializeComponent();
             _drawingCanvas = new SKElement();
             _drawingCanvas.HorizontalAlignment = HorizontalAlignment.Stretch;
@@ -3268,11 +3277,90 @@ namespace KengaCAD
             }
         }
 
+        /// <summary>
+        /// Контекст для команд ядра: слой и цвет берутся из панели, выделение — из документа.
+        /// </summary>
+        private CommandContext CommandContext
+        {
+            get
+            {
+                _commandContext.Layer = _currentLayer;
+                _commandContext.Color = _currentColor;
+                return _commandContext;
+            }
+        }
+
         private void ProcessCommand(string command)
         {
             var parts = command.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             var cmd = parts[0].ToUpper();
 
+            // Команды, которым координаты не нужны, — обрабатывает окно.
+            switch (cmd)
+            {
+                case "UNDO":
+                case "U":
+                    Undo();
+                    return;
+                case "REDO":
+                case "R":
+                    Redo();
+                    return;
+                case "ZOOM":
+                case "Z":
+                    if (parts.Length > 1 && parts[1] == "E") ZoomExtents();
+                    return;
+                case "ORTHO":
+                    _orthoMode = !_orthoMode;
+                    OrthoStatus.Text = _orthoMode ? "ВКЛ" : "ВЫКЛ";
+                    OrthoStatus.Foreground = _orthoMode
+                        ? new SolidColorBrush((Color)ColorConverter.ConvertFromString("#4CAF50"))
+                        : new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F44336"));
+                    StatusText.Text = $"ORTHO: {(_orthoMode ? "ВКЛ" : "ВЫКЛ")}";
+                    return;
+                case "SNAP":
+                    _snapEnabled = !_snapEnabled;
+                    SnapStatus.Text = _snapEnabled ? "ВКЛ" : "ВЫКЛ";
+                    SnapStatus.Foreground = _snapEnabled
+                        ? new SolidColorBrush((Color)ColorConverter.ConvertFromString("#4CAF50"))
+                        : new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F44336"));
+                    StatusText.Text = $"SNAP: {(_snapEnabled ? "ВКЛ" : "ВЫКЛ")}";
+                    return;
+                case "HELP":
+                case "?":
+                    ShowHelp();
+                    return;
+            }
+
+            // Всё остальное разбирает ядро: имя, алиасы, аргументы.
+            var request = _commandRegistry.Parse(command, CommandContext);
+            if (request.Kind == CommandKind.Unknown)
+            {
+                StatusText.Text = request.Error ?? $"Неизвестная команда: {cmd}";
+                return;
+            }
+
+            // Без координат — запускаем интерактивный режим: точки дальше ставит мышь.
+            if (string.IsNullOrWhiteSpace(request.Arguments))
+            {
+                StartInteractiveCommand(cmd);
+                return;
+            }
+
+            // С координатами — команда выполняется сразу, без кликов.
+            var result = _commandProcessor.Process(command, CommandContext);
+            StatusText.Text = result.Message;
+            if (result.Added > 0)
+            {
+                _document.IsDirty = true;
+                DrawingCanvas.InvalidateVisual();
+                SyncScene3D();
+            }
+        }
+
+        /// <summary>Запуск интерактивного режима (дальше точки идут от мыши).</summary>
+        private void StartInteractiveCommand(string cmd)
+        {
             switch (cmd)
             {
                 case "LINE":
@@ -3299,51 +3387,17 @@ namespace KengaCAD
                 case "M":
                     _currentCommand = "MOVE";
                     _editBaseSet = false;
-                    StatusText.Text = "MOVE: укажите точку назначения";
+                    StatusText.Text = "MOVE: укажите базовую точку";
                     break;
                 case "COPY":
                 case "CO":
                     _currentCommand = "COPY";
                     _editBaseSet = false;
-                    StatusText.Text = "COPY: укажите точку назначения";
-                    break;
-                case "UNDO":
-                case "U":
-                    Undo();
-                    break;
-                case "REDO":
-                case "R":
-                    Redo();
-                    break;
-                case "ZOOM":
-                case "Z":
-                    if (parts.Length > 1 && parts[1] == "E")
-                    {
-                        ZoomExtents();
-                    }
-                    break;
-                case "ORTHO":
-                    _orthoMode = !_orthoMode;
-                    OrthoStatus.Text = _orthoMode ? "ВКЛ" : "ВЫКЛ";
-                    OrthoStatus.Foreground = _orthoMode 
-                        ? new SolidColorBrush((Color)ColorConverter.ConvertFromString("#4CAF50"))
-                        : new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F44336"));
-                    StatusText.Text = $"ORTHO: {(_orthoMode ? "ВКЛ" : "ВЫКЛ")}";
-                    break;
-                case "SNAP":
-                    _snapEnabled = !_snapEnabled;
-                    SnapStatus.Text = _snapEnabled ? "ВКЛ" : "ВЫКЛ";
-                    SnapStatus.Foreground = _snapEnabled
-                        ? new SolidColorBrush((Color)ColorConverter.ConvertFromString("#4CAF50"))
-                        : new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F44336"));
-                    StatusText.Text = $"SNAP: {(_snapEnabled ? "ВКЛ" : "ВЫКЛ")}";
-                    break;
-                case "HELP":
-                case "?":
-                    ShowHelp();
+                    StatusText.Text = "COPY: укажите базовую точку";
                     break;
                 default:
-                    StatusText.Text = $"Неизвестная команда: {cmd}";
+                    _currentCommand = cmd;
+                    StatusText.Text = $"{cmd}: укажите точки";
                     break;
             }
         }
