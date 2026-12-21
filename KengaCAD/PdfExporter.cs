@@ -1,3 +1,4 @@
+using KengaCAD.Core;
 using System.Collections.Generic;
 using System.IO;
 using SkiaSharp;
@@ -23,9 +24,10 @@ namespace KengaCAD
             foreach (var ent in entities)
             {
                 var clone = ent.Clone();
+                // Белый на белом невидим — на бумаге рисуем тёмным.
                 if (clone.Color.R + clone.Color.G + clone.Color.B > 600)
-                    clone.Color = System.Windows.Media.Colors.Black;
-                clone.Draw(canvas);
+                    clone.Color = CadColor.FromRgb(0, 0, 0);
+                CadRenderer.Draw(clone, canvas);
             }
             doc.EndPage();
             doc.Close();
@@ -37,9 +39,9 @@ namespace KengaCAD
             float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
             foreach (var e in entities)
             {
-                e.GetBounds(out float x0, out float y0, out float x1, out float y1);
-                minX = System.Math.Min(minX, x0); minY = System.Math.Min(minY, y0);
-                maxX = System.Math.Max(maxX, x1); maxY = System.Math.Max(maxY, y1);
+                var b = e.GetBounds();
+                minX = System.Math.Min(minX, (float)b.MinX); minY = System.Math.Min(minY, (float)b.MinY);
+                maxX = System.Math.Max(maxX, (float)b.MaxX); maxY = System.Math.Max(maxY, (float)b.MaxY);
             }
             float w = System.Math.Max(50, maxX - minX);
             float h = System.Math.Max(50, maxY - minY);

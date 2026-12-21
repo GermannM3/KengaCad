@@ -17,8 +17,8 @@ public class CadSnapGeometryTests
     [Fact]
     public void LineEntityBecomesOneSegment()
     {
-        var line = new LineEntity(new SKPoint(0, 0), new SKPoint(100, 0),
-            System.Windows.Media.Colors.White, "0");
+        var line = new LineEntity(new Point2D(0, 0), new Point2D(100, 0),
+            CadColor.FromRgb(255, 255, 255), "0");
         var geom = CadSnapGeometry.FromEntity(line);
 
         Assert.Single(geom.Segments);
@@ -31,8 +31,8 @@ public class CadSnapGeometryTests
     [Fact]
     public void CircleEntityBecomesCircle()
     {
-        var circle = new CircleEntity(new SKPoint(50, 50), 25,
-            System.Windows.Media.Colors.White, "0");
+        var circle = new CircleEntity(new Point2D(50, 50), 25,
+            CadColor.FromRgb(255, 255, 255), "0");
         var geom = CadSnapGeometry.FromEntity(circle);
 
         Assert.Single(geom.Circles);
@@ -44,8 +44,8 @@ public class CadSnapGeometryTests
     [Fact]
     public void RectangleEntityBecomesFourSegments()
     {
-        var rect = new RectangleEntity(new SKPoint(0, 0), new SKPoint(100, 50),
-            System.Windows.Media.Colors.White, "0");
+        var rect = new RectangleEntity(new Point2D(0, 0), new Point2D(100, 50),
+            CadColor.FromRgb(255, 255, 255), "0");
         var geom = CadSnapGeometry.FromEntity(rect);
 
         Assert.Equal(4, geom.Segments.Count);
@@ -60,10 +60,10 @@ public class CadSnapGeometryTests
     [Fact]
     public void PolylineEntityBecomesSegments()
     {
-        var poly = new PolylineEntity(new List<SKPoint>
+        var poly = new PolylineEntity(new List<Point2D>
         {
             new(0, 0), new(100, 0), new(100, 100)
-        }, System.Windows.Media.Colors.White, "0");
+        }, CadColor.FromRgb(255, 255, 255), "0");
         var geom = CadSnapGeometry.FromEntity(poly);
 
         Assert.Equal(2, geom.Segments.Count);
@@ -74,10 +74,10 @@ public class CadSnapGeometryTests
     [Fact]
     public void ClosedPolylineAddsClosingSegment()
     {
-        var poly = new PolylineEntity(new List<SKPoint>
+        var poly = new PolylineEntity(new List<Point2D>
         {
             new(0, 0), new(100, 0), new(100, 100)
-        }, System.Windows.Media.Colors.White, "0", isClosed: true);
+        }, CadColor.FromRgb(255, 255, 255), "0", isClosed: true);
         var geom = CadSnapGeometry.FromEntity(poly);
 
         Assert.Equal(3, geom.Segments.Count);
@@ -91,8 +91,8 @@ public class CadSnapGeometryTests
     [Fact]
     public void ArcEntityBecomesArc()
     {
-        var arc = new ArcEntity(new SKPoint(50, 50), 25, 0, 90,
-            System.Windows.Media.Colors.White, "0");
+        var arc = new ArcEntity(new Point2D(50, 50), 25, 0, 90,
+            CadColor.FromRgb(255, 255, 255), "0");
         var geom = CadSnapGeometry.FromEntity(arc);
 
         Assert.Single(geom.Arcs);
@@ -105,8 +105,8 @@ public class CadSnapGeometryTests
     [Fact]
     public void TextEntityIsSkipped()
     {
-        var text = new TextEntity(new SKPoint(0, 0), "test",
-            System.Windows.Media.Colors.White, "0", 10);
+        var text = new TextEntity(new Point2D(0, 0), "test",
+            CadColor.FromRgb(255, 255, 255), "0", 10);
         var geom = CadSnapGeometry.FromEntity(text);
 
         Assert.Empty(geom.Segments);
@@ -119,9 +119,9 @@ public class CadSnapGeometryTests
     {
         var entities = new List<CadEntity>
         {
-            new LineEntity(new SKPoint(0, 0), new SKPoint(10, 0), System.Windows.Media.Colors.White, "0"),
-            new TextEntity(new SKPoint(0, 0), "label", System.Windows.Media.Colors.White, "0", 10),
-            new CircleEntity(new SKPoint(5, 5), 3, System.Windows.Media.Colors.White, "0")
+            new LineEntity(new Point2D(0, 0), new Point2D(10, 0), CadColor.FromRgb(255, 255, 255), "0"),
+            new TextEntity(new Point2D(0, 0), "label", CadColor.FromRgb(255, 255, 255), "0", 10),
+            new CircleEntity(new Point2D(5, 5), 3, CadColor.FromRgb(255, 255, 255), "0")
         };
         var geoms = CadSnapGeometry.FromEntities(entities);
 
@@ -133,8 +133,8 @@ public class CadSnapGeometryTests
     [Fact]
     public void OsnapWorksOnAdaptedLine()
     {
-        var line = new LineEntity(new SKPoint(0, 0), new SKPoint(100, 0),
-            System.Windows.Media.Colors.White, "0");
+        var line = new LineEntity(new Point2D(0, 0), new Point2D(100, 0),
+            CadColor.FromRgb(255, 255, 255), "0");
         var geom = new List<ISnapGeometry> { CadSnapGeometry.FromEntity(line) };
         var target = new Point2D(101, 3);
 

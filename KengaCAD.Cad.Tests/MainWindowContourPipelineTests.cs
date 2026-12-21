@@ -1,3 +1,4 @@
+using KengaCAD.Core;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -60,10 +61,10 @@ public class MainWindowContourPipelineTests
     {
         var field = typeof(MainWindow).GetField("_entities", BindingFlags.NonPublic | BindingFlags.Instance)
                     ?? throw new InvalidOperationException("поле _entities не найдено");
-        if (field.GetValue(w) is not List<CadEntity> list)
-            throw new InvalidOperationException("_entities не список");
-        list.Clear();
-        list.AddRange(entities);
+        if (field.GetValue(w) is not EntityCollection collection)
+            throw new InvalidOperationException("_entities не коллекция");
+        collection.Clear();
+        collection.AddRange(entities);
     }
 
     /// <summary>
@@ -124,11 +125,11 @@ public class MainWindowContourPipelineTests
             ? e.Cast<ProgramOperation>().ToList()
             : throw new InvalidOperationException("_programOperations не перечисляем");
 
-    private static SKPoint P(double x, double y) => new((float)x, (float)y);
+    private static Point2D P(double x, double y) => new(x, y);
 
     private static PolylineEntity Square() => new(
-        new List<SKPoint> { P(0, 0), P(100, 0), P(100, 100), P(0, 100) },
-        Colors.White, "0", isClosed: true);
+        new List<Point2D> { P(0, 0), P(100, 0), P(100, 100), P(0, 100) },
+        CadColor.FromRgb(255, 255, 255), "0", isClosed: true);
 
     [Fact]
     public void EmptyDrawingProducesNoPoints()
@@ -253,7 +254,7 @@ public class MainWindowContourPipelineTests
         {
             var w = CreateWindow();
             try {
-            SetEntities(w, new LineEntity(P(0, 0), P(0, 200), Colors.White, "0"));
+            SetEntities(w, new LineEntity(P(0, 0), P(0, 200), CadColor.FromRgb(255, 255, 255), "0"));
             SelectCombo(w, "WorkPlaneComboBox", 1); // XZ — стена
             SelectStep(w, "10");
             SetText(w, "ContourCompensationTextBox", "0");
@@ -500,8 +501,8 @@ public class MainWindowContourPipelineTests
                 // «Бабочка»: самопересекающийся контур. До экспорта на контроллер такой дефект
                 // должен называться в журнале, а не всплывать отказом пульта в цеху.
                 SetEntities(w, new PolylineEntity(
-                    new List<SKPoint> { P(0, 0), P(100, 100), P(100, 0), P(0, 100) },
-                    Colors.White, "0", isClosed: true));
+                    new List<Point2D> { P(0, 0), P(100, 100), P(100, 0), P(0, 100) },
+                    CadColor.FromRgb(255, 255, 255), "0", isClosed: true));
                 SelectCombo(w, "WorkPlaneComboBox", 0);
                 SelectStep(w, "10");
                 SetText(w, "ContourCompensationTextBox", "0");

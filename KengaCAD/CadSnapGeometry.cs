@@ -1,13 +1,13 @@
 using System;
 using System.Collections.Generic;
 using KengaCAD.Core;
-using SkiaSharp;
 
 namespace KengaCAD
 {
     /// <summary>
-    /// Адаптер: превращает CadEntity (WPF/Skia) в геометрию для OSNAP из ядра.
-    /// Живёт в UI-проекте, потому что оперирует сущностями чертежа, а не абстрактной математикой.
+    /// Адаптер: превращает сущности чертежа в геометрию для OSNAP из ядра.
+    /// Сущности живут в ядре, поэтому адаптеру остаётся только разложить их
+    /// на сегменты/дуги/окружности, которые понимает привязка.
     /// </summary>
     public sealed class CadSnapGeometry : ISnapGeometry
     {
@@ -26,19 +26,17 @@ namespace KengaCAD
                                 : _arcs.Count > 0 ? _arcs[0].Center
                                 : null;
 
-        private static Point2D ToCore(SKPoint p) => new(p.X, p.Y);
-
         public static CadSnapGeometry FromEntity(CadEntity entity)
         {
             var result = new CadSnapGeometry();
             switch (entity)
             {
                 case LineEntity line:
-                    result._segments.Add(new Segment2D(ToCore(line.Start), ToCore(line.End)));
+                    result._segments.Add(new Segment2D(line.Start, line.End));
                     break;
 
                 case CircleEntity circle:
-                    result._circles.Add(new Circle2D(ToCore(circle.Center), circle.Radius));
+                    result._circles.Add(new Circle2D(circle.Center, circle.Radius));
                     break;
 
                 case RectangleEntity rect:
@@ -54,15 +52,15 @@ namespace KengaCAD
 
                 case PolylineEntity poly:
                     for (int i = 0; i + 1 < poly.Points.Count; i++)
-                        result._segments.Add(new Segment2D(ToCore(poly.Points[i]), ToCore(poly.Points[i + 1])));
+                        result._segments.Add(new Segment2D(poly.Points[i], poly.Points[i + 1]));
                     if (poly.IsClosed && poly.Points.Count > 2)
-                        result._segments.Add(new Segment2D(ToCore(poly.Points[poly.Points.Count - 1]),
-                                                           ToCore(poly.Points[0])));
+                        result._segments.Add(new Segment2D(poly.Points[poly.Points.Count - 1],
+                                                           poly.Points[0]));
                     break;
 
                 case ArcEntity arc:
-                    // в Skia дуга задаётся центром, радиусом, начальным углом и развёрткой (CCW)
-                    result._arcs.Add(new Arc2D(ToCore(arc.Center), arc.Radius,
+                    // дуга задаётся центром, радиусом, начальным углом и развёрткой (CCW)
+                    result._arcs.Add(new Arc2D(arc.Center, arc.Radius,
                                                arc.StartAngle, arc.SweepAngle));
                     break;
             }

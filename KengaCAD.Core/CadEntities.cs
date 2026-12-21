@@ -1,0 +1,470 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace KengaCAD.Core;
+
+/// <summary>
+/// Стабильный идентификатор сущности документа. Нужен, чтобы команды отмены,
+/// выбор и сериализация ссылались на сущность, а не на позицию в списке:
+/// позиция меняется при вставке/удалении, идентификатор — нет.
+/// </summary>
+public readonly struct EntityId : IEquatable<EntityId>
+{
+    public long Value { get; }
+
+    public EntityId(long value) => Value = value;
+
+    /// <summary>Новый идентификатор. Счётчик + случайная составляющая: документы,
+    /// собранные в разных сессиях, не должны случайно пересекаться.</summary>
+    public static EntityId NewId()
+    {
+        long seq = System.Threading.Interlocked.Increment(ref _counter);
+        long rnd = Guid.NewGuid().GetHashCode();
+        return new EntityId(unchecked((seq << 32) ^ rnd));
+    }
+
+    private static long _counter;
+
+    public bool Equals(EntityId other) => Value == other.Value;
+    public override bool Equals(object? obj) => obj is EntityId id && Equals(id);
+    public override int GetHashCode() => Value.GetHashCode();
+    public static bool operator ==(EntityId a, EntityId b) => a.Value == b.Value;
+    public static bool operator !=(EntityId a, EntityId b) => a.Value != b.Value;
+    public override string ToString() => Value.ToString("X");
+}
+
+/// <summary>
+/// Цвет сущности как ARGB (int). В ядре нет WPF, поэтому цвет хранится числом,
+/// а UI приводит его к своей кисти.
+/// </summary>
+public readonly struct CadColor : IEquatable<CadColor>
+{
+    public int Argb { get; }
+
+    public CadColor(int argb) => Argb = argb;
+
+    public static CadColor FromArgb(int a, int r, int g, int b) =>
+        new((a << 24) | (r << 16) | (g << 8) | b);
+
+    public static CadColor FromRgb(int r, int g, int b) => FromArgb(255, r, g, b);
+
+    public byte A => (byte)(Argb >> 24);
+    public byte R => (byte)(Argb >> 16);
+    public byte G => (byte)(Argb >> 8);
+    public byte B => (byte)Argb;
+
+    public bool Equals(CadColor other) => Argb == other.Argb;
+    public override bool Equals(object? obj) => obj is CadColor c && Equals(c);
+    public override int GetHashCode() => Argb;
+    public override string ToString() => $"#{R:X2}{G:X2}{B:X2}";
+
+    /// <summary>
+    /// Разбор цвета из файла/настройки: «#RRGGBB», «#AARRGGBB» или имя.
+    /// Имена — те, что предлагает палитра UI; неизвестное имя даёт белый, а не бросает,
+    /// потому что битый цвет не должен ронять загрузку документа.
+    /// </summary>
+    public static CadColor Parse(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return FromRgb(230, 230, 230);
+        string s = text.Trim();
+        if (s[0] == '#')
+        {
+            string hex = s[1..];
+            if (hex.Length == 6 && long.TryParse(hex, System.Globalization.NumberStyles.HexNumber,
+                    System.Globalization.CultureInfo.InvariantCulture, out var rgb6))
+                return FromRgb((int)(rgb6 >> 16), (int)((rgb6 >> 8) & 0xFF), (int)(rgb6 & 0xFF));
+            if (hex.Length == 8 && long.TryParse(hex, System.Globalization.NumberStyles.HexNumber,
+                    System.Globalization.CultureInfo.InvariantCulture, out var argb8))
+                return new CadColor(unchecked((int)argb8));
+        }
+        return Named.TryGetValue(s.ToLowerInvariant(), out var named) ? named : FromRgb(230, 230, 230);
+    }
+
+    /// <summary>Имя цвета для файла: палитра UI знает эти восемь.</summary>
+    public string NameOrHex()
+    {
+        foreach (var (name, value) in Named)
+            if (value.Argb == Argb) return name;
+        return ToString();
+    }
+
+    private static readonly Dictionary<string, CadColor> Named = new()
+    {
+        ["white"] = FromRgb(255, 255, 255),
+        ["black"] = FromRgb(0, 0, 0),
+        ["red"] = FromRgb(255, 0, 0),
+        ["yellow"] = FromRgb(255, 255, 0),
+        ["green"] = FromRgb(0, 255, 0),
+        ["cyan"] = FromRgb(0, 255, 255),
+        ["blue"] = FromRgb(0, 0, 255),
+        ["magenta"] = FromRgb(255, 0, 255),
+        ["gray"] = FromRgb(128, 128, 128),
+        ["orange"] = FromRgb(255, 165, 0),
+    };
+}
+
+/// <summary>Ограничивающий прямоугольник в мировых координатах.</summary>
+public readonly struct CadBounds
+{
+    public double MinX { get; }
+    public double MinY { get; }
+    public double MaxX { get; }
+    public double MaxY { get; }
+
+    public CadBounds(double minX, double minY, double maxX, double maxY)
+    {
+        MinX = minX; MinY = minY; MaxX = maxX; MaxY = maxY;
+    }
+
+    public bool IsEmpty => MaxX < MinX || MaxY < MinY;
+
+    public double Width => Math.Max(0, MaxX - MinX);
+    public double Height => Math.Max(0, MaxY - MinY);
+
+    public static CadBounds Empty => new(double.MaxValue, double.MaxValue, double.MinValue, double.MinValue);
+
+    public CadBounds Union(CadBounds other)
+    {
+        if (IsEmpty) return other;
+        if (other.IsEmpty) return this;
+        return new CadBounds(
+            Math.Min(MinX, other.MinX), Math.Min(MinY, other.MinY),
+            Math.Max(MaxX, other.MaxX), Math.Max(MaxY, other.MaxY));
+    }
+}
+
+/// <summary>
+/// Сущность 2D-чертежа. Живёт в ядре: ни SkiaSharp, ни WPF здесь нет — только
+/// данные и геометрия (границы, попадание). Рендер и попадание по экрану делает UI.
+/// </summary>
+public abstract class CadEntity
+{
+    public EntityId Id { get; set; } = EntityId.NewId();
+    public string Layer { get; set; } = "0";
+    public CadColor Color { get; set; } = CadColor.FromRgb(230, 230, 230);
+
+    /// <summary>Выделение — состояние просмотра, в сериализации не участвует.</summary>
+    public bool IsSelected { get; set; }
+
+    /// <summary>Глубокая копия данных. Идентификатор сохраняется: копия — то же
+    /// объект-значение, а не новая сущность (так работает отмена вставок).</summary>
+    public abstract CadEntity CloneCore();
+
+    public CadEntity Clone()
+    {
+        var copy = CloneCore();
+        copy.Id = Id;
+        copy.Layer = Layer;
+        copy.Color = Color;
+        copy.IsSelected = IsSelected;
+        return copy;
+    }
+
+    public abstract CadBounds GetBounds();
+
+    /// <summary>Попадание точки в допуск <paramref name="tol"/> (мировые единицы;
+    /// UI передаёт размер кисти в мировых координатах).</summary>
+    public abstract bool HitTest(Point2D point, double tol);
+
+    public override string ToString() => $"{GetType().Name}#{Id}";
+}
+
+public class LineEntity : CadEntity
+{
+    public Point2D Start { get; set; }
+    public Point2D End { get; set; }
+
+    public LineEntity(Point2D start, Point2D end, CadColor? color = null, string layer = "0")
+    {
+        Start = start;
+        End = end;
+        if (color.HasValue) Color = color.Value;
+        Layer = layer;
+    }
+
+    public override CadEntity CloneCore() => new LineEntity(Start, End, Color, Layer);
+
+    public override CadBounds GetBounds() => new(
+        Math.Min(Start.X, End.X), Math.Min(Start.Y, End.Y),
+        Math.Max(Start.X, End.X), Math.Max(Start.Y, End.Y));
+
+    public override bool HitTest(Point2D point, double tol) =>
+        CadGeometry.DistancePointToSegment(point, Start, End) <= tol;
+}
+
+public class CircleEntity : CadEntity
+{
+    public Point2D Center { get; set; }
+    public double Radius { get; set; }
+
+    public CircleEntity(Point2D center, double radius, CadColor? color = null, string layer = "0")
+    {
+        Center = center;
+        Radius = radius;
+        if (color.HasValue) Color = color.Value;
+        Layer = layer;
+    }
+
+    public override CadEntity CloneCore() => new CircleEntity(Center, Radius, Color, Layer);
+
+    public override CadBounds GetBounds() => new(
+        Center.X - Radius, Center.Y - Radius, Center.X + Radius, Center.Y + Radius);
+
+    public override bool HitTest(Point2D point, double tol) =>
+        Math.Abs(point.DistanceTo(Center) - Radius) <= tol;
+}
+
+public class RectangleEntity : CadEntity
+{
+    public double X0 { get; set; }
+    public double Y0 { get; set; }
+    public double X1 { get; set; }
+    public double Y1 { get; set; }
+
+    public RectangleEntity(Point2D a, Point2D b, CadColor? color = null, string layer = "0")
+    {
+        X0 = Math.Min(a.X, b.X);
+        Y0 = Math.Min(a.Y, b.Y);
+        X1 = Math.Max(a.X, b.X);
+        Y1 = Math.Max(a.Y, b.Y);
+        if (color.HasValue) Color = color.Value;
+        Layer = layer;
+    }
+
+    public override CadEntity CloneCore() =>
+        new RectangleEntity(new Point2D(X0, Y0), new Point2D(X1, Y1), Color, Layer);
+
+    public override CadBounds GetBounds() => new(X0, Y0, X1, Y1);
+
+    public override bool HitTest(Point2D point, double tol)
+    {
+        if (point.X < X0 - tol || point.X > X1 + tol || point.Y < Y0 - tol || point.Y > Y1 + tol)
+            return false;
+        // Только рамки: точка внутри прямоугольника «промахом» не считается его частью.
+        return point.X <= X0 + tol || point.X >= X1 - tol || point.Y <= Y0 + tol || point.Y >= Y1 - tol;
+    }
+}
+
+public class PolylineEntity : CadEntity
+{
+    public List<Point2D> Points { get; }
+
+    /// <summary>Замкнута ли полилиния (последняя точка соединена с первой).</summary>
+    public bool IsClosed { get; set; }
+
+    public PolylineEntity(IEnumerable<Point2D> points, CadColor? color = null, string layer = "0", bool isClosed = false)
+    {
+        Points = new List<Point2D>(points);
+        if (color.HasValue) Color = color.Value;
+        Layer = layer;
+        IsClosed = isClosed;
+    }
+
+    public override CadEntity CloneCore() => new PolylineEntity(Points, Color, Layer, IsClosed);
+
+    public override CadBounds GetBounds()
+    {
+        if (Points.Count == 0) return new CadBounds(0, 0, 0, 0);
+        var b = CadBounds.Empty;
+        foreach (var p in Points)
+            b = b.Union(new CadBounds(p.X, p.Y, p.X, p.Y));
+        return b;
+    }
+
+    public override bool HitTest(Point2D point, double tol)
+    {
+        for (int i = 0; i < Points.Count - 1; i++)
+            if (CadGeometry.DistancePointToSegment(point, Points[i], Points[i + 1]) <= tol)
+                return true;
+        if (IsClosed && Points.Count > 2 &&
+            CadGeometry.DistancePointToSegment(point, Points[^1], Points[0]) <= tol)
+            return true;
+        return false;
+    }
+}
+
+public class ArcEntity : CadEntity
+{
+    public Point2D Center { get; set; }
+    public double Radius { get; set; }
+    public double StartAngle { get; set; }
+    public double SweepAngle { get; set; }
+
+    public ArcEntity(Point2D center, double radius, double startAngle, double sweepAngle,
+        CadColor? color = null, string layer = "0")
+    {
+        Center = center;
+        Radius = radius;
+        StartAngle = startAngle;
+        SweepAngle = sweepAngle;
+        if (color.HasValue) Color = color.Value;
+        Layer = layer;
+    }
+
+    public override CadEntity CloneCore() =>
+        new ArcEntity(Center, Radius, StartAngle, SweepAngle, Color, Layer);
+
+    public override CadBounds GetBounds() => new(
+        Center.X - Radius, Center.Y - Radius, Center.X + Radius, Center.Y + Radius);
+
+    /// <summary>Дуга по трём точкам: первой, средней (на дуге) и последней.</summary>
+    public static ArcEntity? From3Points(Point2D p1, Point2D p2, Point2D p3,
+        CadColor? color = null, string layer = "0")
+    {
+        double ax = p1.X, ay = p1.Y;
+        double bx = p2.X, by = p2.Y;
+        double cx = p3.X, cy = p3.Y;
+        double D = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+        if (Math.Abs(D) < 1e-9) return null;
+
+        double ux = ((ax * ax + ay * ay) * (by - cy) + (bx * bx + by * by) * (cy - ay)
+                   + (cx * cx + cy * cy) * (ay - by)) / D;
+        double uy = ((ax * ax + ay * ay) * (cx - bx) + (bx * bx + by * by) * (ax - cx)
+                   + (cx * cx + cy * cy) * (bx - ax)) / D;
+        var center = new Point2D(ux, uy);
+        double radius = center.DistanceTo(p1);
+
+        double a1 = Math.Atan2(ay - uy, ax - ux) * 180.0 / Math.PI;
+        double a2 = Math.Atan2(by - uy, bx - ux) * 180.0 / Math.PI;
+        double a3 = Math.Atan2(cy - uy, cx - ux) * 180.0 / Math.PI;
+        double sweep = SweepThrough(a1, a2, a3);
+        return new ArcEntity(center, radius, a1, sweep, color, layer);
+    }
+
+    public static double NormAngle(double a)
+    {
+        a %= 360;
+        if (a < 0) a += 360;
+        return a;
+    }
+
+    public static double SweepThrough(double startDeg, double midDeg, double endDeg)
+    {
+        double s = NormAngle(startDeg);
+        double m = NormAngle(midDeg);
+        double e = NormAngle(endDeg);
+        double ccw = NormAngle(e - s);
+        double cw = -(360 - ccw);
+        double midCcw = NormAngle(m - s);
+        return midCcw <= ccw ? ccw : cw;
+    }
+
+    public override bool HitTest(Point2D point, double tol)
+    {
+        double dist = point.DistanceTo(Center);
+        if (Math.Abs(dist - Radius) > tol) return false;
+        double angle = NormAngle(Math.Atan2(point.Y - Center.Y, point.X - Center.X) * 180.0 / Math.PI);
+        double s = NormAngle(StartAngle);
+        double sweep = SweepAngle;
+        return sweep >= 0
+            ? NormAngle(angle - s) <= sweep
+            : NormAngle(s - angle) <= -sweep;
+    }
+}
+
+public class TextEntity : CadEntity
+{
+    public Point2D Position { get; set; }
+    public string Text { get; set; }
+    public double Height { get; set; } = 24;
+
+    public TextEntity(Point2D position, string text, CadColor? color = null, string layer = "0", double height = 24)
+    {
+        Position = position;
+        Text = text;
+        Height = height;
+        if (color.HasValue) Color = color.Value;
+        Layer = layer;
+    }
+
+    public override CadEntity CloneCore() => new TextEntity(Position, Text, Color, Layer, Height);
+
+    public override CadBounds GetBounds() => new(
+        Position.X,
+        Position.Y - Height,
+        Position.X + Text.Length * Height * 0.6,
+        Position.Y);
+
+    public override bool HitTest(Point2D point, double tol)
+    {
+        var b = GetBounds();
+        return point.X >= b.MinX - tol && point.X <= b.MaxX + tol &&
+               point.Y >= b.MinY - tol && point.Y <= b.MaxY + tol;
+    }
+}
+
+public class DimLinearEntity : CadEntity
+{
+    public Point2D P1 { get; set; }
+    public Point2D P2 { get; set; }
+    public Point2D DimLinePoint { get; set; }
+
+    public DimLinearEntity(Point2D p1, Point2D p2, Point2D dimLinePoint,
+        CadColor? color = null, string layer = "0")
+    {
+        P1 = p1; P2 = p2; DimLinePoint = dimLinePoint;
+        if (color.HasValue) Color = color.Value;
+        Layer = layer;
+    }
+
+    public Point2D Mid => new((P1.X + P2.X) * 0.5, (P1.Y + P2.Y) * 0.5);
+
+    /// <summary>Измеренное расстояние — то, что показывает размер.</summary>
+    public double Distance => P1.DistanceTo(P2);
+
+    public override CadEntity CloneCore() =>
+        new DimLinearEntity(P1, P2, DimLinePoint, Color, Layer);
+
+    public override CadBounds GetBounds()
+    {
+        var b = new CadBounds(
+            Math.Min(Math.Min(P1.X, P2.X), DimLinePoint.X),
+            Math.Min(Math.Min(P1.Y, P2.Y), DimLinePoint.Y),
+            Math.Max(Math.Max(P1.X, P2.X), DimLinePoint.X),
+            Math.Max(Math.Max(P1.Y, P2.Y), DimLinePoint.Y));
+        return b;
+    }
+
+    public override bool HitTest(Point2D point, double tol) =>
+        CadGeometry.DistancePointToSegment(point, P1, P2) <= tol ||
+        CadGeometry.DistancePointToSegment(point, Mid, DimLinePoint) <= tol;
+}
+
+public class DimRadiusEntity : CadEntity
+{
+    public Point2D Center { get; set; }
+    public double Radius { get; set; }
+    public Point2D LabelPoint { get; set; }
+
+    public DimRadiusEntity(Point2D center, double radius, Point2D labelPoint,
+        CadColor? color = null, string layer = "0")
+    {
+        Center = center; Radius = radius; LabelPoint = labelPoint;
+        if (color.HasValue) Color = color.Value;
+        Layer = layer;
+    }
+
+    public Point2D Edge => new(Center.X + Radius, Center.Y);
+
+    public override CadEntity CloneCore() =>
+        new DimRadiusEntity(Center, Radius, LabelPoint, Color, Layer);
+
+    public override CadBounds GetBounds() => new(
+        Math.Min(Center.X - Radius, LabelPoint.X),
+        Math.Min(Center.Y - Radius, LabelPoint.Y),
+        Math.Max(Center.X + Radius, LabelPoint.X),
+        Math.Max(Center.Y + Radius, LabelPoint.Y));
+
+    public override bool HitTest(Point2D point, double tol) =>
+        CadGeometry.DistancePointToSegment(point, Center, Edge) <= tol;
+}
+
+/// <summary>Определение блока: имя, базовая точка и список сущностей.</summary>
+public class CadBlockDefinition
+{
+    public string Name { get; set; } = "";
+    public List<CadEntity> Entities { get; set; } = new();
+    public Point2D BasePoint { get; set; }
+}

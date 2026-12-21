@@ -1,0 +1,390 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace KengaCAD.Core;
+
+/// <summary>
+/// Геометрические операции над сущностями документа: перенос, поворот, зеркало,
+/// масштаб, обрезка/продление, скругление. Живёт в ядре — без SkiaSharp и WPF,
+/// поэтому всё это проверяется тестом без окна.
+/// </summary>
+public static class CadGeometry
+{
+    public static double DistancePointToSegment(Point2D p, Point2D a, Point2D b)
+    {
+        double dx = b.X - a.X, dy = b.Y - a.Y;
+        double lenSq = dx * dx + dy * dy;
+        if (lenSq < 1e-9) return p.DistanceTo(a);
+        double t = Math.Clamp(((p.X - a.X) * dx + (p.Y - a.Y) * dy) / lenSq, 0, 1);
+        var proj = new Point2D(a.X + t * dx, a.Y + t * dy);
+        return proj.DistanceTo(p);
+    }
+
+    public static Point2D RotatePoint(Point2D p, Point2D center, double angleRad) => p.Rotate(angleRad, center);
+
+    public static void RotateEntity(CadEntity ent, Point2D center, double angleRad)
+    {
+        switch (ent)
+        {
+            case LineEntity l:
+                l.Start = RotatePoint(l.Start, center, angleRad);
+                l.End = RotatePoint(l.End, center, angleRad);
+                break;
+            case CircleEntity c:
+                c.Center = RotatePoint(c.Center, center, angleRad);
+                break;
+            case RectangleEntity r:
+            {
+                var p0 = RotatePoint(new Point2D(r.X0, r.Y0), center, angleRad);
+                var p1 = RotatePoint(new Point2D(r.X1, r.Y1), center, angleRad);
+                r.X0 = Math.Min(p0.X, p1.X); r.Y0 = Math.Min(p0.Y, p1.Y);
+                r.X1 = Math.Max(p0.X, p1.X); r.Y1 = Math.Max(p0.Y, p1.Y);
+                break;
+            }
+            case PolylineEntity pl:
+                for (int i = 0; i < pl.Points.Count; i++)
+                    pl.Points[i] = RotatePoint(pl.Points[i], center, angleRad);
+                break;
+            case ArcEntity arc:
+                arc.Center = RotatePoint(arc.Center, center, angleRad);
+                arc.StartAngle += angleRad * 180.0 / Math.PI;
+                break;
+            case TextEntity t:
+                t.Position = RotatePoint(t.Position, center, angleRad);
+                break;
+            case DimLinearEntity d:
+                d.P1 = RotatePoint(d.P1, center, angleRad);
+                d.P2 = RotatePoint(d.P2, center, angleRad);
+                d.DimLinePoint = RotatePoint(d.DimLinePoint, center, angleRad);
+                break;
+            case DimRadiusEntity dr:
+                dr.Center = RotatePoint(dr.Center, center, angleRad);
+                dr.LabelPoint = RotatePoint(dr.LabelPoint, center, angleRad);
+                break;
+        }
+    }
+
+    public static void MirrorEntity(CadEntity ent, Point2D a, Point2D b)
+    {
+        Point2D MirrorPt(Point2D p)
+        {
+            double dx = b.X - a.X, dy = b.Y - a.Y;
+            double lenSq = dx * dx + dy * dy;
+            if (lenSq < 1e-9) return p;
+            double t = ((p.X - a.X) * dx + (p.Y - a.Y) * dy) / lenSq;
+            var proj = new Point2D(a.X + t * dx, a.Y + t * dy);
+            return new Point2D(2 * proj.X - p.X, 2 * proj.Y - p.Y);
+        }
+
+        switch (ent)
+        {
+            case LineEntity l:
+                l.Start = MirrorPt(l.Start);
+                l.End = MirrorPt(l.End);
+                break;
+            case CircleEntity c:
+                c.Center = MirrorPt(c.Center);
+                break;
+            case RectangleEntity r:
+            {
+                var p0 = MirrorPt(new Point2D(r.X0, r.Y0));
+                var p1 = MirrorPt(new Point2D(r.X1, r.Y1));
+                r.X0 = Math.Min(p0.X, p1.X); r.Y0 = Math.Min(p0.Y, p1.Y);
+                r.X1 = Math.Max(p0.X, p1.X); r.Y1 = Math.Max(p0.Y, p1.Y);
+                break;
+            }
+            case PolylineEntity pl:
+                for (int i = 0; i < pl.Points.Count; i++)
+                    pl.Points[i] = MirrorPt(pl.Points[i]);
+                break;
+            case ArcEntity arc:
+                arc.Center = MirrorPt(arc.Center);
+                arc.StartAngle = -arc.StartAngle;
+                arc.SweepAngle = -arc.SweepAngle;
+                break;
+            case TextEntity t:
+                t.Position = MirrorPt(t.Position);
+                break;
+            case DimLinearEntity d:
+                d.P1 = MirrorPt(d.P1); d.P2 = MirrorPt(d.P2); d.DimLinePoint = MirrorPt(d.DimLinePoint);
+                break;
+            case DimRadiusEntity dr:
+                dr.Center = MirrorPt(dr.Center);
+                dr.LabelPoint = MirrorPt(dr.LabelPoint);
+                break;
+        }
+    }
+
+    public static void MoveEntity(CadEntity ent, Point2D delta)
+    {
+        switch (ent)
+        {
+            case LineEntity l:
+                l.Start = new Point2D(l.Start.X + delta.X, l.Start.Y + delta.Y);
+                l.End = new Point2D(l.End.X + delta.X, l.End.Y + delta.Y);
+                break;
+            case CircleEntity c:
+                c.Center = new Point2D(c.Center.X + delta.X, c.Center.Y + delta.Y);
+                break;
+            case RectangleEntity r:
+                r.X0 += delta.X; r.Y0 += delta.Y; r.X1 += delta.X; r.Y1 += delta.Y;
+                break;
+            case PolylineEntity pl:
+                for (int i = 0; i < pl.Points.Count; i++)
+                    pl.Points[i] = new Point2D(pl.Points[i].X + delta.X, pl.Points[i].Y + delta.Y);
+                break;
+            case ArcEntity a:
+                a.Center = new Point2D(a.Center.X + delta.X, a.Center.Y + delta.Y);
+                break;
+            case TextEntity t:
+                t.Position = new Point2D(t.Position.X + delta.X, t.Position.Y + delta.Y);
+                break;
+            case DimLinearEntity d:
+                d.P1 = new Point2D(d.P1.X + delta.X, d.P1.Y + delta.Y);
+                d.P2 = new Point2D(d.P2.X + delta.X, d.P2.Y + delta.Y);
+                d.DimLinePoint = new Point2D(d.DimLinePoint.X + delta.X, d.DimLinePoint.Y + delta.Y);
+                break;
+            case DimRadiusEntity dr:
+                dr.Center = new Point2D(dr.Center.X + delta.X, dr.Center.Y + delta.Y);
+                dr.LabelPoint = new Point2D(dr.LabelPoint.X + delta.X, dr.LabelPoint.Y + delta.Y);
+                break;
+        }
+    }
+
+    public static void ScaleEntity(CadEntity ent, Point2D center, double factor)
+    {
+        Point2D ScalePt(Point2D p) => new(
+            center.X + (p.X - center.X) * factor,
+            center.Y + (p.Y - center.Y) * factor);
+
+        switch (ent)
+        {
+            case LineEntity l:
+                l.Start = ScalePt(l.Start);
+                l.End = ScalePt(l.End);
+                break;
+            case CircleEntity c:
+                c.Center = ScalePt(c.Center);
+                c.Radius *= factor;
+                break;
+            case RectangleEntity r:
+            {
+                var p0 = ScalePt(new Point2D(r.X0, r.Y0));
+                var p1 = ScalePt(new Point2D(r.X1, r.Y1));
+                r.X0 = Math.Min(p0.X, p1.X); r.Y0 = Math.Min(p0.Y, p1.Y);
+                r.X1 = Math.Max(p0.X, p1.X); r.Y1 = Math.Max(p0.Y, p1.Y);
+                break;
+            }
+            case PolylineEntity pl:
+                for (int i = 0; i < pl.Points.Count; i++)
+                    pl.Points[i] = ScalePt(pl.Points[i]);
+                break;
+            case ArcEntity a:
+                a.Center = ScalePt(a.Center);
+                a.Radius *= factor;
+                break;
+            case TextEntity t:
+                t.Position = ScalePt(t.Position);
+                t.Height *= factor;
+                break;
+            case DimLinearEntity d:
+                d.P1 = ScalePt(d.P1); d.P2 = ScalePt(d.P2); d.DimLinePoint = ScalePt(d.DimLinePoint);
+                break;
+            case DimRadiusEntity dr:
+                dr.Center = ScalePt(dr.Center);
+                dr.Radius *= factor;
+                dr.LabelPoint = ScalePt(dr.LabelPoint);
+                break;
+        }
+    }
+
+    public static CadEntity? CloneEntity(CadEntity ent, Point2D delta)
+    {
+        var copy = ent.Clone();
+        if (delta.X != 0 || delta.Y != 0)
+            MoveEntity(copy, delta);
+        return copy;
+    }
+
+    public static List<(Point2D A, Point2D B)> GetSegments(CadEntity ent)
+    {
+        var segs = new List<(Point2D, Point2D)>();
+        switch (ent)
+        {
+            case LineEntity l:
+                segs.Add((l.Start, l.End));
+                break;
+            case RectangleEntity r:
+                segs.Add((new(r.X0, r.Y0), new(r.X1, r.Y0)));
+                segs.Add((new(r.X1, r.Y0), new(r.X1, r.Y1)));
+                segs.Add((new(r.X1, r.Y1), new(r.X0, r.Y1)));
+                segs.Add((new(r.X0, r.Y1), new(r.X0, r.Y0)));
+                break;
+            case PolylineEntity pl:
+                for (int i = 0; i < pl.Points.Count - 1; i++)
+                    segs.Add((pl.Points[i], pl.Points[i + 1]));
+                break;
+        }
+        return segs;
+    }
+
+    public static bool TrySegmentIntersection(Point2D a1, Point2D a2, Point2D b1, Point2D b2, out Point2D hit)
+    {
+        hit = default;
+        double d = (a2.X - a1.X) * (b2.Y - b1.Y) - (a2.Y - a1.Y) * (b2.X - b1.X);
+        if (Math.Abs(d) < 1e-9) return false;
+        double ua = ((b2.X - b1.X) * (a1.Y - b1.Y) - (b2.Y - b1.Y) * (a1.X - b1.X)) / d;
+        double ub = ((a2.X - a1.X) * (a1.Y - b1.Y) - (a2.Y - a1.Y) * (a1.X - b1.X)) / d;
+        if (ua < 0 || ua > 1 || ub < 0 || ub > 1) return false;
+        hit = new Point2D(a1.X + ua * (a2.X - a1.X), a1.Y + ua * (a2.Y - a1.Y));
+        return true;
+    }
+
+    public static bool TryTrimLine(LineEntity line, CadEntity boundary, Point2D pickPoint, out LineEntity? result)
+    {
+        result = null;
+        var boundarySegs = GetSegments(boundary);
+        var hits = new List<(Point2D pt, double t)>();
+        foreach (var (b1, b2) in boundarySegs)
+        {
+            if (TrySegmentIntersection(line.Start, line.End, b1, b2, out var hit))
+            {
+                double t = ParamOnSegment(line.Start, line.End, hit);
+                if (t > 0.001 && t < 0.999)
+                    hits.Add((hit, t));
+            }
+        }
+        if (hits.Count == 0) return false;
+
+        double pickT = ParamOnSegment(line.Start, line.End, pickPoint);
+        hits.Sort((x, y) => x.t.CompareTo(y.t));
+        var nearest = hits.OrderBy(h => Math.Abs(h.t - pickT)).First();
+        if (pickT < nearest.t)
+            result = new LineEntity(line.Start, nearest.pt, line.Color, line.Layer);
+        else
+            result = new LineEntity(nearest.pt, line.End, line.Color, line.Layer);
+        return result != null;
+    }
+
+    public static bool TryExtendLine(LineEntity line, CadEntity boundary, Point2D pickPoint, out LineEntity? result)
+    {
+        result = null;
+        var boundarySegs = GetSegments(boundary);
+        var dir = new Vector2D(line.End.X - line.Start.X, line.End.Y - line.Start.Y);
+        double len = Math.Sqrt(dir.X * dir.X + dir.Y * dir.Y);
+        if (len < 1e-9) return false;
+        dir = new Vector2D(dir.X / len, dir.Y / len);
+
+        double pickTStart = pickPoint.DistanceTo(line.Start);
+        double pickTEnd = pickPoint.DistanceTo(line.End);
+        bool extendFromStart = pickTStart < pickTEnd;
+
+        Point2D rayStart = extendFromStart ? line.Start : line.End;
+        Point2D rayDir = extendFromStart
+            ? new Point2D(rayStart.X - dir.X * 10000, rayStart.Y - dir.Y * 10000)
+            : new Point2D(rayStart.X + dir.X * 10000, rayStart.Y + dir.Y * 10000);
+
+        Point2D? bestHit = null;
+        double bestDist = double.MaxValue;
+        foreach (var (b1, b2) in boundarySegs)
+        {
+            if (TryRaySegmentIntersection(rayStart, rayDir, b1, b2, out var hit))
+            {
+                double d = rayStart.DistanceTo(hit);
+                if (d > 1 && d < bestDist)
+                {
+                    bestDist = d;
+                    bestHit = hit;
+                }
+            }
+        }
+        if (bestHit == null) return false;
+        result = extendFromStart
+            ? new LineEntity(bestHit.Value, line.End, line.Color, line.Layer)
+            : new LineEntity(line.Start, bestHit.Value, line.Color, line.Layer);
+        return true;
+    }
+
+    private static bool TryRaySegmentIntersection(Point2D r1, Point2D r2, Point2D s1, Point2D s2, out Point2D hit)
+    {
+        hit = default;
+        double rdx = r2.X - r1.X, rdy = r2.Y - r1.Y;
+        double sdx = s2.X - s1.X, sdy = s2.Y - s1.Y;
+        double d = rdx * sdy - rdy * sdx;
+        if (Math.Abs(d) < 1e-9) return false;
+        double ua = ((s1.X - r1.X) * sdy - (s1.Y - r1.Y) * sdx) / d;
+        double ub = ((s1.X - r1.X) * rdy - (s1.Y - r1.Y) * rdx) / d;
+        if (ua < 0 || ub < 0 || ub > 1) return false;
+        hit = new Point2D(r1.X + ua * rdx, r1.Y + ua * rdy);
+        return true;
+    }
+
+    private static double ParamOnSegment(Point2D a, Point2D b, Point2D p)
+    {
+        double dx = b.X - a.X, dy = b.Y - a.Y;
+        double lenSq = dx * dx + dy * dy;
+        if (lenSq < 1e-9) return 0;
+        return Math.Clamp(((p.X - a.X) * dx + (p.Y - a.Y) * dy) / lenSq, 0, 1);
+    }
+
+    public static ArcEntity? TryFilletLines(LineEntity l1, LineEntity l2, double radius)
+    {
+        if (!TryLineIntersectionInfinite(l1, l2, out var corner)) return null;
+        double d1 = corner.DistanceTo(l1.Start) > corner.DistanceTo(l1.End)
+            ? corner.DistanceTo(l1.Start) : corner.DistanceTo(l1.End);
+        double d2 = corner.DistanceTo(l2.Start) > corner.DistanceTo(l2.End)
+            ? corner.DistanceTo(l2.Start) : corner.DistanceTo(l2.End);
+        if (radius > d1 * 0.9 || radius > d2 * 0.9 || radius < 1) return null;
+
+        var dir1 = NormalizeAwayFrom(corner, l1);
+        var dir2 = NormalizeAwayFrom(corner, l2);
+        double angle = Math.Acos(Math.Clamp(dir1.X * dir2.X + dir1.Y * dir2.Y, -1, 1));
+        if (angle < 0.05 || angle > Math.PI - 0.05) return null;
+
+        double tanHalf = Math.Tan(angle * 0.5);
+        double dist = radius / tanHalf;
+        var t1 = new Point2D(corner.X + dir1.X * dist, corner.Y + dir1.Y * dist);
+        var t2 = new Point2D(corner.X + dir2.X * dist, corner.Y + dir2.Y * dist);
+        var center = new Point2D((t1.X + t2.X) * 0.5, (t1.Y + t2.Y) * 0.5);
+        double r = center.DistanceTo(t1);
+        double start = Math.Atan2(t1.Y - center.Y, t1.X - center.X) * 180 / Math.PI;
+        double end = Math.Atan2(t2.Y - center.Y, t2.X - center.X) * 180 / Math.PI;
+        double sweep = end - start;
+        if (sweep > 180) sweep -= 360;
+        if (sweep < -180) sweep += 360;
+        return new ArcEntity(center, r, start, sweep, l1.Color, l1.Layer);
+    }
+
+    private static Vector2D NormalizeAwayFrom(Point2D corner, LineEntity line)
+    {
+        var far = corner.DistanceTo(line.Start) > corner.DistanceTo(line.End) ? line.Start : line.End;
+        double dx = far.X - corner.X, dy = far.Y - corner.Y;
+        double len = Math.Sqrt(dx * dx + dy * dy);
+        return len < 1e-9 ? new Vector2D(1, 0) : new Vector2D(dx / len, dy / len);
+    }
+
+    public static bool TryLineIntersectionInfinite(LineEntity l1, LineEntity l2, out Point2D hit)
+    {
+        hit = default;
+        double d = (l1.End.X - l1.Start.X) * (l2.End.Y - l2.Start.Y) - (l1.End.Y - l1.Start.Y) * (l2.End.X - l2.Start.X);
+        if (Math.Abs(d) < 1e-9) return false;
+        double ua = ((l2.End.X - l2.Start.X) * (l1.Start.Y - l2.Start.Y) - (l2.End.Y - l2.Start.Y) * (l1.Start.X - l2.Start.X)) / d;
+        hit = new Point2D(l1.Start.X + ua * (l1.End.X - l1.Start.X), l1.Start.Y + ua * (l1.End.Y - l1.Start.Y));
+        return true;
+    }
+
+    public static List<CadEntity> InstantiateBlock(CadBlockDefinition block, Point2D insertPoint)
+    {
+        var delta = new Point2D(insertPoint.X - block.BasePoint.X, insertPoint.Y - block.BasePoint.Y);
+        return block.Entities.Select(e => CloneEntity(e, delta)!).ToList();
+    }
+
+    public static CadBounds GetBounds(IEnumerable<CadEntity> entities)
+    {
+        var b = CadBounds.Empty;
+        foreach (var e in entities)
+            b = b.Union(e.GetBounds());
+        return b;
+    }
+}

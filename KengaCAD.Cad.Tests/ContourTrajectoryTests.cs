@@ -1,3 +1,4 @@
+using KengaCAD.Core;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -16,7 +17,7 @@ namespace KengaCAD.Cad.Tests;
 /// </summary>
 public class ContourTrajectoryTests
 {
-    private static readonly System.Windows.Media.Color Red = System.Windows.Media.Color.FromRgb(255, 0, 0);
+    private static readonly CadColor Red = CadColor.FromRgb(255, 0, 0);
 
     private static string TempDxf() => Path.Combine(Path.GetTempPath(), $"kenga_ct_{Guid.NewGuid():N}.dxf");
 
@@ -68,7 +69,7 @@ public class ContourTrajectoryTests
         {
             NetDxfIO.Export(path, new List<CadEntity>
             {
-                new CircleEntity(new SKPoint(50, 50), 40, Red, "0")
+                new CircleEntity(new Point2D(50, 50), 40, Red, "0")
             });
             var back = NetDxfIO.Import(path);
             var traj = TrajectoryFromDxf(back, 5);
@@ -88,7 +89,7 @@ public class ContourTrajectoryTests
         {
             NetDxfIO.Export(path, new List<CadEntity>
             {
-                new ArcEntity(new SKPoint(0, 0), 60, 0, 90, Red, "0")
+                new ArcEntity(new Point2D(0, 0), 60, 0, 90, Red, "0")
             });
             var back = NetDxfIO.Import(path);
             var traj = TrajectoryFromDxf(back, 5);
@@ -111,7 +112,7 @@ public class ContourTrajectoryTests
         {
             NetDxfIO.Export(path, new List<CadEntity>
             {
-                new PolylineEntity(new List<SKPoint>
+                new PolylineEntity(new List<Point2D>
                 {
                     new(0, 0), new(100, 0), new(100, 100)
                 }, Red, "0", isClosed: true)
@@ -137,7 +138,7 @@ public class ContourTrajectoryTests
         {
             NetDxfIO.Export(path, new List<CadEntity>
             {
-                new RectangleEntity(new SKPoint(0, 0), new SKPoint(80, 40), Red, "0")
+                new RectangleEntity(new Point2D(0, 0), new Point2D(80, 40), Red, "0")
             });
             var back = NetDxfIO.Import(path);
             var traj = TrajectoryFromDxf(back, 10);

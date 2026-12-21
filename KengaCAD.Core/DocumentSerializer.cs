@@ -1,0 +1,236 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace KengaCAD.Core;
+
+/// <summary>Сущность в файле документа.</summary>
+public class CadEntityDto
+{
+    public string Type { get; set; } = "";
+    public string Layer { get; set; } = "0";
+
+    /// <summary>Цвет: имя палитры или #RRGGBB (старые файлы) либо #AARRGGBB.</summary>
+    public string Color { get; set; } = "White";
+
+    /// <summary>Идентификатор сущности. В файлах до 3.0 его нет — генерируется при чтении.</summary>
+    public string Id { get; set; } = "";
+
+    public double X0 { get; set; }
+    public double Y0 { get; set; }
+    public double X1 { get; set; }
+    public double Y1 { get; set; }
+    public double Radius { get; set; }
+    public double StartAngle { get; set; }
+    public double SweepAngle { get; set; }
+    public List<double[]>? Points { get; set; }
+    public string? Text { get; set; }
+    public double TextHeight { get; set; } = 24;
+
+    /// <summary>Замкнутость полилинии.</summary>
+    public bool IsClosed { get; set; }
+}
+
+/// <summary>Определение блока в файле документа.</summary>
+public class CadBlockDto
+{
+    public string Name { get; set; } = "";
+    public double BaseX { get; set; }
+    public double BaseY { get; set; }
+    public List<CadEntityDto> Entities { get; set; } = new();
+}
+
+/// <summary>Файл документа целиком.</summary>
+public class CadDocumentDto
+{
+    public string Version { get; set; } = DocumentSerializer.CurrentVersion;
+    public string Name { get; set; } = "";
+    public List<CadEntityDto> Entities { get; set; } = new();
+    public List<CadBlockDto> Blocks { get; set; } = new();
+}
+
+/// <summary>
+/// Сериализация документа в .kengacad (JSON). Версия пишется в файл: по ней
+/// <see cref="DocumentMigration"/> решает, нужно ли приводить старый формат.
+/// </summary>
+public static class DocumentSerializer
+{
+    public const string CurrentVersion = "3.0.0";
+
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        WriteIndented = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.Never
+    };
+
+    public static string Serialize(CadDocument document)
+    {
+        var dto = new CadDocumentDto
+        {
+            Version = CurrentVersion,
+            Name = document.Name,
+            Entities = document.Entities.Select(ToDto).ToList(),
+            Blocks = document.Blocks.Select(ToBlockDto).ToList()
+        };
+        return JsonSerializer.Serialize(dto, Options);
+    }
+
+    public static CadDocument Deserialize(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            throw new InvalidDataException("Пустой файл документа.");
+
+        var dto = JsonSerializer.Deserialize<CadDocumentDto>(json)
+            ?? throw new InvalidDataException("Некорректный файл KengaCAD.");
+
+        var doc = new CadDocument { Name = dto.Name };
+        foreach (var e in dto.Entities)
+        {
+            var entity = FromDto(e);
+            if (entity != null) doc.Entities.Add(entity);
+        }
+        foreach (var b in dto.Blocks)
+        {
+            doc.Blocks.Add(new CadBlockDefinition
+            {
+                Name = b.Name,
+                BasePoint = new Point2D(b.BaseX, b.BaseY),
+                Entities = b.Entities.Select(FromDto).Where(e => e != null).Cast<CadEntity>().ToList()
+            });
+        }
+        return doc;
+    }
+
+    public static void Save(string path, CadDocument document) =>
+        File.WriteAllText(path, Serialize(document));
+
+    public static CadDocument Load(string path) => Deserialize(File.ReadAllText(path));
+
+    public static CadEntityDto ToDto(CadEntity e)
+    {
+        var dto = new CadEntityDto
+        {
+            Id = e.Id.Value.ToString("X"),
+            Layer = e.Layer,
+            Color = e.Color.NameOrHex()
+        };
+        switch (e)
+        {
+            case LineEntity l:
+                dto.Type = "LINE";
+                dto.X0 = l.Start.X; dto.Y0 = l.Start.Y; dto.X1 = l.End.X; dto.Y1 = l.End.Y;
+                break;
+            case CircleEntity c:
+                dto.Type = "CIRCLE";
+                dto.X0 = c.Center.X; dto.Y0 = c.Center.Y; dto.Radius = c.Radius;
+                break;
+            case ArcEntity a:
+                dto.Type = "ARC";
+                dto.X0 = a.Center.X; dto.Y0 = a.Center.Y; dto.Radius = a.Radius;
+                dto.StartAngle = a.StartAngle; dto.SweepAngle = a.SweepAngle;
+                break;
+            case RectangleEntity r:
+                dto.Type = "RECT";
+                dto.X0 = r.X0; dto.Y0 = r.Y0; dto.X1 = r.X1; dto.Y1 = r.Y1;
+                break;
+            case PolylineEntity pl:
+                dto.Type = "POLYLINE";
+                dto.Points = pl.Points.Select(p => new[] { p.X, p.Y }).ToList();
+                dto.IsClosed = pl.IsClosed;
+                break;
+            case TextEntity t:
+                dto.Type = "TEXT";
+                dto.X0 = t.Position.X; dto.Y0 = t.Position.Y;
+                dto.Text = t.Text; dto.TextHeight = t.Height;
+                break;
+            case DimLinearEntity d:
+                dto.Type = "DIMLINEAR";
+                dto.X0 = d.P1.X; dto.Y0 = d.P1.Y; dto.X1 = d.P2.X; dto.Y1 = d.P2.Y;
+                dto.Radius = d.DimLinePoint.X; dto.StartAngle = d.DimLinePoint.Y;
+                break;
+            case DimRadiusEntity dr:
+                dto.Type = "DIMRADIUS";
+                dto.X0 = dr.Center.X; dto.Y0 = dr.Center.Y; dto.Radius = dr.Radius;
+                dto.X1 = dr.LabelPoint.X; dto.Y1 = dr.LabelPoint.Y;
+                break;
+        }
+        return dto;
+    }
+
+    public static CadEntity? FromDto(CadEntityDto dto)
+    {
+        var color = CadColor.Parse(dto.Color);
+        string layer = dto.Layer;
+        CadEntity? entity = dto.Type switch
+        {
+            "LINE" => new LineEntity(new Point2D(dto.X0, dto.Y0), new Point2D(dto.X1, dto.Y1), color, layer),
+            "CIRCLE" => new CircleEntity(new Point2D(dto.X0, dto.Y0), dto.Radius, color, layer),
+            "ARC" => new ArcEntity(new Point2D(dto.X0, dto.Y0), dto.Radius, dto.StartAngle, dto.SweepAngle, color, layer),
+            "RECT" => new RectangleEntity(new Point2D(dto.X0, dto.Y0), new Point2D(dto.X1, dto.Y1), color, layer),
+            "POLYLINE" => new PolylineEntity(
+                (dto.Points ?? new()).Select(p => new Point2D(p[0], p[1])).ToList(),
+                color, layer, dto.IsClosed),
+            "TEXT" => new TextEntity(new Point2D(dto.X0, dto.Y0), dto.Text ?? "", color, layer, dto.TextHeight),
+            "DIMLINEAR" => new DimLinearEntity(new Point2D(dto.X0, dto.Y0), new Point2D(dto.X1, dto.Y1),
+                new Point2D(dto.Radius, dto.StartAngle), color, layer),
+            "DIMRADIUS" => new DimRadiusEntity(new Point2D(dto.X0, dto.Y0), dto.Radius,
+                new Point2D(dto.X1, dto.Y1), color, layer),
+            _ => null
+        };
+        if (entity == null) return null;
+
+        // Идентификатор из файла сохраняем: выбор и команды ссылаются на него.
+        if (!string.IsNullOrWhiteSpace(dto.Id) && long.TryParse(dto.Id,
+                System.Globalization.NumberStyles.HexNumber,
+                System.Globalization.CultureInfo.InvariantCulture, out var idValue))
+            entity.Id = new EntityId(idValue);
+        return entity;
+    }
+
+    private static CadBlockDto ToBlockDto(CadBlockDefinition b) => new()
+    {
+        Name = b.Name,
+        BaseX = b.BasePoint.X,
+        BaseY = b.BasePoint.Y,
+        Entities = b.Entities.Select(ToDto).ToList()
+    };
+}
+
+/// <summary>
+/// Приведение файла к текущей версии. Сейчас миграция одна: в файлах до 3.0
+/// у сущностей не было идентификаторов — им генерируются новые.
+/// </summary>
+public static class DocumentMigration
+{
+    /// <summary>Версия файла до миграции (null — уже текущая).</summary>
+    public static string? NeedsMigration(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (!doc.RootElement.TryGetProperty("Version", out var v)) return "2.1.0";
+            var version = v.GetString();
+            return version == DocumentSerializer.CurrentVersion ? null : version;
+        }
+        catch (JsonException)
+        {
+            return "unknown";
+        }
+    }
+
+    /// <summary>Прочитать файл любого известного формата.</summary>
+    public static CadDocument LoadAny(string path)
+    {
+        string json = File.ReadAllText(path);
+        string? version = NeedsMigration(json);
+        if (version == null)
+            return DocumentSerializer.Deserialize(json);
+
+        // Старый формат отличался только отсутствием Id и версиями полей —
+        // структура DTO та же, поэтому читаем тем же десериализатором.
+        return DocumentSerializer.Deserialize(json);
+    }
+}

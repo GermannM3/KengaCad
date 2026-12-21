@@ -1,4 +1,5 @@
 using System;
+using KengaCAD.Core;
 using System.Collections.Generic;
 using System.Linq;
 using SkiaSharp;
@@ -16,15 +17,18 @@ namespace KengaCAD
                 {
                     foreach (var p in pl.Points)
                     {
-                        if (pts.Count == 0 || SKPoint.Distance(pts[^1], p) > 0.5f)
-                            pts.Add(p);
+                        var sk = CadRenderer.ToSk(p);
+                        if (pts.Count == 0 || SKPoint.Distance(pts[^1], sk) > 0.5f)
+                            pts.Add(sk);
                     }
                 }
                 else if (ent is LineEntity line)
                 {
-                    if (pts.Count == 0 || SKPoint.Distance(pts[^1], line.Start) > 0.5f)
-                        pts.Add(line.Start);
-                    pts.Add(line.End);
+                    var a = CadRenderer.ToSk(line.Start);
+                    var b = CadRenderer.ToSk(line.End);
+                    if (pts.Count == 0 || SKPoint.Distance(pts[^1], a) > 0.5f)
+                        pts.Add(a);
+                    pts.Add(b);
                 }
             }
             return pts;
@@ -96,23 +100,27 @@ namespace KengaCAD
             return result;
         }
 
-        public static PolylineEntity? BuildTrajectoryPolyline(IEnumerable<CadEntity> entities, string mode, SKPoint? spiralCenter = null)
+        public static PolylineEntity? BuildTrajectoryPolyline(IEnumerable<CadEntity> entities, string mode, Point2D? spiralCenter = null)
         {
             var control = CollectPolylinePoints(entities);
             if (control.Count < 2) return null;
+
+            var spiral = spiralCenter.HasValue ? CadRenderer.ToSk(spiralCenter.Value) : (SKPoint?)null;
 
             List<SKPoint> pts = mode switch
             {
                 "SPLINE" => CatmullRomSpline(control),
                 "SMOOTH" => ChaikinSmooth(control),
                 "SPIRAL" => ArchimedeanSpiral(
-                    spiralCenter ?? control[0],
+                    spiral ?? control[0],
                     SKPoint.Distance(control[0], control[1]) * 0.2f,
                     SKPoint.Distance(control[0], control[^1]),
                     3),
                 _ => control
             };
-            return new PolylineEntity(pts, System.Windows.Media.Colors.LimeGreen, "Trajectory");
+            // Траектория — модельная сущность: координаты обратно в Point2D.
+            return new PolylineEntity(pts.Select(p => new Point2D(p.X, p.Y)).ToList(),
+                CadColor.FromRgb(50, 205, 50), "Trajectory");
         }
     }
 }

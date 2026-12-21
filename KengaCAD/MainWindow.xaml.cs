@@ -1,4 +1,5 @@
-﻿using System;
+using System;
+using KengaCAD.Core;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -26,28 +27,28 @@ namespace KengaCAD
         // Текущая команда
         private string _currentCommand = "";
         private bool _isDrawing = false;
-        private SKPoint _startPoint;
-        private SKPoint _currentPoint;
+        private Point2D _startPoint;
+        private Point2D _currentPoint;
         
         // Список объектов
-        private readonly System.Collections.Generic.List<CadEntity> _entities = new();
+        private readonly EntityCollection _entities = new();
         
         // Настройки
         private bool _orthoMode = false;
         private bool _snapEnabled = true;
         private bool _gridVisible = true;
         private string _currentLayer = "0";
-        private Color _currentColor = Colors.White;
+        private CadColor _currentColor = CadColor.FromRgb(255, 255, 255);
         
         // Стек для Undo/Redo
         private readonly System.Collections.Generic.Stack<System.Collections.Generic.List<CadEntity>> _undoStack = new();
         private readonly System.Collections.Generic.Stack<System.Collections.Generic.List<CadEntity>> _redoStack = new();
 
         // Полилиния: накопление точек
-        private readonly List<SKPoint> _polylinePoints = new();
+        private readonly List<Point2D> _polylinePoints = new();
 
         // Дуга: 3-точечная (начало, промежуточная, конец)
-        private readonly List<SKPoint> _arcPoints = new();
+        private readonly List<Point2D> _arcPoints = new();
 
         // Симуляция траектории в 3D
         private DispatcherTimer? _simTimer;
@@ -63,10 +64,10 @@ namespace KengaCAD
 
         // MOVE/COPY: базовая точка
         private bool _editBaseSet;
-        private SKPoint _editBasePoint;
+        private Point2D _editBasePoint;
         private CadEntity? _editRefEntity;
         private CadEntity? _editRefEntity2;
-        private readonly List<SKPoint> _dimPoints = new();
+        private readonly List<Point2D> _dimPoints = new();
         private readonly List<CadBlockDefinition> _blocks = new();
         private CadBlockDefinition? _pendingBlockInsert;
         private string? _currentDrawingPath;
@@ -1418,11 +1419,11 @@ namespace KengaCAD
             var name = InputDialog.Prompt("Создать блок", "Имя блока:", $"Block_{_blocks.Count + 1}");
             if (string.IsNullOrWhiteSpace(name)) return;
             float minX = float.MaxValue, minY = float.MaxValue;
-            foreach (var e in selected) { e.GetBounds(out float x0, out float y0, out _, out _); minX = Math.Min(minX, x0); minY = Math.Min(minY, y0); }
+            foreach (var e in selected) { var b = e.GetBounds(); minX = (float)Math.Min(minX, b.MinX); minY = (float)Math.Min(minY, b.MinY); }
             var block = new CadBlockDefinition
             {
                 Name = name.Trim(),
-                BasePoint = new SKPoint(minX, minY),
+                BasePoint = new Point2D(minX, minY),
                 Entities = selected.Select(e => e.Clone()).ToList()
             };
             _blocks.Add(block);
@@ -1447,8 +1448,8 @@ namespace KengaCAD
                 AppendOutput(StatusText.Text);
                 return;
             }
-            SKPoint? center = mode == "SPIRAL"
-                ? new SKPoint(control.Average(p => p.X), control.Average(p => p.Y))
+            Point2D? center = mode == "SPIRAL"
+                ? new Point2D(control.Average(p => p.X), control.Average(p => p.Y))
                 : null;
             var poly = TrajectoryBuilder.BuildTrajectoryPolyline(_entities, mode, center);
             if (poly == null)
@@ -2241,8 +2242,8 @@ namespace KengaCAD
             ColorComboBox.SelectionChanged += (s, e) =>
             {
                 var colorName = ColorComboBox.SelectedItem?.ToString() ?? "White";
-                _currentColor = (Color)ColorConverter.ConvertFromString(colorName);
-                CurrentColorIndicator.Fill = new SolidColorBrush(_currentColor);
+                _currentColor = CadColor.Parse(colorName);
+                CurrentColorIndicator.Fill = new SolidColorBrush(CadRenderer.ToWpf(_currentColor));
             };
 
             // Тип линии
@@ -2516,12 +2517,12 @@ namespace KengaCAD
             return src?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
         }
 
-        private SKPoint ScreenToWorld(System.Windows.Point screen)
+        private Point2D ScreenToWorld(System.Windows.Point screen)
         {
             double dpi = GetDpiScale();
-            return new SKPoint(
-                (float)((screen.X * dpi - _panX) / _zoomScale),
-                (float)((screen.Y * dpi - _panY) / _zoomScale));
+            return new Point2D(
+                (screen.X * dpi - _panX) / _zoomScale,
+                (screen.Y * dpi - _panY) / _zoomScale);
         }
 
         private void DrawingCanvas_PaintSurface(object? sender, SKPaintSurfaceEventArgs e)
@@ -2536,7 +2537,7 @@ namespace KengaCAD
                 DrawGrid(canvas);
 
             foreach (var entity in _entities)
-                entity.Draw(canvas);
+                CadRenderer.Draw(entity, canvas);
 
             var cmdPreview = _currentCommand.ToUpper();
             bool needPreview = _isDrawing && !string.IsNullOrEmpty(_currentCommand)
@@ -2589,7 +2590,7 @@ namespace KengaCAD
             }
         }
 
-        private void DrawCrosshair(SKCanvas canvas, SKPoint point)
+        private void DrawCrosshair(SKCanvas canvas, Point2D point)
         {
             using var paint = new SKPaint
             {
@@ -2599,11 +2600,13 @@ namespace KengaCAD
             };
 
             const int crosshairSize = 10;
-            
+
             // Горизонтальные линии
-            canvas.DrawLine(point.X - crosshairSize, point.Y, point.X + crosshairSize, point.Y, paint);
+            canvas.DrawLine((float)point.X - crosshairSize, (float)point.Y,
+                            (float)point.X + crosshairSize, (float)point.Y, paint);
             // Вертикальные линии
-            canvas.DrawLine(point.X, point.Y - crosshairSize, point.X, point.Y + crosshairSize, paint);
+            canvas.DrawLine((float)point.X, (float)point.Y - crosshairSize,
+                            (float)point.X, (float)point.Y + crosshairSize, paint);
         }
 
         private void DrawCurrentObject(SKCanvas canvas)
@@ -2620,39 +2623,40 @@ namespace KengaCAD
             {
                 case "LINE":
                 case "L":
-                    canvas.DrawLine(_startPoint, _currentPoint, paint);
+                    canvas.DrawLine(CadRenderer.ToSk(_startPoint), CadRenderer.ToSk(_currentPoint), paint);
                     break;
                 case "CIRCLE":
                 case "C":
-                    var radius = SKPoint.Distance(_startPoint, _currentPoint);
-                    canvas.DrawCircle(_startPoint, radius, paint);
+                    var radius = _startPoint.DistanceTo(_currentPoint);
+                    canvas.DrawCircle(CadRenderer.ToSk(_startPoint), (float)radius, paint);
                     break;
                 case "RECTANGLE":
                     DrawRect(canvas, _startPoint, _currentPoint, paint);
                     break;
                 case "POLYLINE":
                     for (int i = 0; i < _polylinePoints.Count - 1; i++)
-                        canvas.DrawLine(_polylinePoints[i], _polylinePoints[i + 1], paint);
+                        canvas.DrawLine(CadRenderer.ToSk(_polylinePoints[i]), CadRenderer.ToSk(_polylinePoints[i + 1]), paint);
                     if (_polylinePoints.Count > 0)
-                        canvas.DrawLine(_polylinePoints[_polylinePoints.Count - 1], _currentPoint, paint);
+                        canvas.DrawLine(CadRenderer.ToSk(_polylinePoints[_polylinePoints.Count - 1]), CadRenderer.ToSk(_currentPoint), paint);
                     break;
                 case "ARC":
                 case "A":
                     if (_arcPoints.Count == 1)
-                        canvas.DrawLine(_arcPoints[0], _currentPoint, paint);
+                        canvas.DrawLine(CadRenderer.ToSk(_arcPoints[0]), CadRenderer.ToSk(_currentPoint), paint);
                     else if (_arcPoints.Count == 2)
                     {
-                        var previewArc = ArcEntity.From3Points(_arcPoints[0], _arcPoints[1], _currentPoint, Colors.White, "0");
-                        previewArc?.Draw(canvas);
+                        var previewArc = ArcEntity.From3Points(_arcPoints[0], _arcPoints[1], _currentPoint,
+                            CadColor.FromRgb(255, 255, 255), "0");
+                        if (previewArc != null) CadRenderer.Draw(previewArc, canvas);
                     }
                     break;
             }
         }
 
-        private static void DrawRect(SKCanvas canvas, SKPoint a, SKPoint b, SKPaint paint)
+        private static void DrawRect(SKCanvas canvas, Point2D a, Point2D b, SKPaint paint)
         {
-            float x0 = Math.Min(a.X, b.X), x1 = Math.Max(a.X, b.X);
-            float y0 = Math.Min(a.Y, b.Y), y1 = Math.Max(a.Y, b.Y);
+            float x0 = (float)Math.Min(a.X, b.X), x1 = (float)Math.Max(a.X, b.X);
+            float y0 = (float)Math.Min(a.Y, b.Y), y1 = (float)Math.Max(a.Y, b.Y);
             canvas.DrawLine(x0, y0, x1, y0, paint);
             canvas.DrawLine(x1, y0, x1, y1, paint);
             canvas.DrawLine(x1, y1, x0, y1, paint);
@@ -2689,7 +2693,7 @@ namespace KengaCAD
                     StatusText.Text = cmd == "MOVE" ? "MOVE: укажите базовую точку" : "COPY: укажите базовую точку";
                     return;
                 }
-                var delta = new SKPoint(point.X - _editBasePoint.X, point.Y - _editBasePoint.Y);
+                var delta = new Point2D(point.X - _editBasePoint.X, point.Y - _editBasePoint.Y);
                 var selected = _entities.Where(x => x.IsSelected).ToList();
                 if (selected.Count == 0) { StatusText.Text = "Выделите объекты (клик по объекту или рамкой)."; _editBaseSet = false; return; }
                 if (cmd == "COPY")
@@ -2807,7 +2811,7 @@ namespace KengaCAD
                 {
                     "LINE" or "L" => new LineEntity(_startPoint, endPoint, _currentColor, _currentLayer),
                     "CIRCLE" or "C" => new CircleEntity(_startPoint,
-                        SKPoint.Distance(_startPoint, endPoint), _currentColor, _currentLayer),
+                        _startPoint.DistanceTo(endPoint), _currentColor, _currentLayer),
                     "RECTANGLE" => new RectangleEntity(_startPoint, endPoint, _currentColor, _currentLayer),
                     _ => null
                 };
@@ -2831,17 +2835,16 @@ namespace KengaCAD
             ToleranceMm = 15
         };
 
-        private SKPoint SnapToPoint(SKPoint point)
+        private Point2D SnapToPoint(Point2D point)
         {
-            var world = new KengaCAD.Core.Point2D(point.X, point.Y);
             var geometry = CadSnapGeometry.FromEntities(_entities);
-            var hit = KengaCAD.Core.OsnapService.Resolve(world, geometry, _snapOptions);
+            var hit = KengaCAD.Core.OsnapService.Resolve(point, geometry, _snapOptions);
             if (hit == null) return point; // ничего близко — привязки нет, оставляем как есть
 
             var snapped = hit.Point;
             if (SnapStatus != null)
                 SnapStatus.Text = FormatOsnapKind(hit.Kind);
-            return new SKPoint((float)snapped.X, (float)snapped.Y);
+            return snapped;
         }
 
         private static string FormatOsnapKind(KengaCAD.Core.OsnapKind kind) => kind switch
@@ -2857,9 +2860,9 @@ namespace KengaCAD
             _ => "ПРИВЯЗКА"
         };
 
-        private static CadEntity? CloneEntity(CadEntity ent, SKPoint delta) => CadGeometry.CloneEntity(ent, delta);
+        private static CadEntity? CloneEntity(CadEntity ent, Point2D delta) => CadGeometry.CloneEntity(ent, delta);
 
-        private bool TryHandleEditCommand(string cmd, SKPoint point)
+        private bool TryHandleEditCommand(string cmd, Point2D point)
         {
             switch (cmd)
             {
@@ -2895,7 +2898,7 @@ namespace KengaCAD
                         StatusText.Text = "SCALE: укажите базу масштаба";
                         return true;
                     }
-                    double factor = SKPoint.Distance(_editBasePoint, point) / 100.0;
+                    double factor = _editBasePoint.DistanceTo(point) / 100.0;
                     if (factor < 0.01) factor = 0.01;
                     foreach (var ent in selected)
                         CadGeometry.ScaleEntity(ent, _editBasePoint, factor);
@@ -2986,9 +2989,9 @@ namespace KengaCAD
                     }
                     if (_editRefEntity is LineEntity filletLine1 && _editRefEntity2 is LineEntity filletLine2)
                     {
-                        float radius = 10f;
+                        double radius = 10.0;
                         if (CadGeometry.TryLineIntersectionInfinite(filletLine1, filletLine2, out var corner))
-                            radius = Math.Max(1f, SKPoint.Distance(point, corner));
+                            radius = Math.Max(1.0, point.DistanceTo(corner));
                         var arc = CadGeometry.TryFilletLines(filletLine1, filletLine2, radius);
                         if (arc != null)
                         {
@@ -3064,20 +3067,20 @@ namespace KengaCAD
             return false;
         }
 
-        private CadEntity? HitEntity(SKPoint point)
+        private CadEntity? HitEntity(Point2D point)
         {
             for (int i = _entities.Count - 1; i >= 0; i--)
-                if (_entities[i].IsHit(point))
+                if (CadRenderer.IsHit(_entities[i], CadRenderer.ToSk(point)))
                     return _entities[i];
             return null;
         }
 
-        private void SelectObject(SKPoint point)
+        private void SelectObject(Point2D point)
         {
             // Выделение объектов мышью
             foreach (var entity in _entities)
             {
-                if (entity.IsHit(point))
+                if (CadRenderer.IsHit(entity, CadRenderer.ToSk(point)))
                 {
                     entity.IsSelected = !entity.IsSelected;
                     DrawingCanvas.InvalidateVisual();
@@ -3178,7 +3181,7 @@ namespace KengaCAD
         private void FinishPolyline()
         {
             if (_polylinePoints.Count < 2) return;
-            _entities.Add(new PolylineEntity(new List<SKPoint>(_polylinePoints), _currentColor, _currentLayer));
+            _entities.Add(new PolylineEntity(_polylinePoints, _currentColor, _currentLayer));
             SaveState();
             _polylinePoints.Clear();
             _currentCommand = "";
@@ -4366,7 +4369,7 @@ namespace KengaCAD
                 }
                 if (ent is PolylineEntity poly)
                 {
-                    var pts = poly.Points.Select(p => (p.X, p.Y)).ToList();
+                    var pts = poly.Points.Select(p => ((float)p.X, (float)p.Y)).ToList();
                     if (!ProfileExtruder.IsClosedPolyline(pts))
                     {
                         MessageBox.Show(
@@ -5066,10 +5069,10 @@ namespace KengaCAD
                     {
                         double a1 = 2 * Math.PI * i / segs;
                         double a2 = 2 * Math.PI * (i + 1) / segs;
-                        float x1 = circle.Center.X + circle.Radius * (float)Math.Cos(a1);
-                        float y1 = circle.Center.Y + circle.Radius * (float)Math.Sin(a1);
-                        float x2 = circle.Center.X + circle.Radius * (float)Math.Cos(a2);
-                        float y2 = circle.Center.Y + circle.Radius * (float)Math.Sin(a2);
+                        float x1 = (float)(circle.Center.X + circle.Radius * Math.Cos(a1));
+                        float y1 = (float)(circle.Center.Y + circle.Radius * Math.Sin(a1));
+                        float x2 = (float)(circle.Center.X + circle.Radius * Math.Cos(a2));
+                        float y2 = (float)(circle.Center.Y + circle.Radius * Math.Sin(a2));
                         AddTube(DrawingOverlay3D, CadToScene3D(x1, y1, zw), CadToScene3D(x2, y2, zw), lineW, 4, matCircle);
                     }
                 }
@@ -5082,10 +5085,10 @@ namespace KengaCAD
                         double d2 = arc.StartAngle + arc.SweepAngle * (i + 1) / segs;
                         double r1 = d1 * Math.PI / 180;
                         double r2 = d2 * Math.PI / 180;
-                        float x1 = arc.Center.X + arc.Radius * (float)Math.Cos(r1);
-                        float y1 = arc.Center.Y + arc.Radius * (float)Math.Sin(r1);
-                        float x2 = arc.Center.X + arc.Radius * (float)Math.Cos(r2);
-                        float y2 = arc.Center.Y + arc.Radius * (float)Math.Sin(r2);
+                        float x1 = (float)(arc.Center.X + arc.Radius * Math.Cos(r1));
+                        float y1 = (float)(arc.Center.Y + arc.Radius * Math.Sin(r1));
+                        float x2 = (float)(arc.Center.X + arc.Radius * Math.Cos(r2));
+                        float y2 = (float)(arc.Center.Y + arc.Radius * Math.Sin(r2));
                         AddTube(DrawingOverlay3D, CadToScene3D(x1, y1, zw), CadToScene3D(x2, y2, zw), lineW, 4, matArc);
                     }
                 }
