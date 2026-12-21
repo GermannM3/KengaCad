@@ -71,27 +71,39 @@ public class RemoveEntityCommand : DocumentCommand
     public override void Undo() => Document.Entities.InsertAt(_index, _entity);
 }
 
-/// <summary>Заменить сущность на новой (обрезка, продление, правка свойства).</summary>
+/// <summary>
+/// Заменить сущность на новой (обрезка, продление, правка свойства).
+/// «До» и «после» — снимки: исходный объект можно мутировать дальше, история не поедет.
+/// Позиция в коллекции ищется по <see cref="EntityId"/>, а не по ссылке: сущность могла
+/// заменить на клон, а ссылка в команде указывать на старый объект.
+/// </summary>
 public class ReplaceEntityCommand : DocumentCommand
 {
     private readonly EntityId _id;
     private readonly CadEntity _before;
     private readonly CadEntity _after;
-    private readonly int _index;
+    private int _index;
 
     public ReplaceEntityCommand(CadDocument document, CadEntity before, CadEntity after, string? name = null)
         : base(document, name ?? $"Изменить {before.GetType().Name}")
     {
         _id = before.Id;
-        _before = before;
-        _after = after;
+        _before = before.Clone();
+        _after = after.Clone();
         _index = document.Entities.IndexOf(before);
+    }
+
+    /// <summary>Текущая позиция сущности в коллекции; -1 если её там нет.</summary>
+    private int Locate()
+    {
+        var current = Document.Entities.FindById(_id);
+        if (current != null) _index = Document.Entities.IndexOf(current);
+        return _index;
     }
 
     public override void Redo()
     {
-        int i = Document.Entities.IndexOf(_before);
-        if (i < 0) i = _index;
+        int i = Locate();
         if (i >= 0 && i < Document.Entities.Count)
             Document.Entities.ReplaceAt(i, _after);
         else
@@ -100,8 +112,52 @@ public class ReplaceEntityCommand : DocumentCommand
 
     public override void Undo()
     {
-        int i = Document.Entities.IndexOf(_after);
-        if (i < 0) i = _index;
+        int i = Locate();
+        if (i >= 0 && i < Document.Entities.Count)
+            Document.Entities.ReplaceAt(i, _before);
+    }
+}
+
+/// <summary>
+/// Изменение существующей сущности на месте (перемещение, поворот, зеркало, масштаб).
+/// Мутатор применяется один раз — в конструкторе, поэтому «до» и «после» честные.
+/// </summary>
+public class EditEntityCommand : DocumentCommand
+{
+    private readonly EntityId _id;
+    private readonly CadEntity _before;
+    private readonly CadEntity _after;
+    private int _index;
+
+    public EditEntityCommand(CadDocument document, CadEntity entity, Action<CadEntity> mutate, string? name = null)
+        : base(document, name ?? $"Изменить {entity.GetType().Name}")
+    {
+        _id = entity.Id;
+        _before = entity.Clone();
+        mutate(entity);
+        _after = entity.Clone();
+        _index = document.Entities.IndexOf(entity);
+    }
+
+    private int Locate()
+    {
+        var current = Document.Entities.FindById(_id);
+        if (current != null) _index = Document.Entities.IndexOf(current);
+        return _index;
+    }
+
+    public override void Redo()
+    {
+        int i = Locate();
+        if (i >= 0 && i < Document.Entities.Count)
+            Document.Entities.ReplaceAt(i, _after);
+        else
+            Document.Entities.Add(_after);
+    }
+
+    public override void Undo()
+    {
+        int i = Locate();
         if (i >= 0 && i < Document.Entities.Count)
             Document.Entities.ReplaceAt(i, _before);
     }

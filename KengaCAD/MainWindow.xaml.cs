@@ -30,8 +30,10 @@ namespace KengaCAD
         private Point2D _startPoint;
         private Point2D _currentPoint;
         
-        // Список объектов
-        private readonly EntityCollection _entities = new();
+        // Документ: сущности, блоки и путь файла живут в одном объекте ядра.
+        // Коллекция одна на весь UI: _entities — просто её имя внутри окна.
+        private readonly CadDocument _document = new(new EntityCollection());
+        private readonly EntityCollection _entities;
         
         // Настройки
         private bool _orthoMode = false;
@@ -40,9 +42,8 @@ namespace KengaCAD
         private string _currentLayer = "0";
         private CadColor _currentColor = CadColor.FromRgb(255, 255, 255);
         
-        // Стек для Undo/Redo
-        private readonly System.Collections.Generic.Stack<System.Collections.Generic.List<CadEntity>> _undoStack = new();
-        private readonly System.Collections.Generic.Stack<System.Collections.Generic.List<CadEntity>> _redoStack = new();
+        // История команд вместо снимков всего списка.
+        private readonly UndoRedoManager _history = new();
 
         // Полилиния: накопление точек
         private readonly List<Point2D> _polylinePoints = new();
@@ -68,7 +69,7 @@ namespace KengaCAD
         private CadEntity? _editRefEntity;
         private CadEntity? _editRefEntity2;
         private readonly List<Point2D> _dimPoints = new();
-        private readonly List<CadBlockDefinition> _blocks = new();
+        private List<CadBlockDefinition> _blocks => _document.Blocks;
         private CadBlockDefinition? _pendingBlockInsert;
         private string? _currentDrawingPath;
 
@@ -155,6 +156,7 @@ namespace KengaCAD
             => new(x, -y, z);
         public MainWindow()
         {
+            _entities = _document.Entities;
             InitializeComponent();
             _drawingCanvas = new SKElement();
             _drawingCanvas.HorizontalAlignment = HorizontalAlignment.Stretch;
@@ -177,6 +179,73 @@ namespace KengaCAD
             AppendOutput("KengaCAD запущен. Основной холст — 3D. Чертёж: Вид → Чертёж 2D, затем EXTRUDE → 3D.");
             Loaded += MainWindow_FirstRunLoaded;
             Loaded += (_, _) => ApplyWorkspaceMode("3D");
+            Loaded += (_, _) => OfferRecovery();
+            Closing += MainWindow_Closing;
+        }
+
+        // ===================== АВАРИЙНОЕ ВОССТАНОВЛЕНИЕ =====================
+
+        /// <summary>
+        /// После падения приложения в каталоге восстановления остаётся чертёж. Спрашиваем оператора:
+        /// молча подменять его нельзя — оператор должен решить, что важнее.
+        /// </summary>
+        private void OfferRecovery()
+        {
+            if (!ProjectRecovery.HasRecovery("", "")) return;
+            CadDocument? recovered = null;
+            try
+            {
+                recovered = ProjectRecovery.TryRecover("", "");
+            }
+            catch (Exception ex)
+            {
+                StatusText.Text = $"Восстановление недоступно: {ex.Message}";
+                return;
+            }
+            if (recovered == null || recovered.Entities.Count == 0)
+            {
+                ProjectRecovery.ClearRecovery("", "");
+                return;
+            }
+
+            var answer = MessageBox.Show(
+                $"Найдено автосохранённое состояние: {recovered.Entities.Count} объектов.\nВосстановить?",
+                "KengaCAD — восстановление", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (answer != MessageBoxResult.Yes)
+            {
+                ProjectRecovery.ClearRecovery("", "");
+                return;
+            }
+
+            _entities.Restore(recovered.Entities.ToList());
+            _blocks.Clear();
+            _blocks.AddRange(recovered.Blocks);
+            _history.Clear();
+            _currentDrawingPath = "";
+            _document.IsDirty = true;
+            DrawingCanvas.InvalidateVisual();
+            SyncScene3D();
+            ZoomExtents();
+            StatusText.Text = $"Восстановлено объектов: {recovered.Entities.Count}";
+            AppendOutput(StatusText.Text);
+        }
+
+        /// <summary>
+        /// Автосохранение перед выходом: если процесс убьют, чертёж останется в каталоге восстановления.
+        /// Пустой документ не сохраняем — иначе затрём предыдущее восстановление.
+        /// </summary>
+        private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+        {
+            try
+            {
+                if (_entities.Count > 0)
+                    ProjectRecovery.AutoSave(_document);
+            }
+            catch (Exception ex)
+            {
+                // Отказ в автосохранении не должен мешать выходу.
+                AppendOutput($"Автосохранение не выполнено: {ex.Message}");
+            }
         }
 
         private void MainWindow_FirstRunLoaded(object sender, RoutedEventArgs e)
@@ -1457,8 +1526,7 @@ namespace KengaCAD
                 StatusText.Text = "Не найдена замкнутая полилиния.";
                 return;
             }
-            _entities.Add(poly);
-            SaveState();
+            _history.Execute(new AddEntityCommand(_document, poly, "Траектория"));
             DrawingCanvas.InvalidateVisual();
             StatusText.Text = $"Траектория ({mode}): {poly.Points.Count} точек. Нажмите Старт для симуляции.";
             AppendOutput(StatusText.Text);
@@ -2204,12 +2272,15 @@ namespace KengaCAD
 
         private void DeleteCommand_Executed(object sender, ExecutedRoutedEventArgs e)
         {
-            for (int i = _entities.Count - 1; i >= 0; i--)
-                if (_entities[i].IsSelected)
-                    _entities.RemoveAt(i);
+            var selected = _entities.Where(x => x.IsSelected).ToList();
+            if (selected.Count == 0) return;
+            var batch = new CompositeCommand(_document, "Удаление");
+            foreach (var entity in selected)
+                batch.Add(new RemoveEntityCommand(_document, entity, "Удалить объект"));
+            _history.Execute(batch);
             DrawingCanvas?.InvalidateVisual();
             SyncScene3D();
-            StatusText.Text = "Удалено";
+            StatusText.Text = $"Удалено объектов: {selected.Count}";
         }
 
         private void InitializeDrawing()
@@ -2698,20 +2769,22 @@ namespace KengaCAD
                 if (selected.Count == 0) { StatusText.Text = "Выделите объекты (клик по объекту или рамкой)."; _editBaseSet = false; return; }
                 if (cmd == "COPY")
                 {
+                    var batch = new CompositeCommand(_document, "Копирование");
                     foreach (var ent in selected)
                     {
                         var copy = CadGeometry.CloneEntity(ent, delta);
-                        if (copy != null) _entities.Add(copy);
+                        if (copy != null) batch.Add(new AddEntityCommand(_document, copy, "Копия"));
                     }
-                    SaveState();
-                    StatusText.Text = "Перемещение завершено";
+                    if (batch.Commands.Count > 0) _history.Execute(batch);
+                    StatusText.Text = "Копирование завершено";
                 }
                 else
                 {
+                    var batch = new CompositeCommand(_document, "Перемещение");
                     foreach (var ent in selected)
-                        CadGeometry.MoveEntity(ent, delta);
-                    SaveState();
-                    StatusText.Text = "Копирование завершено";
+                        batch.Add(new EditEntityCommand(_document, ent, e => CadGeometry.MoveEntity(e, delta), "Переместить"));
+                    _history.Execute(batch);
+                    StatusText.Text = "Перемещение завершено";
                 }
                 _editBaseSet = false;
                 _currentCommand = "";
@@ -2753,8 +2826,7 @@ namespace KengaCAD
                     var arc = ArcEntity.From3Points(_arcPoints[0], _arcPoints[1], _arcPoints[2], _currentColor, _currentLayer);
                     if (arc != null)
                     {
-                        _entities.Add(arc);
-                        SaveState();
+                        _history.Execute(new AddEntityCommand(_document, arc, "Дуга"));
                         StatusText.Text = "Дуга создана";
                     }
                     else
@@ -2818,8 +2890,7 @@ namespace KengaCAD
 
                 if (entity != null)
                 {
-                    _entities.Add(entity);
-                    SaveState();
+                    _history.Execute(new AddEntityCommand(_document, entity, _currentCommand));
                 }
 
                 _isDrawing = false;
@@ -2878,9 +2949,10 @@ namespace KengaCAD
                         return true;
                     }
                     double angle = Math.Atan2(point.Y - _editBasePoint.Y, point.X - _editBasePoint.X);
+                    var batch = new CompositeCommand(_document, "Поворот");
                     foreach (var ent in selected)
-                        CadGeometry.RotateEntity(ent, _editBasePoint, angle);
-                    SaveState();
+                        batch.Add(new EditEntityCommand(_document, ent, e => CadGeometry.RotateEntity(e, _editBasePoint, angle), "Повернуть"));
+                    _history.Execute(batch);
                     _editBaseSet = false;
                     _currentCommand = "";
                     StatusText.Text = $"Поворот выполнен ({angle * 180 / Math.PI:F1}°)";
@@ -2900,9 +2972,10 @@ namespace KengaCAD
                     }
                     double factor = _editBasePoint.DistanceTo(point) / 100.0;
                     if (factor < 0.01) factor = 0.01;
+                    var batch = new CompositeCommand(_document, "Масштаб");
                     foreach (var ent in selected)
-                        CadGeometry.ScaleEntity(ent, _editBasePoint, factor);
-                    SaveState();
+                        batch.Add(new EditEntityCommand(_document, ent, e => CadGeometry.ScaleEntity(e, _editBasePoint, factor), "Масштабировать"));
+                    _history.Execute(batch);
                     _editBaseSet = false;
                     _currentCommand = "";
                     StatusText.Text = $"Масштаб: x{factor:F2}";
@@ -2920,9 +2993,10 @@ namespace KengaCAD
                         StatusText.Text = "MIRROR: укажите первую точку оси";
                         return true;
                     }
+                    var batch = new CompositeCommand(_document, "Зеркало");
                     foreach (var ent in selected)
-                        CadGeometry.MirrorEntity(ent, _editBasePoint, point);
-                    SaveState();
+                        batch.Add(new EditEntityCommand(_document, ent, e => CadGeometry.MirrorEntity(e, _editBasePoint, point), "Отразить"));
+                    _history.Execute(batch);
                     _editBaseSet = false;
                     _currentCommand = "";
                     StatusText.Text = "Зеркало выполнено";
@@ -2940,9 +3014,7 @@ namespace KengaCAD
                         var target = HitEntity(point) as LineEntity;
                         if (target != null && CadGeometry.TryTrimLine(target, _editRefEntity, point, out var trimmed) && trimmed != null)
                         {
-                            int idx = _entities.IndexOf(target);
-                            if (idx >= 0) _entities[idx] = trimmed;
-                            SaveState();
+                            _history.Execute(new ReplaceEntityCommand(_document, target, trimmed, "Обрезать"));
                             StatusText.Text = "Обрезка выполнена";
                         }
                         else StatusText.Text = "Обрезка не выполнена";
@@ -2962,9 +3034,7 @@ namespace KengaCAD
                         var line = HitEntity(point) as LineEntity;
                         if (line != null && CadGeometry.TryExtendLine(line, _editRefEntity, point, out var extended) && extended != null)
                         {
-                            int idx = _entities.IndexOf(line);
-                            if (idx >= 0) _entities[idx] = extended;
-                            SaveState();
+                            _history.Execute(new ReplaceEntityCommand(_document, line, extended, "Удлинить"));
                             StatusText.Text = "Удлинение выполнено";
                         }
                         else StatusText.Text = "Удлинение не выполнено";
@@ -2995,8 +3065,7 @@ namespace KengaCAD
                         var arc = CadGeometry.TryFilletLines(filletLine1, filletLine2, radius);
                         if (arc != null)
                         {
-                            _entities.Add(arc);
-                            SaveState();
+                            _history.Execute(new AddEntityCommand(_document, arc, "Скругление"));
                             StatusText.Text = $"Скругление R={radius:F1}";
                         }
                         else StatusText.Text = "Скругление не выполнено";
@@ -3011,8 +3080,8 @@ namespace KengaCAD
                     var text = InputDialog.Prompt("Текст", "Введите текст:", "KengaCAD");
                     if (!string.IsNullOrWhiteSpace(text))
                     {
-                        _entities.Add(new TextEntity(point, text.Trim(), _currentColor, _currentLayer));
-                        SaveState();
+                        _history.Execute(new AddEntityCommand(_document,
+                            new TextEntity(point, text.Trim(), _currentColor, _currentLayer), "Текст"));
                         StatusText.Text = "Текст добавлен";
                     }
                     _currentCommand = "";
@@ -3025,8 +3094,8 @@ namespace KengaCAD
                     else if (_dimPoints.Count == 2) StatusText.Text = "DIMLINEAR: укажите положение размерной линии";
                     else if (_dimPoints.Count >= 3)
                     {
-                        _entities.Add(new DimLinearEntity(_dimPoints[0], _dimPoints[1], _dimPoints[2], _currentColor, _currentLayer));
-                        SaveState();
+                        _history.Execute(new AddEntityCommand(_document,
+                            new DimLinearEntity(_dimPoints[0], _dimPoints[1], _dimPoints[2], _currentColor, _currentLayer), "Линейный размер"));
                         _dimPoints.Clear();
                         _currentCommand = "";
                         StatusText.Text = "Линейный размер добавлен";
@@ -3043,8 +3112,8 @@ namespace KengaCAD
                     }
                     if (_editRefEntity is CircleEntity circle)
                     {
-                        _entities.Add(new DimRadiusEntity(circle.Center, circle.Radius, point, _currentColor, _currentLayer));
-                        SaveState();
+                        _history.Execute(new AddEntityCommand(_document,
+                            new DimRadiusEntity(circle.Center, circle.Radius, point, _currentColor, _currentLayer), "Радиальный размер"));
                         StatusText.Text = "Радиальный размер добавлен";
                     }
                     _editRefEntity = null;
@@ -3054,9 +3123,10 @@ namespace KengaCAD
                 case "INSERTBLOCK":
                     if (_pendingBlockInsert != null)
                     {
+                        var batch = new CompositeCommand(_document, $"Вставка блока «{_pendingBlockInsert.Name}»");
                         foreach (var ent in CadGeometry.InstantiateBlock(_pendingBlockInsert, point))
-                            _entities.Add(ent);
-                        SaveState();
+                            batch.Add(new AddEntityCommand(_document, ent, "Объект блока"));
+                        _history.Execute(batch);
                         StatusText.Text = $"Блок «{_pendingBlockInsert.Name}» вставлен";
                         _pendingBlockInsert = null;
                         _currentCommand = "";
@@ -3088,13 +3158,6 @@ namespace KengaCAD
                     return;
                 }
             }
-        }
-
-        private void SaveState()
-        {
-            _undoStack.Push(_entities.Select(e => e.Clone()).ToList());
-            _redoStack.Clear();
-            SyncScene3D();
         }
 
         private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -3181,11 +3244,11 @@ namespace KengaCAD
         private void FinishPolyline()
         {
             if (_polylinePoints.Count < 2) return;
-            _entities.Add(new PolylineEntity(_polylinePoints, _currentColor, _currentLayer));
-            SaveState();
+            _history.Execute(new AddEntityCommand(_document,
+                new PolylineEntity(_polylinePoints, _currentColor, _currentLayer), "Полилиния"));
             _polylinePoints.Clear();
             _currentCommand = "";
-            StatusText.Text = "Отменено действие";
+            StatusText.Text = "Полилиния создана";
             DrawingCanvas.InvalidateVisual();
             CommandLine.Clear();
         }
@@ -3287,28 +3350,20 @@ namespace KengaCAD
 
         private void Undo()
         {
-            if (_undoStack.Count > 0)
-            {
-                _redoStack.Push(_entities.Select(e => e.Clone()).ToList());
-                _entities.Clear();
-                _entities.AddRange(_undoStack.Pop());
-                DrawingCanvas.InvalidateVisual();
-                SyncScene3D();
-                StatusText.Text = "Повторено";
-            }
+            if (!_history.CanUndo) return;
+            _history.Undo();
+            DrawingCanvas.InvalidateVisual();
+            SyncScene3D();
+            StatusText.Text = _history.LastAction ?? "Отменено";
         }
 
         private void Redo()
         {
-            if (_redoStack.Count > 0)
-            {
-                _undoStack.Push(_entities.Select(e => e.Clone()).ToList());
-                _entities.Clear();
-                _entities.AddRange(_redoStack.Pop());
-                DrawingCanvas.InvalidateVisual();
-                SyncScene3D();
-                StatusText.Text = "Отменено";
-            }
+            if (!_history.CanRedo) return;
+            _history.Redo();
+            DrawingCanvas.InvalidateVisual();
+            SyncScene3D();
+            StatusText.Text = _history.LastAction ?? "Повторено";
         }
 
         private void ZoomExtents()
@@ -3994,10 +4049,8 @@ namespace KengaCAD
         // Обработчики Ribbon
         private void NewCommand_Executed(object sender, ExecutedRoutedEventArgs e)
         {
-            _entities.Clear();
-            _blocks.Clear();
-            _undoStack.Clear();
-            _redoStack.Clear();
+            _document.Clear();
+            _history.Clear();
             _currentDrawingPath = null;
             DrawingCanvas.InvalidateVisual();
             SyncScene3D();
@@ -4014,8 +4067,7 @@ namespace KengaCAD
             try
             {
                 var ext = System.IO.Path.GetExtension(dlg.FileName).ToLowerInvariant();
-                List<CadEntity> loaded;
-                List<CadBlockDefinition> blocks;
+                var doc = new CadDocument();
                 if (ext == ".dwg")
                 {
                     var converted = ExternalCadConverter.TryConvertToDxf(dlg.FileName);
@@ -4026,29 +4078,28 @@ namespace KengaCAD
                             "KengaCAD", MessageBoxButton.OK, MessageBoxImage.Information);
                         return;
                     }
-                    loaded = CadDocumentIO.ImportDxf(converted);
-                    blocks = new List<CadBlockDefinition>();
+                    doc.Entities.AddRange(CadDocumentIO.ImportDxf(converted));
                 }
                 else if (ext == ".dxf")
                 {
-                    loaded = CadDocumentIO.ImportDxf(dlg.FileName);
-                    blocks = new List<CadBlockDefinition>();
+                    doc.Entities.AddRange(CadDocumentIO.ImportDxf(dlg.FileName));
                 }
                 else
                 {
-                    (loaded, blocks) = CadDocumentIO.LoadNative(dlg.FileName);
+                    doc = CadDocumentIO.LoadDocument(dlg.FileName);
                 }
-                _entities.Clear();
-                _entities.AddRange(loaded);
+                _entities.Restore(doc.Entities.ToList());
                 _blocks.Clear();
-                _blocks.AddRange(blocks);
-                _undoStack.Clear();
-                _redoStack.Clear();
+                _blocks.AddRange(doc.Blocks);
+                _history.Clear();
                 _currentDrawingPath = dlg.FileName;
+                _document.FilePath = dlg.FileName;
+                _document.Name = System.IO.Path.GetFileNameWithoutExtension(dlg.FileName);
+                _document.IsDirty = false;
                 DrawingCanvas.InvalidateVisual();
                 SyncScene3D();
                 ZoomExtents();
-                StatusText.Text = $"Открыто: {dlg.FileName} ({loaded.Count} объектов)";
+                StatusText.Text = $"Открыто: {dlg.FileName} ({_entities.Count} объектов)";
                 AppendOutput(StatusText.Text);
             }
             catch (Exception ex)
@@ -4076,7 +4127,7 @@ namespace KengaCAD
                 if (ext == ".dxf")
                     CadDocumentIO.ExportDxf(_currentDrawingPath, _entities);
                 else
-                    CadDocumentIO.SaveNative(_currentDrawingPath, _entities, _blocks);
+                    CadDocumentIO.SaveDocument(_currentDrawingPath, _document);
                 StatusText.Text = $"Сохранено: {_currentDrawingPath}";
                 AppendOutput(StatusText.Text);
             }

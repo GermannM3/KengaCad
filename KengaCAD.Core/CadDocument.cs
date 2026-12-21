@@ -147,6 +147,15 @@ public class EntityCollection : IEnumerable<CadEntity>
 /// </summary>
 public class CadDocument
 {
+    public CadDocument() { }
+
+    /// <summary>Документ поверх уже существующей коллекции — чтобы UI мог держать свою.</summary>
+    public CadDocument(EntityCollection entities)
+    {
+        ArgumentNullException.ThrowIfNull(entities);
+        Entities = entities;
+    }
+
     public EntityCollection Entities { get; } = new();
 
     public List<CadBlockDefinition> Blocks { get; } = new();
