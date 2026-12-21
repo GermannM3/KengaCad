@@ -96,7 +96,10 @@
   миллисекунды, MoveL — по скорости и ускорению операции, MoveJ — прежний темп 50 мс/кадр.
   `SimTimer_Tick` показывает кадры по часам (`Stopwatch`), события WAIT/IO/MOVE
   проигрываются по одному разу при прохождении кадра; интервал таймера 15 мс.
-  7 тестов `MotionTimelineTests.cs` + 2 UI-теста `MainWindowSimulationTimingTests.cs`.
+  7 тестов `MotionTimelineTests.cs` + 4 UI-теста `MainWindowSimulationTimingTests.cs`.
+  Продолжение: время MoveJ берётся из паспортных скоростей осей (`MotionProfile.JointTravelTime`),
+  а темп воспроизведения переключается в риббоне вкладки «Симуляция» (0.25×…4×,
+  `SimSpeedComboBox` → `_simSpeedFactor`, время накапливается инкрементом).
 - Аудит подсистем: `docs/audit/*.md` (12 документов) — фактические статусы, без
   прикрас.
 - Геометрическое ядро 2D в `KengaCAD.Core`:

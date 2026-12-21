@@ -124,8 +124,14 @@ namespace KengaCAD
         /// а не по одному за тик таймера, иначе скорость воспроизведения не соответствует
         /// заданным скоростям программы.
         /// </summary>
-        private long _simClockStart;
+        private long _simLastTick;
         private double _simElapsedMs;
+
+        /// <summary>
+        /// Темп воспроизведения (0.25×…4×). Накапливаем время инкрементом, а не
+        /// «сейчас − старт»: темп можно менять на лету, и тогда время не прыгает.
+        /// </summary>
+        private double _simSpeedFactor = 1.0;
 
         private bool _draggingRobotBase;
         private (double X, double Y, double Z) _robotBaseCad = (0, 0, 0);
@@ -3577,7 +3583,7 @@ namespace KengaCAD
             _simIndex = 0;
             _execIndex = 0;
             _simElapsedMs = 0;
-            _simClockStart = System.Diagnostics.Stopwatch.GetTimestamp();
+            _simLastTick = System.Diagnostics.Stopwatch.GetTimestamp();
             _simTimer = new DispatcherTimer(DispatcherPriority.Normal)
             {
                 Interval = TimeSpan.FromMilliseconds(15)
@@ -3648,6 +3654,15 @@ namespace KengaCAD
                     for (int j = 0; j < RobotKinematics.NumJoints; j++)
                         maxDiff = Math.Max(maxDiff, Math.Abs(targetJoints[j] - currentJoints[j]));
                     int steps = Math.Max(2, (int)Math.Ceiling(maxDiff / Math.Max(0.5, op.Speed / 15.0)));
+                    // Время MoveJ — по паспортным скоростям осей (°/с), а не «кадр за тик».
+                    // Скоростей в библиотеке нет — остаётся прежний темп 50 мс на кадр.
+                    double vDeg = 0, aDeg = 0;
+                    if (_currentRobotDef != null && _currentRobotDef.HasJointSpeedLimits)
+                    {
+                        vDeg = _currentRobotDef.JointMaxSpeedDegS.Max();
+                        aDeg = _currentRobotDef.JointMaxAccelDegS2.Max();
+                    }
+                    bool profiled = vDeg > 1e-9;
                     for (int i = 1; i <= steps; i++)
                     {
                         double tStep = (double)i / steps;
@@ -3658,11 +3673,15 @@ namespace KengaCAD
                         {
                             Joints = q,
                             WaypointIndex = wp.Index - 1,
-                            TimeMs = timelineMs + (i - 1) * 50.0,
+                            TimeMs = timelineMs + (profiled
+                                ? MotionTimeline.TimeAtDistance(maxDiff * tStep, maxDiff, vDeg, aDeg) * 1000.0
+                                : (i - 1) * 50.0),
                             EventMessage = i == 1 ? $"MOVEJ P{wp.Index:000}" : null
                         });
                     }
-                    timelineMs += steps * 50.0;
+                    timelineMs += profiled
+                        ? MotionProfile.JointTravelTime(maxDiff, vDeg, aDeg) * 1000.0
+                        : steps * 50.0;
                     currentJoints = targetJoints.ToArray();
                     currentWorld = (wp.X, wp.Y, wp.Z);
                     continue;
@@ -3781,6 +3800,21 @@ namespace KengaCAD
             AppendOutput(StatusText.Text);
         }
 
+        /// <summary>Темп воспроизведения по индексу пункта «Темп» (0.25×…4×).</summary>
+        public static double SimSpeedFactorFromIndex(int index) => index switch
+        {
+            0 => 0.25,
+            1 => 0.5,
+            3 => 2.0,
+            4 => 4.0,
+            _ => 1.0
+        };
+
+        private void SimSpeedComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            _simSpeedFactor = SimSpeedComboBox == null ? 1.0 : SimSpeedFactorFromIndex(SimSpeedComboBox.SelectedIndex);
+        }
+
         private void StopSimulation()
         {
             _simTimer?.Stop();
@@ -3815,12 +3849,14 @@ namespace KengaCAD
                 return;
             }
 
-            // Время с начала воспроизведения по монотонным часам: кадр показывается,
-            // когда наступил его TimeMs. Раньше кадр листался раз в тик, и цикл на
-            // экране не совпадал с заданными скоростями и паузами программы.
-            double elapsedMs = _simElapsedMs +
-                (System.Diagnostics.Stopwatch.GetTimestamp() - _simClockStart) * 1000.0
-                / System.Diagnostics.Stopwatch.Frequency;
+            // Время с начала воспроизведения по монотонным часам с учётом темпа:
+            // кадр показывается, когда наступил его TimeMs. Раньше кадр листался
+            // раз в тик, и цикл на экране не совпадал с заданными скоростями.
+            long now = System.Diagnostics.Stopwatch.GetTimestamp();
+            _simElapsedMs += (now - _simLastTick) * 1000.0
+                / System.Diagnostics.Stopwatch.Frequency * _simSpeedFactor;
+            _simLastTick = now;
+            double elapsedMs = _simElapsedMs;
 
             int last = _execFrames.Count - 1;
             int target = Math.Clamp(_execIndex, 0, last);
@@ -3862,7 +3898,7 @@ namespace KengaCAD
                 {
                     _execIndex = 0;
                     _simElapsedMs = 0;
-                    _simClockStart = System.Diagnostics.Stopwatch.GetTimestamp();
+                    _simLastTick = System.Diagnostics.Stopwatch.GetTimestamp();
                 }
                 else
                 {

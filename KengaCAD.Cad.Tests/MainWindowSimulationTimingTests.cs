@@ -143,6 +143,77 @@ public class MainWindowSimulationTimingTests
         });
     }
 
+    [Fact]
+    public void MoveJUsesJointSpeedProfileWhenLimitsKnown()
+    {
+        Run(() =>
+        {
+            WpfTestApp.Ensure();
+            var w = new MainWindow();
+            try
+            {
+                // В свежем окне робот ещё не выбран: грузим GP25 — у него паспортные
+                // скорости осей, и профиль времени обязан включиться.
+                if (RobotLibrary.FindByDisplayName("GP25") == null)
+                    return 0; // в окружении нет robots.json — проверять нечем
+                Invoke(w, "LoadRobotPreset", "GP25");
+
+                var def = Field(w, "_currentRobotDef") as RobotDefinition;
+                Assert.NotNull(def);
+                Assert.True(def!.HasJointSpeedLimits);
+
+                var joints = (double[])Field(w, "_jointAngles")!;
+                var home = RobotKinematics.FkFull(joints, def.DhParams).TcpPos;
+
+                var wps = (IList)Field(w, "_programWaypoints")!;
+                var ops = (IList)Field(w, "_programOperations")!;
+                wps.Add(new ProgramWaypoint { Index = 1, X = home.X + 40, Y = home.Y, Z = home.Z - 40 });
+                ops.Add(new ProgramOperation { Index = 1, Type = "MoveJ", WaypointIndex = 1, Speed = 120 });
+
+                Invoke(w, "BuildExecutionFrames");
+
+                var frames = Frames(w);
+                Assert.True(frames.Count > 1, "MOVEJ не построил кадров");
+
+                // Профиль по углам: последний кадр = JointTravelTime(maxDiff, v, a).
+                double maxDiff = 0;
+                for (int j = 0; j < frames[0].Joints.Length; j++)
+                    maxDiff = Math.Max(maxDiff, Math.Abs(frames[^1].Joints[j] - joints[j]));
+                double expected = MotionProfile.JointTravelTime(maxDiff, def.JointMaxSpeedDegS.Max(),
+                    def.JointMaxAccelDegS2.Max()) * 1000.0;
+                Assert.Equal(expected, frames[^1].TimeMs, 1);
+                return 0;
+            }
+            finally { w.Close(); }
+        });
+    }
+
+    [Fact]
+    public void PlaybackTempComboDrivesFactor()
+    {
+        Run(() =>
+        {
+            WpfTestApp.Ensure();
+            var w = new MainWindow();
+            try
+            {
+                var combo = (ComboBox)Field(w, "SimSpeedComboBox")!;
+                Assert.NotNull(combo);
+                // По умолчанию — реальное время (1×).
+                Assert.Equal(1.0, MainWindow.SimSpeedFactorFromIndex(combo.SelectedIndex), 6);
+                Assert.Equal(1.0, (double)Field(w, "_simSpeedFactor")!, 6);
+
+                combo.SelectedIndex = 3; // 2×
+                Assert.Equal(2.0, (double)Field(w, "_simSpeedFactor")!, 6);
+
+                combo.SelectedIndex = 0; // 0.25×
+                Assert.Equal(0.25, (double)Field(w, "_simSpeedFactor")!, 6);
+                return 0;
+            }
+            finally { w.Close(); }
+        });
+    }
+
     private static double Distance((double X, double Y, double Z) a, (double X, double Y, double Z) b)
     {
         double dx = a.X - b.X, dy = a.Y - b.Y, dz = a.Z - b.Z;

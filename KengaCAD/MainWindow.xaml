@@ -433,6 +433,16 @@
                             <Button Style="{StaticResource RibbonButtonStyle}"
                                     Click="RibbonCommand_Click" Tag="CLEARWORKCELL" Content="Очистить ячейку"
                                     ToolTip="Удалить все объекты workcell"/>
+                            <TextBlock Text="Темп:" VerticalAlignment="Center" Margin="14,0,4,0" Foreground="#E6E6E6"/>
+                            <ComboBox x:Name="SimSpeedComboBox" Width="72" SelectedIndex="2"
+                                      SelectionChanged="SimSpeedComboBox_SelectionChanged"
+                                      ToolTip="Темп воспроизведения симуляции (реальное время цикла)">
+                                <ComboBoxItem Content="0.25×"/>
+                                <ComboBoxItem Content="0.5×"/>
+                                <ComboBoxItem Content="1×"/>
+                                <ComboBoxItem Content="2×"/>
+                                <ComboBoxItem Content="4×"/>
+                            </ComboBox>
                         </StackPanel>
                     </Border>
                 </Grid>

@@ -4,7 +4,7 @@
 
 ## KengaCAD.Tests (net8.0, xUnit)
 
-**351 пройдено / 0 провалено** (`KengaCAD.Tests`) + **62 / 0** (`KengaCAD.Cad.Tests`).
+**351 пройдено / 0 провалено** (`KengaCAD.Tests`) + **64 / 0** (`KengaCAD.Cad.Tests`).
 
 Добавлено в этой волне: 9 тестов `InformImporterTests.cs` (round-trip экспорт→импорт
 .jbi, зоны CNT/FINE, DOUT/TIMER, неизвестные инструкции), 12 тестов
@@ -16,8 +16,9 @@
 применение системы инструмента) и 7 тестов `MotionTimelineTests.cs` (реальное время
 кадров симуляции: трапеция/треугольник, монотонность, совпадение с `MotionProfile`).
 
-UI-тесты за эту же волну: `MainWindowSimulationTimingTests.cs` (2) — кадры симуляции
-получают TimeMs по скорости и ускорению операции, WAIT длится ровно заданные мс.
+UI-тесты за эту же волну: `MainWindowSimulationTimingTests.cs` (4) — кадры симуляции
+получают TimeMs по скорости и ускорению операции, WAIT длится ровно заданные мс,
+MoveJ идёт по паспортным скоростям осей, «Темп» в риббоне меняет множитель времени.
 
 | Файл | Область |
 |---|---|
@@ -45,7 +46,7 @@ UI-тесты за эту же волну: `MainWindowSimulationTimingTests.cs` 
 | `MainWindowPendantTests.cs` | пульт в окне |
 | `MainWindowSceneTests.cs` | 3D-сцена, FitView |
 | `MainWindowContourPipelineTests.cs` | контурный конверт |
-| `MainWindowSimulationTimingTests.cs` | реальное время симуляции (2) |
+| `MainWindowSimulationTimingTests.cs` | реальное время симуляции (4) |
 | `MainWindowProgramImportTests.cs` | импорт программ и калибровка TCP (5) |
 | `DxfRoundTripTests.cs`, `ContourTrajectoryTests.cs` | DXF, контуры |
 
