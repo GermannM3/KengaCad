@@ -1,6 +1,6 @@
 # Аудит KengaCAD Professional 2.6.0 — исходное состояние
 
-Дата аудита: декабрь 2026. Основано на чтении кода репозитория
+Дата аудита: декабрь 2026 (обновлено в Sprint 02, версия 2.7.0). Основано на чтении кода репозитория
 (`main` = `d32da59`), а не на README.
 
 Статусы: `VERIFIED` — есть тесты и они проходят; `IMPLEMENTED` — есть код,
@@ -15,7 +15,8 @@
 | 2D-редактирование | `PARTIAL` | MOVE, COPY, ROTATE, SCALE, MIRROR, TRIM, EXTEND, FILLET. Нет OFFSET, CHAMFER, STRETCH, ARRAY, PEDIT. |
 | Объектные привязки (OSNAP) | **`STUB`** | `SnapToPoint` — это округление к сетке 25 мм. Ни Endpoint, ни Midpoint, ни Center, ни Intersection. UI называет это «привязкой» — расхождение. |
 | Слои | `PARTIAL` | Строка `Layer` на сущности + ComboBox. Нет менеджера: видимость, заморозка, блокировка, цвет/тип линии по слою. |
-| Undo/Redo | `PARTIAL` | `_undoStack` — снимки `List<CadEntity>`, только отмена, без транзакций. |
+| Undo/Redo | `VERIFIED` | `UndoRedoManager` + команды (`AddEntityCommand`/`RemoveEntityCommand`/`EditEntityCommand`/`ReplaceEntityCommand`/`CompositeCommand`); точечная отмена и повтор, `MainWindowHistoryTests`. |
+| Документная модель | `VERIFIED` | `CadDocument`, `EntityCollection`, `EntityId`, `DocumentSerializer` 3.0.0, `DocumentMigration`, `ProjectRecovery`; `DocumentModelTests`, `ProjectRecoveryTests`. |
 | Размеры | `PARTIAL` | DimLinear, DimRadius — статические, без ассоциативности и стилей. |
 | Печать/PDF | `PARTIAL` | `PdfExporter.ExportDrawing` — растр 1200×800, не лист и не масштаб. |
 | DXF | `VERIFIED` | `NetDxfIO` (netDxf), round-trip тест `DxfRoundTripTests`. |

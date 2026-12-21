@@ -1,66 +1,82 @@
 # Передача сессии
 
-## Последняя завершённая работа (RoboCAD-направление)
+## Последняя завершённая работа (Sprint 02 — Документная модель, 2.7.0)
 
-Коммиты после Sprint 01:
-- `30c9e0e` — зоны сглаживания для всех 5 брендов (KUKA `C_DIS`, ABB `zN`/`fine`,
-  Fanuc `CNTn`/`FINE`, UR `r`-радиус, Yaskawa `CNTn`).
-- `27650c4` — импорт Yaskawa INFORM (.jbi): `InformImporter`; починен `FormatOsnapKind`.
-- `a1762d1` — зоны в программе ячейки `ProgramExporter` из `PathBlending`.
-- `473a5b8` — импорт программ KUKA/ABB/Fanuc/UR/Yaskawa (`ControllerProgramImporter`),
-  кнопка «PRG→» (Tag `IMPORTPRG`), исправлен `ur_script.sbn` (радианы).
-- `d0a84d4` — операции MoveJ/MoveL/IO/WAIT при импорте (`ControllerProgram.Operations`),
-  `ApplyImportedProgram`.
-- `f0a147a` — зоны в `ProgramOperation.ZonePercent` (CNTn/zN/C_DIS/r → проценты),
-  приоритет явной зоны в `CellBlendMap`, `MOVL` первой операции в `WriteYaskawa`.
-- `73bf24c` — калибровка инструмента (TCP): `ToolCalibration` (4-точечный метод),
-  `ToolCalibrationDialog`, кнопка «TCP⚙» (Tag `CALIBTCP`).
-- Текущий (заход G): симуляция по реальному времени — `KengaCAD.Core/MotionTimeline.cs`
-  (момент прохождения шага при трапецеидальном профиле), `ExecutionFrame.TimeMs`
-  в `BuildExecutionFrames` (WAIT = заданные мс, MoveL = профиль скорости/ускорения),
-  `SimTimer_Tick` идёт по часам `Stopwatch` (интервал таймера 15 мс), события
-  WAIT/IO/MOVE проигрываются по одному разу при прохождении кадра.
+Коммиты:
+- `5117081` — модель документа переехала в ядро:
+  - `KengaCAD.Core/CadEntities.cs` — `EntityId`, `CadColor` (ARGB int, `Parse`/`NameOrHex`),
+    `CadBounds`, `CadEntity` и наследники (`LineEntity`, `CircleEntity`, `RectangleEntity`,
+    `PolylineEntity`, `ArcEntity`, `TextEntity`, `DimLinearEntity`, `DimRadiusEntity`,
+    `CadBlockDefinition`) — всё без WPF/SkiaSharp.
+  - `KengaCAD.Core/CadGeometry.cs` — перенос геометрических сервисов на `Point2D`/double.
+  - `KengaCAD.Core/CadDocument.cs` — `EntityCollection` (список + индекс по `EntityId`,
+    событие `Changed`, `Selected`, `SelectOnly`, `Snapshot`/`Restore`) и `CadDocument`.
+  - `KengaCAD.Core/DocumentSerializer.cs` — формат `.kengacad` версии **3.0.0** и
+    `DocumentMigration` (файлы 2.1.0 читаются тем же десериализатором, `Id` генерируется).
+  - `KengaCAD/CadEntityRenderer.cs` — `CadRenderer`: адаптер ядра к Skia и WPF
+    (`ToSk`/`ToCore`/`ToWpf`/`FromWpf`, `Draw`, `DrawAll`, `IsHit`).
+  - Удалены дубли `KengaCAD/CadEntities.cs` и `KengaCAD/CadGeometry.cs`.
+  - `CadDocumentIO.cs`, `NetDxfIO.cs`, `CadSnapGeometry.cs`, `PdfExporter.cs`,
+    `TrajectoryBuilder.cs`, `MainWindow.xaml.cs` переведены на типы ядра.
+- `5e5e734` — отмена через команды, а не снимками:
+  - `MainWindow` держит `CadDocument _document` и `UndoRedoManager _history`;
+    `_entities` — та же коллекция, что и в документе; `_blocks` — `document.Blocks`.
+  - Все правки (LINE/CIRCLE/ARC/POLYLINE/RECTANGLE/MOVE/COPY/ROTATE/SCALE/MIRROR/
+    TRIM/EXTEND/FILLET/TEXT/DIMLINEAR/DIMRADIUS/INSERTBLOCK/DELETE) идут через
+    `AddEntityCommand` / `RemoveEntityCommand` / `EditEntityCommand` /
+    `ReplaceEntityCommand` / `CompositeCommand`.
+  - `EditEntityCommand` мутирует на месте и хранит честные «до»/«после»;
+    `ReplaceEntityCommand` ищет позицию по `EntityId`, а не по ссылке.
+  - `KengaCAD.Core/ProjectRecovery.cs` — автосохранение в
+    `%LocalAppData%\KengaCAD\recovery` (атомарно: `.tmp` → `File.Move`),
+    предложение восстановить при запуске, очистка после успешного открытия.
+- Версия `KengaCAD.csproj` поднята до **2.7.0**.
 
 ## Что на диске (проверено)
 
-- `KengaCAD.Core/Geometry2D.cs`, `Geometry2DServices.cs`, `OsnapService.cs`
-- `KengaCAD.Core/PathBlending.cs`, `Postprocessors.cs`, `PostprocessorEngine.cs`,
-  `ProgramExporter.cs`, `MotionProfile.cs`, `MotionTimeline.cs`
-- `KengaCAD.Core/InformImporter.cs`, `ControllerProgramImporter.cs`, `ToolCalibration.cs`
-- `KengaCAD/config/templates/{kuka_krl,abb_rapid,fanuc_tp,ur_script,yaskawa_inform}.sbn`
-- `KengaCAD/CadSnapGeometry.cs`, `ToolCalibrationDialog.xaml{,.cs}`
-- `KengaCAD/MainWindow.xaml{,.cs}` — OSNAP, `ImportControllerProgram`, `CalibrateTool`,
-  `BuildExecutionFrames`, `SimTimer_Tick`
-- `KengaCAD.Tests/` — `Geometry2DTests`, `OsnapServiceTests`, `InformImporterTests`,
-  `ProgramExporterBlendTests`, `ControllerProgramImporterTests`, `ToolCalibrationTests`,
-  `MotionTimelineTests`, `ExportTests`
-- `KengaCAD.Cad.Tests/` — `CadSnapGeometryTests`, `MainWindowProgramImportTests`,
-  `MainWindowSimulationTimingTests`
-- `.github/workflows/ci.yml` — job `test-core`, `test-ui`
-- `KengaCAD/KengaCAD.csproj` — 2.6.1
+- `KengaCAD.Core/`: `CadEntities.cs`, `CadGeometry.cs`, `CadDocument.cs`,
+  `DocumentHistory.cs`, `DocumentSerializer.cs`, `ProjectRecovery.cs`,
+  `Geometry2D.cs`, `Geometry2DServices.cs`, `OsnapService.cs`, `PathBlending.cs`,
+  `Postprocessors.cs`, `PostprocessorEngine.cs`, `ProgramExporter.cs`,
+  `MotionProfile.cs`, `MotionTimeline.cs`, `InformImporter.cs`,
+  `ControllerProgramImporter.cs`, `ToolCalibration.cs`
+- `KengaCAD/`: `CadEntityRenderer.cs`, `CadDocumentIO.cs`, `NetDxfIO.cs`,
+  `CadSnapGeometry.cs`, `PdfExporter.cs`, `TrajectoryBuilder.cs`, `MainWindow.xaml{,.cs}`
+- `KengaCAD.Tests/`: `DocumentModelTests.cs` (17 тестов: коллекция, команды,
+  сериализация, миграция, цвета), `ProjectRecoveryTests.cs` (5 тестов)
+- `KengaCAD.Cad.Tests/`: `MainWindowHistoryTests.cs` (3 теста: удаление через
+  историю, «Новый» чистит историю, `_entities` == `document.Entities`),
+  `AssemblyInfo.cs` — `DisableTestParallelization = true`
+- `KengaCAD/KengaCAD.csproj` — 2.7.0
 - `docs/audit/*`, `docs/development/*`, `AGENTS.md`, `ROADMAP.md`, `docs/MASTER_ROADMAP.md`
 
-## Проверки пройдены
+## Проверки пройдены (заход 22.12.2026)
 
-- build: 0 ошибок
-- `KengaCAD.Tests`: 351/351
-- `KengaCAD.Cad.Tests`: 62/62
-- 4 smoke: OK
-- exe: Responding=True
+- build `KengaCAD.slnx -c Release`: 0 ошибок
+- `KengaCAD.Tests`: **373/373**
+- `KengaCAD.Cad.Tests`: **67/67**
+- 4 smoke (Yaskawa, Oem, Menu, Ux): exit=0
+- exe: `Responding=True`
+
+## Почему UI-тесты стали последовательными
+
+Параллельный запуск классов тестов гонялся за `Application.Current.Resources` и
+`System.IO.Packaging.PackagePart` (BAML грузится в общий ресурс). Симптом —
+случайные `Collection was modified` и `Index was out of range` в
+`MainWindow..ctor`. Лечится `[assembly: CollectionBehavior(DisableTestParallelization = true)]`.
 
 ## С чего продолжать
 
-- RoboCAD-линия: `MOVC`/`MOVS` (дуговое/сплайновое движение INFORM), автоповтор JOG,
-  ускорение/замедление воспроизведения симуляции, виртуальный ПЛК.
-- Или по ТЗ: Sprint 02 — Документная модель (см. `NEXT_TASK.md`): перенос
-  2D-сущностей в ядро, `EntityId`, транзакции, `UndoRedoManager`,
-  `DocumentSerializer`, миграции.
+- Sprint 03 — командная система (2.8.0): команды как объекты с параметрами,
+  палитра инструментов, конвейер разбора командной строки, `DocumentTransaction`.
+- Или RoboCAD-линия: `MOVC`/`MOVS`, автоповтор JOG, виртуальный ПЛК.
 
 ## Что НЕ сделано (честно)
 
-- Документная модель, командная система, OFFSET/CHAMFER/STRETCH/ARRAY/PEDIT.
-- MoveJ в симуляции по-прежнему идёт по 50 мс на кадр (время не по скоростям осей).
-- Скорости/зоны в импортированных программах — приближённые. `InformImporter`
-  (инструкции .jbi) в UI не задействован.
-- Виртуальный ПЛК, конвейеры, многороботная симуляция, 3D-обработка.
+- `DocumentTransaction` (мультшаговая транзакция с сохранением на откат) не сделан —
+  есть `CompositeCommand` и `UndoRedoManager`.
+- Слой/линии по слою (линовидный стиль, видимость, заморозка) — нет: `Layer` есть у
+  сущностей, но UI его не показывает и не фильтрует.
+- `InformImporter` (инструкции .jbi) в UI не задействован.
 - Реальная проверка на YRC1000 — стенда нет.
+- OFFSET/CHAMFER/STRETCH/ARRAY/PEDIT, DXF-полировки, DWG, STEP — не сделаны.

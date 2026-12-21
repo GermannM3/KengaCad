@@ -2,13 +2,12 @@
 
 ## Нестабильные UI-тесты (флейки)
 
-- `MainWindowContourPipelineTests.BrokenCompensationInputFallsBackToZero` —
-  один раз упал в полном прогоне; в изоляции и при повторном прогоне прошёл.
-- `MainWindowPendantTests.JogButtonsRequireHeldDeadman` — аналогично.
-  Причина не локализована (вероятно, гонка при создании окна на STA-потоке).
-  Пока считаем нестабильными, не «починенными».
-- `MainWindowContourPipelineTests.PendantBlocksJogAndSimulationWhenServoIsOff` —
-  один раз упал в полном прогоне; в изоляции и при повторном прогоне прошёл.
+- **Закрыто в Sprint 02.** Причина найдена: xUnit запускал классы тестов
+  параллельно, а `InitializeComponent` грузит BAML в общий
+  `Application.Current.Resources` и в `System.IO.Packaging.PackagePart`.
+  Отсюда случайные `Collection was modified` и `Index was out of range`
+  в `MainWindow..ctor`. Лечится `[assembly: CollectionBehavior(DisableTestParallelization = true)]`
+  (`KengaCAD.Cad.Tests/AssemblyInfo.cs`). Прогон полон: 67/67.
 
 ## Функциональные ограничения (честно)
 
@@ -37,8 +36,14 @@
     (`ToolCalibration`, кнопка «TCP⚙»): считается смещение в системе фланца и
     расхождение по позам. Честно: это расчёт по FK симулятора, на реальном роботе
     позы берутся с его же FK; Z-калибровки (высота иглы) и калибровки базы нет.
-7. **Undo** — снимки всего документа (`Stack<List<CadEntity>>`), без redo и
-   транзакций.
+7. **Undo/Redo** — команды документа (`UndoRedoManager`): отмена точечная,
+   повтор работает, составные действия (удаление выделенного, вставка блока)
+   отменяются одним шагом. Честно: нет `DocumentTransaction` — мультишаговая
+   транзакция с откатом по «порогу»; сейчас эту роль играет `CompositeCommand`.
+7a. **Аварийное восстановление** — `ProjectRecovery`: при закрытии окна чертёж
+   автосохраняется в `%LocalAppData%\KengaCAD\recovery`, при следующем запуске
+   программа спрашивает, восстановить ли его. Честно: это не периодическое
+   автосохранение по таймеру — при жёстком `kill -9` состояние будет старее.
 8. **Слои** — только имя; нет видимости/заморозки/блокировки/стиля.
 9. **Размеры** — DIMLINEAR/DIMRADIUS статические, без стилей и ассоциативности.
 10. **Полилиния** — без дуг (`bulge`), без PEDIT.

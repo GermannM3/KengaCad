@@ -1,10 +1,10 @@
 # Результаты тестов
 
-Дата: декабрь 2026 (Sprint 01, версия 2.6.1).
+Дата: декабрь 2026 (Sprint 02, версия 2.7.0).
 
 ## KengaCAD.Tests (net8.0, xUnit)
 
-**351 пройдено / 0 провалено** (`KengaCAD.Tests`) + **64 / 0** (`KengaCAD.Cad.Tests`).
+**373 пройдено / 0 провалено** (`KengaCAD.Tests`) + **67 / 0** (`KengaCAD.Cad.Tests`).
 
 Добавлено в этой волне: 9 тестов `InformImporterTests.cs` (round-trip экспорт→импорт
 .jbi, зоны CNT/FINE, DOUT/TIMER, неизвестные инструкции), 12 тестов
@@ -35,6 +35,8 @@ MoveJ идёт по паспортным скоростям осей, «Темп
 | `DxfRoundTripTests.cs`, `TrajectoryIoTests.cs`, `WorkplaneToolpathTests.cs` | DXF, траектории, рабочая плоскость |
 | `PlannerAndValidatorTests.cs` | валидация |
 | `MotionTimelineTests.cs` | время кадров симуляции (7) |
+| `DocumentModelTests.cs` | документ: коллекция, команды, сериализация, миграция (17) |
+| `ProjectRecoveryTests.cs` | автосохранение и восстановление (5) |
 
 ## KengaCAD.Cad.Tests (net8.0-windows, xUnit, STA)
 
@@ -48,6 +50,7 @@ MoveJ идёт по паспортным скоростям осей, «Темп
 | `MainWindowContourPipelineTests.cs` | контурный конверт |
 | `MainWindowSimulationTimingTests.cs` | реальное время симуляции (4) |
 | `MainWindowProgramImportTests.cs` | импорт программ и калибровка TCP (5) |
+| `MainWindowHistoryTests.cs` | история команд в окне (3) |
 | `DxfRoundTripTests.cs`, `ContourTrajectoryTests.cs` | DXF, контуры |
 
 ## Smoke

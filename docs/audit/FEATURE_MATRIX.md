@@ -28,11 +28,15 @@
 | CHAMFER | ❌ | |
 | MOVE / COPY / ROTATE / SCALE / MIRROR | ✅ | |
 | ARRAY / STRETCH / PEDIT | ❌ | |
-| UNDO / REDO | 🟡 | только отмена |
+| UNDO / REDO | ✅ | `UndoRedoManager` + команды; отмена точечная |
 | DWG | ⚠️ | только через ODA (внешний) |
 | DXF | ✅ | `NetDxfIO` |
 | PDF / печать | 🟡 | растр 1200×800 |
 | Model space / Layout | ❌ | |
+| Документная модель в ядре | ✅ | `CadDocument`, `EntityCollection`, `EntityId` |
+| Формат .kengacad 3.0.0 + миграция | ✅ | `DocumentSerializer`, `DocumentMigration` |
+| Аварийное восстановление | ✅ | `ProjectRecovery` (автосохранение при выходе) |
+| Слои (видимость, стиль) | ❌ | `Layer` у сущностей есть, UI не использует |
 
 ## Робототехника (RoboDK / RoboCAD)
 

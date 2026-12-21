@@ -12,16 +12,16 @@ KengaCAD Professional — офлайн-платформа программиро
 
 - Репозиторий: https://github.com/GermannM3/KengaCad
 - Ветка по умолчанию: `main`
-- Текущая версия: **2.6.0** (см. `KengaCAD/KengaCAD.csproj`)
+- Текущая версия: **2.7.0** (см. `KengaCAD/KengaCAD.csproj`)
 
 ## 2. Структура решения (фактическая)
 
 ```text
 KengaCAD.slnx                 — решение (.NET 8, а установлен SDK 10)
-├── KengaCAD/                 — WPF-клиент, net8.0-windows (~8200 строк)
-├── KengaCAD.Core/            — ядро без WPF, net8.0 (~5700 строк)
-├── KengaCAD.Tests/           — xUnit, net8.0 (256 тестов)
-├── KengaCAD.Cad.Tests/       — xUnit, net8.0-windows (46 тестов)
+├── KengaCAD/                 — WPF-клиент, net8.0-windows (~5100 строк, UI-адаптер)
+├── KengaCAD.Core/            — ядро без WPF, net8.0 (~7000 строк, модель документа)
+├── KengaCAD.Tests/           — xUnit, net8.0 (373 теста)
+├── KengaCAD.Cad.Tests/       — xUnit, net8.0-windows (67 тестов, идут последовательно)
 └── KengaCAD.Mobile/          — .NET MAUI, Android
 tools/                        — 4 smoke-консоли (YaskawaSmoke, OemSmoke, UxSmoke, MenuSmoke)
 docs/                         — документация; docs/audit/ — аудит

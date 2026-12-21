@@ -121,3 +121,22 @@
 - Контурная CAM: `ContourToolpath`, `ContourOffset`, `WorkplaneToolpath`.
 - Кинематика: FK/IK/reach/сингулярности; коллизии AABB/OBB/sweep/self/robot-robot.
 - Постпроцессоры 5 брендов (Scriban + fallback).
+
+## Документная модель в ядре (Sprint 02, 2.7.0)
+
+- `KengaCAD.Core/CadEntities.cs`: `EntityId`, `CadColor`, `CadBounds`, `CadEntity`
+  и наследники (`LineEntity`, `CircleEntity`, `RectangleEntity`, `PolylineEntity`,
+  `ArcEntity`, `TextEntity`, `DimLinearEntity`, `DimRadiusEntity`), `CadBlockDefinition`.
+- `KengaCAD.Core/CadGeometry.cs`: геометрия 2D-сущностей на `Point2D`/double.
+- `KengaCAD.Core/CadDocument.cs`: `EntityCollection` (индекс по `EntityId`, выбор,
+  `Changed`) и `CadDocument` (сущности, блоки, путь, `IsDirty`).
+- `KengaCAD.Core/DocumentHistory.cs`: `AddEntityCommand`, `RemoveEntityCommand`,
+  `EditEntityCommand`, `ReplaceEntityCommand`, `CompositeCommand`, `UndoRedoManager`.
+- `KengaCAD.Core/DocumentSerializer.cs`: `.kengacad` версии 3.0.0, `DocumentMigration`
+  (2.1.0 → 3.0.0: у сущностей появляются `Id`).
+- `KengaCAD.Core/ProjectRecovery.cs`: атомарное автосохранение в
+  `%LocalAppData%\KengaCAD\recovery`, восстановление при запуске.
+- `KengaCAD/CadEntityRenderer.cs`: `CadRenderer` — адаптер модели к Skia/WPF.
+- `MainWindow`: правки идут через `UndoRedoManager`; `_entities` — коллекция документа.
+- Тесты: `DocumentModelTests` (17), `ProjectRecoveryTests` (5),
+  `MainWindowHistoryTests` (3); UI-тесты идут последовательно (`AssemblyInfo.cs`).
