@@ -1,53 +1,45 @@
-# Следующая задача — Sprint 04 (этап 4 роадмапа): CAD-ядро, версия 2.9.0
+# Следующая задача — Sprint 05 (этап 5 роадмапа): импорт/экспорт, версия 3.0.0
 
-Критерий готовности этапа: размеры (3 вида), слои, OFFSET/CHAMFER/STRETCH/ARRAY/PEDIT.
+Критерий готовности этапа: DXF-полировки, DWG, STEP (или честный отказ) и
+импорт программ — всё с тестами и без заглушек.
 
 ## Контекст
 
-- Командная система уже в ядре (Sprint 03): `Commands.cs`, `CommandRegistry.cs`,
-  `CommandProcessor.cs`; все команды — объекты `InteractiveCommand` с алиасами.
-  Новые команды добавлять туда же и регистрировать в `CommandRegistry`.
-- `Layer` уже есть у сущностей (`CadEntity.Layer`), но менеджер слоёв не сделан:
-  нет видимости/заморозки/блокировки/стиля и UI-панели.
-- Тесты: `KengaCAD.Tests` (434) — ядро; `KengaCAD.Cad.Tests` (79) — UI (STA,
+- DXF уже есть: `NetDxfIO` (netDxf) + round-trip тест `DxfRoundTripTests`.
+  Что полируется: слои при экспорте/импорте, полилинии (LWPOLYLINE), размеры
+  (DIMLINEAR/DIMRADIUS), цвет по слою.
+- DWG — только через внешний ODA File Converter (`ExternalCadConverter`);
+  STEP/IGES — через внешний FreeCAD → сетка. Честный отказ = понятная ошибка
+  и статус, а не тихий провал.
+- Импорт программ: `ControllerProgramImporter` (5 брендов) есть; в UI — кнопка
+  «PRG→». `InformImporter` (.jbi) в UI не задействован.
+- Тесты: `KengaCAD.Tests` (492) — ядро; `KengaCAD.Cad.Tests` (83) — UI (STA,
   `WpfTestApp.Ensure()`, `DisableTestParallelization`).
 - Проверка захода: `Stop-Process KengaCAD` → build → оба test-проекта →
   4 smoke → запуск exe + `Responding` → commit/push.
 
 ## Задачи
 
-1. **Менеджер слоёв** (`KengaCAD.Core/LayerManager.cs`):
-   - `CadLayer` (`Name`, `Visible`, `Frozen`, `Locked`, `Color`, `Linetype`, `Lineweight`),
-     `LayerManager` (`Add`, `Remove`, `Get`, `Exists`, `SetCurrent`).
-   - Сериализация в `CadDocument`/`DocumentSerializer` (формат 3.1.0, миграция 3.0.0).
-   - `EntityCollection`/рендер учитывают `Visible`/`Frozen` (фильтрация на отрисовке
-     и в `HitEntity`).
-   - UI: панель слоёв (список, видимость, заморозка, текущий слой) — если времени
-     не хватит, хотя бы API + тесты + честная запись в KNOWN_ISSUES.
-2. **OFFSET** (`OffsetCommand` + `CadGeometry.OffsetEntity`):
-   - линия/окружность/полилиния/дуга; через `HitTest` выбрать, расстояние точкой;
-   - в ядро (тестируемо), алиас `O`.
-3. **CHAMFER** (`ChamferCommand`):
-   - две линии + расстояние(я) точкой/числом; укоротить/обрезать, вставить фаску;
-   - в ядро, алиас `CHA`.
-4. **STRETCH** (`StretchCommand`):
-   - рамка или точка + базовая/целевая точка; двигать только вершины внутри рамки;
-   - в ядро, алиас `S`.
-5. **ARRAY** (`ArrayCommand`):
-   - прямоугольный массив (строки × столбцы, шаг) выделенных сущностей;
-   - в ядро, алиас `AR`.
-6. **PEDIT** (`PeditCommand`):
-   - объединение коллинеарных отрезков/ломаных в одну полилинию (упрощённый JOIN);
-   - в ядро, алиас `PE`.
-7. **Тесты**: на каждую команду и менеджер слоёв — ядро; UI-тест на панель слоёв
-   (если сделана). Не ломать существующие 434/79 и 4 smoke.
-8. **Документация**: версия 2.9.0, `SESSION_HANDOFF`, `CURRENT_SPRINT`, `NEXT_TASK`,
-   `FEATURE_MATRIX`, `CURRENT_STATE`, `KNOWN_ISSUES`, `ROADMAP`.
+1. **DXF-полировки** (`NetDxfIO`):
+   - экспорт слоёв (цвет/видимость), полилиний (LWPOLYLINE) и размеров;
+   - импорт: слои восстанавливаются в `LayerManager`, полилинии — в
+     `PolylineEntity`; round-trip тест на файл с обоими.
+2. **DWG**: проверить `ExternalCadConverter` end-to-end; если ODA нет —
+   честная ошибка в статусной строке и тест «ODA отсутствует → понятное
+   сообщение», без падения.
+3. **STEP/IGES**: та же политика — сетка через FreeCAD есть; если инструмент
+   отсутствует — честный отказ; записать в KNOWN_ISSUES, что это сетка,
+   а не B-Rep.
+4. **Импорт программ**: `InformImporter` (.jbi) в UI — кнопка/пункт меню,
+   импорт точек и операций в документ/программу; тест.
+5. **Тесты**: round-trip DXF со слоями и полилиниями, импорт программ,
+   поведение при отсутствии внешних инструментов.
+6. **Документация**: версия 3.0.0, `SESSION_HANDOFF`, `CURRENT_SPRINT`,
+   `NEXT_TASK`, `FEATURE_MATRIX`, `CURRENT_STATE`, `KNOWN_ISSUES`, `ROADMAP`.
 
 ## Ограничения
 
-- `MainWindow.xaml.cs` править точечно: новые команды запускать через
-  `StartInteractiveCommand`/реестр, не переписывать окно.
-- Не выдавать заглушку за реализацию: если UI-панель слоёв не успевает — честно
-  записать в `KNOWN_ISSUES.md`, API и тесты должны быть.
+- Не выдавать сетку за B-Rep и экспорт за совместимость с контроллером.
+- Не удалять работающие модули (`ExternalCadConverter` работает).
+- `MainWindow.xaml.cs` править точечно.
 - После каждого шага: build → test → smoke → commit/push.

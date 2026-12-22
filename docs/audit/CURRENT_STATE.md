@@ -1,6 +1,6 @@
 # Аудит KengaCAD Professional 2.6.0 — исходное состояние
 
-Дата аудита: декабрь 2026 (обновлено в Sprint 03, версия 2.8.0). Основано на чтении кода репозитория
+Дата аудита: декабрь 2026 (обновлено в Sprint 04, версия 2.9.0). Основано на чтении кода репозитория
 (`main`), а не на README.
 
 Статусы: `VERIFIED` — есть тесты и они проходят; `IMPLEMENTED` — есть код,
@@ -12,12 +12,12 @@
 | Подсистема | Статус | Комментарий |
 |---|---|---|
 | 2D-черчение: примитивы | `PARTIAL` | Line, Circle, Rectangle, Polyline, Arc, Text, DimLinear, DimRadius. Нет Ellipse, Spline, Hatch, Block как сущности. |
-| 2D-редактирование | `PARTIAL` | MOVE, COPY, ROTATE, SCALE, MIRROR, TRIM, EXTEND, FILLET — командами ядра (`Commands.cs`). Нет OFFSET, CHAMFER, STRETCH, ARRAY, PEDIT. |
+| 2D-редактирование | `VERIFIED` | MOVE, COPY, ROTATE, SCALE, MIRROR, TRIM, EXTEND, FILLET, OFFSET, CHAMFER, STRETCH, ARRAY, PEDIT (JOIN) — командами ядра (`Commands.cs`), с тестами. |
 | Командная система | `VERIFIED` | `CommandRegistry` (имя/алиасы), `CommandProcessor`, `InteractiveCommand`; `LINE 0,0 100,0` из строки, лента и строка запускают одни команды; `CommandSystemTests` (61), `MainWindowCommandTests` (12). |
 | Объектные привязки (OSNAP) | **`VERIFIED`** | Закрыто в Sprint 01: `OsnapService` (8 видов, допуск, приоритет, пересечения), `CadSnapGeometryTests`, `OsnapServiceTests`. |
-| Слои | `PARTIAL` | Строка `Layer` на сущности + ComboBox. Нет менеджера: видимость, заморозка, блокировка, цвет/тип линии по слою. |
+| Слои | `PARTIAL` | `LayerManager`/`CadLayer` (видимость, заморозка, блокировка, цвет/тип линии/толщина), формат 3.1.0; 13+4 теста. Нет панели свойств слоя и стиля по слою. |
 | Undo/Redo | `VERIFIED` | `UndoRedoManager` + команды (`AddEntityCommand`/`RemoveEntityCommand`/`EditEntityCommand`/`ReplaceEntityCommand`/`CompositeCommand`); точечная отмена и повтор, `MainWindowHistoryTests`. |
-| Документная модель | `VERIFIED` | `CadDocument`, `EntityCollection`, `EntityId`, `DocumentSerializer` 3.0.0, `DocumentMigration`, `ProjectRecovery`; `DocumentModelTests`, `ProjectRecoveryTests`. |
+| Документная модель | `VERIFIED` | `CadDocument`, `EntityCollection`, `EntityId`, `DocumentSerializer` 3.1.0 (слои), `DocumentMigration`, `ProjectRecovery`; `DocumentModelTests`, `ProjectRecoveryTests`. |
 | Размеры | `PARTIAL` | DimLinear, DimRadius — статические, без ассоциативности и стилей. |
 | Печать/PDF | `PARTIAL` | `PdfExporter.ExportDrawing` — растр 1200×800, не лист и не масштаб. |
 | DXF | `VERIFIED` | `NetDxfIO` (netDxf), round-trip тест `DxfRoundTripTests`. |
@@ -41,11 +41,11 @@
 | Плагины/SDK/Python API | `MISSING` | Нет. |
 | Кроссплатформенность | `PARTIAL` | Ядро — кроссплатформенное. Linux-клиент — только `_legacy` (Python) и staging-копии. |
 | Мобильное приложение | `PARTIAL` | `KengaCAD.Mobile` (MAUI, Android) — просмотр/подключение, отдельный код. |
-| CI | `PARTIAL` | `.github/workflows/ci.yml`: build + 4 smoke, **xUnit-тесты не запускаются**. |
+| CI | `VERIFIED` | `.github/workflows/ci.yml`: build + оба test-проекта + 4 smoke + legacy; `build-android` пинит SDK 9 (образ содержит SDK 11). |
 
 ## Ключевые числа
 
-- Тестов: **513** (`KengaCAD.Tests` 434 + `KengaCAD.Cad.Tests` 79), все зелёные.
+- Тестов: **575** (`KengaCAD.Tests` 492 + `KengaCAD.Cad.Tests` 83), все зелёные.
 - TODO/FIXME/NotImplementedException/Stub: **0** (по grep).
 - Версии: .NET 8 в проектах; SDK на машине — 10.0.301.
 
@@ -54,12 +54,12 @@
 1. Нет параметрики, сборок, ограничений эскиза.
 2. Нет импорта управляющих программ и валидации под контроллер.
 3. Нет производственной линии/виртуального ПЛК.
-4. CI не прогоняет xUnit-тесты.
-5. Нет плагинов/SDK/Python API.
-6. STEP/IGES — через FreeCAD → сетка; нет собственного ядра (OCCT не подключён).
-7. `MainWindow` — ~4900 строк UI-адаптера; команды уже в ядре, но часть
-   обработчиков (блоки, слои) всё ещё в окне.
-8. Нет менеджера слоёв (видимость/заморозка/стиль), OFFSET/CHAMFER/STRETCH/ARRAY/PEDIT.
+4. Нет плагинов/SDK/Python API.
+5. STEP/IGES — через FreeCAD → сетка; нет собственного ядра (OCCT не подключён).
+6. `MainWindow` — ~5200 строк UI-адаптера; команды уже в ядре, но часть
+   обработчиков (блоки) всё ещё в окне.
+7. Нет панели свойств слоя и стиля (цвет/тип линии/толщина по слою).
+8. PEDIT — только JOIN; ARRAY — только прямоугольный.
 
 ## Что не проверено (честно)
 

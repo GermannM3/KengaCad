@@ -1,17 +1,16 @@
 # Результаты тестов
 
-Дата: декабрь 2026 (Sprint 03, версия 2.8.0).
+Дата: декабрь 2026 (Sprint 04, версия 2.9.0).
 
 ## KengaCAD.Tests (net8.0, xUnit)
 
-**434 пройдено / 0 провалено** (`KengaCAD.Tests`) + **79 / 0** (`KengaCAD.Cad.Tests`).
+**492 пройдено / 0 провалено** (`KengaCAD.Tests`) + **83 / 0** (`KengaCAD.Cad.Tests`).
 
-Добавлено в Sprint 03: 61 тест `CommandSystemTests.cs` (разбор точек, реестр и
-алиасы, все интерактивные команды рисования и правки, отмена, `CommandProcessor`,
-`DimLinear`/`DimRadius`/`Text`, undo/redo созданного) и 12 UI-тестов
-`MainWindowCommandTests.cs` (командная строка рисует линию, алиасы, слой/цвет,
-интерактивный режим, неизвестная команда, битые координаты, UNDO/REDO через
-ядро, лента → команда ядра, DIMLINEAR, ROTATE, Esc).
+Добавлено в Sprint 04: `LayerManagerTests.cs` (13), `OffsetTests.cs` (11),
+`ChamferTests.cs` (7), `StretchTests.cs` (7), `ArrayTests.cs` (9),
+`PeditTests.cs` (11) — менеджер слоёв, формат 3.1.0 с миграцией, OFFSET,
+CHAMFER, STRETCH, ARRAY (числа из строки), PEDIT (JOIN, замкнутый контур,
+отказ на разветвлениях), все с проверкой отмены одним шагом.
 
 | Файл | Область |
 |---|---|
@@ -31,10 +30,16 @@
 | `DocumentModelTests.cs` | документ: коллекция, команды, сериализация, миграция (17) |
 | `ProjectRecoveryTests.cs` | автосохранение и восстановление (5) |
 | `CommandSystemTests.cs` | командная система ядра: реестр, команды, процессор (61) |
+| `LayerManagerTests.cs` | слои: Add/Remove/Current, видимость/заморозка/блокировка, формат 3.1.0 (13) |
+| `OffsetTests.cs` | OFFSET: линия, окружность, дуга, прямоугольник, полилиния (11) |
+| `ChamferTests.cs` | CHAMFER: две линии, отмена одним шагом (7) |
+| `StretchTests.cs` | STRETCH: вершины в рамке, окно без вершин, отмена (7) |
+| `ArrayTests.cs` | ARRAY: сетка копий, числа из строки, отмена (9) |
+| `PeditTests.cs` | PEDIT: JOIN, допуск, замкнутый контур, отказ на ветвлении (11) |
 
 ## KengaCAD.Cad.Tests (net8.0-windows, xUnit, STA)
 
-**79 пройдено / 0 провалено.**
+**83 пройдено / 0 провалено.**
 
 | Файл | Область |
 |---|---|
@@ -46,6 +51,7 @@
 | `MainWindowProgramImportTests.cs` | импорт программ и калибровка TCP (5) |
 | `MainWindowHistoryTests.cs` | история команд в окне (3) |
 | `MainWindowCommandTests.cs` | командная строка и лента через ядро (12) |
+| `MainWindowLayerTests.cs` | слои в окне: комбобокс, создание, скрытие, блокировка (4) |
 | `DxfRoundTripTests.cs`, `ContourTrajectoryTests.cs` | DXF, контуры |
 
 ## Smoke

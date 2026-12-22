@@ -21,23 +21,25 @@
 | DIMALIGNED / DIMANGULAR / DIMDIAMETER | ❌ | |
 | HATCH | ❌ | |
 | BLOCK / INSERT | 🟡 | `INSERTBLOCK` без определения блока |
-| LAYER | 🟡 | только имя |
+| LAYER | 🟡 | менеджер слоёв (видимость/заморозка/блокировка), нет панели свойств и стиля |
 | OSNAP | ⚠️→✅ | было grid snap; закрыто в Sprint 01 |
-| OFFSET | ❌ | в Core есть `ContourOffset`, но команды нет |
+| OFFSET | ✅ | `OFFSET`/`O` (ядро, `OffsetEntity`) |
 | TRIM / EXTEND | ✅ | |
 | FILLET | ✅ | |
-| CHAMFER | ❌ | |
+| CHAMFER | ✅ | `CHAMFER`/`CHA` (ядро, две линии) |
 | MOVE / COPY / ROTATE / SCALE / MIRROR | ✅ | |
-| ARRAY / STRETCH / PEDIT | ❌ | |
+| ARRAY | ✅ | `ARRAY`/`AR` — прямоугольный (строки × столбцы, шаг) |
+| STRETCH | ✅ | `STRETCH`/`S` — вершины внутри рамки |
+| PEDIT | 🟡 | `PEDIT`/`PE` — только JOIN отрезков в полилинию |
 | UNDO / REDO | ✅ | `UndoRedoManager` + команды; отмена точечная |
 | DWG | ⚠️ | только через ODA (внешний) |
 | DXF | ✅ | `NetDxfIO` |
 | PDF / печать | 🟡 | растр 1200×800 |
 | Model space / Layout | ❌ | |
 | Документная модель в ядре | ✅ | `CadDocument`, `EntityCollection`, `EntityId` |
-| Формат .kengacad 3.0.0 + миграция | ✅ | `DocumentSerializer`, `DocumentMigration` |
+| Формат .kengacad 3.1.0 + миграция | ✅ | `DocumentSerializer`, `DocumentMigration`, слои |
 | Аварийное восстановление | ✅ | `ProjectRecovery` (автосохранение при выходе) |
-| Слои (видимость, стиль) | ❌ | `Layer` у сущностей есть, UI не использует |
+| Слои (видимость, стиль) | 🟡 | видимость/заморозка/блокировка — VERIFIED (17 тестов); нет стиля |
 | Командная система в ядре | ✅ | `Commands.cs`, `CommandRegistry` (алиасы), `CommandProcessor`; лента и строка запускают одни команды |
 | Команды из командной строки с координатами | ✅ | `LINE 0,0 100,0` рисует сразу; `CommandPoints` |
 
@@ -69,8 +71,9 @@
 
 ## Итоговая оценка
 
-- **Замена AutoCAD:** ~25%. Есть базовое черчение и DXF, нет ядра, OSNAP был
-  сеткой, нет параметрики, листов, блоков.
+- **Замена AutoCAD:** ~30%. Есть базовое черчение, DXF, OSNAP, слои
+  (видимость/заморозка/блокировка), OFFSET/CHAMFER/STRETCH/ARRAY/PEDIT(JOIN);
+  нет параметрики, листов, полноценных блоков, штриховки.
 - **Замена RoboCAD/RoboDK:** ~75%. Кинематика, коллизии, CAM по контуру и
   постпроцессоры работают; нет импорта программ, 3D-обработки, симуляции
   реального времени и производственной линии.

@@ -164,3 +164,29 @@
   `_editBasePoint`, `_editRefEntity2`, `_dimPoints`, `_editRefEntity`;
   `TryHandleEditCommand` оставлен только для `INSERTBLOCK`.
 - Тесты: `CommandSystemTests` (61), `MainWindowCommandTests` (12).
+
+## CAD-ядро: слои и команды правки (Sprint 04, 2.9.0)
+
+- `KengaCAD.Core/LayerManager.cs`: `CadLayer` (имя, видимость, заморозка,
+  блокировка, цвет, тип линии, толщина) и `LayerManager` (слой «0» всегда,
+  текущий слой, `Add`/`Remove`/`Get`/`Exists`/`SetCurrent`, `IsVisible`,
+  `IsEditable`, `VisibleEntities`, событие `Changed`).
+- `CadDocument.Layers`; `DocumentSerializer` — формат **3.1.0**
+  (`CadLayerDto`, `Layers`, `CurrentLayer`); старые файлы получают слои по
+  именам сущностей.
+- UI: комбобокс слоёв из `_document.Layers`, кнопки «Скрыть/Показать»,
+  «Заморозить», «Блок»; скрытые и заблокированные сущности не рисуются и не
+  выбираются; слои переносятся при открытии файла и сбрасываются при «Новый».
+- `KengaCAD.Core/CadGeometry.cs`: `OffsetEntity` (линия, окружность, дуга,
+  прямоугольник, полилиния), `TryChamferLines`, `StretchEntity` (вершины внутри
+  рамки), `ArrayEntity` (сетка строки × столбцы), `TryJoinLines` (цепочка
+  отрезков в одну полилинию, отказ на разветвлениях и разрывах).
+- `KengaCAD.Core/Commands.cs`: `OffsetCommand` (`O`), `ChamferCommand` (`CHA`),
+  `StretchCommand` (`S`), `ArrayCommand` (`AR`, числа через `AcceptsNumbers`/
+  `OnNumber`), `PeditCommand` (`PE`, Enter — объединить). `CommandProcessor`
+  получил числовую ветку; `CommandPoints.ParseNumbers`.
+- UI: кнопки ленты OFFSET/CHAMFER/STRETCH/ARRAY/PEDIT; ввод чисел в командной
+  строке для команд с `AcceptsNumbers`.
+- Тесты: `LayerManagerTests` (13), `OffsetTests` (11), `ChamferTests` (7),
+  `StretchTests` (7), `ArrayTests` (9), `PeditTests` (11),
+  `MainWindowLayerTests` (4). Итого ядро 492, UI 83.
