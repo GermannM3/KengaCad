@@ -108,6 +108,9 @@
                             <Button Style="{StaticResource RibbonButtonStyle}" 
                                     Click="RibbonCommand_Click" Tag="CHAMFER" Content="Фаска"
                                     ToolTip="CHAMFER - Фаска между двумя линиями (CHA)"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}" 
+                                    Click="RibbonCommand_Click" Tag="STRETCH" Content="Растянуть"
+                                    ToolTip="STRETCH - Растягивание вершин в рамке (S)"/>
                         </StackPanel>
                     </Border>
                     

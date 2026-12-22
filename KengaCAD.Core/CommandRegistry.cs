@@ -65,6 +65,7 @@ public class CommandRegistry
         Register("FILLET", ctx => new FilletCommand(ctx), "F");
         Register("OFFSET", ctx => new OffsetCommand(ctx), "O");
         Register("CHAMFER", ctx => new ChamferCommand(ctx), "CHA");
+        Register("STRETCH", ctx => new StretchCommand(ctx), "S");
         Register("DIMLINEAR", ctx => new DimLinearCommand(ctx), "DIM");
         Register("DIMRADIUS", ctx => new DimRadiusCommand(ctx), "DR");
     }

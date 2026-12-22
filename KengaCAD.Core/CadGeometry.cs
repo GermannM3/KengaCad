@@ -409,6 +409,98 @@ public static class CadGeometry
         return true;
     }
 
+    /// <summary>
+    /// Растягивание (STRETCH): вершины сущности, попавшие в рамку, сдвигаются
+    /// на <paramref name="delta"/>, остальные остаются на месте. Возвращает true,
+    /// если что-то сдвинулось.
+    /// </summary>
+    public static bool StretchEntity(CadEntity entity, CadBounds window, Point2D delta)
+    {
+        bool Inside(Point2D p) =>
+            p.X >= window.MinX && p.X <= window.MaxX && p.Y >= window.MinY && p.Y <= window.MaxY;
+
+        bool changed = false;
+        void MoveIfInside(ref Point2D p)
+        {
+            if (!Inside(p)) return;
+            p = new Point2D(p.X + delta.X, p.Y + delta.Y);
+            changed = true;
+        }
+
+        switch (entity)
+        {
+            case LineEntity l:
+            {
+                var s = l.Start; var e = l.End;
+                MoveIfInside(ref s);
+                MoveIfInside(ref e);
+                if (changed) { l.Start = s; l.End = e; }
+                break;
+            }
+            case PolylineEntity pl:
+                for (int i = 0; i < pl.Points.Count; i++)
+                {
+                    var p = pl.Points[i];
+                    if (!Inside(p)) continue;
+                    pl.Points[i] = new Point2D(p.X + delta.X, p.Y + delta.Y);
+                    changed = true;
+                }
+                break;
+            case RectangleEntity r:
+            {
+                var p0 = new Point2D(r.X0, r.Y0);
+                var p1 = new Point2D(r.X1, r.Y1);
+                MoveIfInside(ref p0);
+                MoveIfInside(ref p1);
+                if (changed)
+                {
+                    r.X0 = Math.Min(p0.X, p1.X); r.Y0 = Math.Min(p0.Y, p1.Y);
+                    r.X1 = Math.Max(p0.X, p1.X); r.Y1 = Math.Max(p0.Y, p1.Y);
+                }
+                break;
+            }
+            case CircleEntity c:
+            {
+                var center = c.Center;
+                MoveIfInside(ref center);
+                if (changed) c.Center = center;
+                break;
+            }
+            case ArcEntity a:
+            {
+                var center = a.Center;
+                MoveIfInside(ref center);
+                if (changed) a.Center = center;
+                break;
+            }
+            case TextEntity t:
+            {
+                var pos = t.Position;
+                MoveIfInside(ref pos);
+                if (changed) t.Position = pos;
+                break;
+            }
+            case DimLinearEntity d:
+            {
+                var p1 = d.P1; var p2 = d.P2; var dp = d.DimLinePoint;
+                MoveIfInside(ref p1);
+                MoveIfInside(ref p2);
+                MoveIfInside(ref dp);
+                if (changed) { d.P1 = p1; d.P2 = p2; d.DimLinePoint = dp; }
+                break;
+            }
+            case DimRadiusEntity dr:
+            {
+                var center = dr.Center; var label = dr.LabelPoint;
+                MoveIfInside(ref center);
+                MoveIfInside(ref label);
+                if (changed) { dr.Center = center; dr.LabelPoint = label; }
+                break;
+            }
+        }
+        return changed;
+    }
+
     public static List<CadEntity> InstantiateBlock(CadBlockDefinition block, Point2D insertPoint)
     {
         var delta = new Point2D(insertPoint.X - block.BasePoint.X, insertPoint.Y - block.BasePoint.Y);

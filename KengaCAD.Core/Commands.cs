@@ -695,6 +695,62 @@ public class FilletCommand : InteractiveCommand
 }
 
 /// <summary>
+/// Растягивание (STRETCH): рамка (два угла), базовая точка и точка назначения.
+/// Вершины сущностей внутри рамки сдвигаются на вектор, остальные остаются.
+/// </summary>
+public class StretchCommand : InteractiveCommand
+{
+    public StretchCommand(CommandContext ctx) : base(ctx, "STRETCH") { }
+
+    public override string Prompt => _points.Count switch
+    {
+        0 => "STRETCH: укажите первый угол рамки",
+        1 => "STRETCH: укажите второй угол рамки",
+        2 => "STRETCH: укажите базовую точку",
+        _ => "STRETCH: укажите точку назначения"
+    };
+
+    public override bool OnPoint(Point2D point)
+    {
+        _points.Add(point);
+        if (_points.Count < 4) return true;
+
+        var window = new CadBounds(
+            Math.Min(_points[0].X, _points[1].X), Math.Min(_points[0].Y, _points[1].Y),
+            Math.Max(_points[0].X, _points[1].X), Math.Max(_points[0].Y, _points[1].Y));
+        var delta = new Point2D(_points[3].X - _points[2].X, _points[3].Y - _points[2].Y);
+
+        int moved = Apply(window, delta);
+        LastMessage = moved > 0
+            ? $"Растянуто объектов: {moved}"
+            : "STRETCH: в рамке нет вершин";
+        _points.Clear();
+        IsFinished = true;
+        return moved > 0;
+    }
+
+    /// <summary>Сдвинуть вершины всех сущностей в рамке. Возвращает число изменённых.</summary>
+    public int Apply(CadBounds window, Point2D delta)
+    {
+        var batch = new CompositeCommand(Context.Document, "Растянуть");
+        int moved = 0;
+        foreach (var entity in Context.Document.Entities.ToList())
+        {
+            bool changed = false;
+            var command = new EditEntityCommand(Context.Document, entity,
+                e => changed = CadGeometry.StretchEntity(e, window, delta), "Растянуть");
+            if (changed)
+            {
+                batch.Add(command);
+                moved++;
+            }
+        }
+        if (moved > 0) Context.Execute(batch);
+        return moved;
+    }
+}
+
+/// <summary>
 /// Фаска (CHAMFER): первая линия, вторая линия, точка отступа от угла.
 /// Обе линии укорачиваются, между ними появляется отрезок фаски.
 /// </summary>
