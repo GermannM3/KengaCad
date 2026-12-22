@@ -1443,9 +1443,13 @@ namespace KengaCAD
             if (dlg.ShowDialog() != true) return;
             if (!ControllerProgramImporter.TryParse(dlg.FileName, out var program) || program == null)
             {
-                StatusText.Text = "Импорт программы: точки не найдены.";
-                AppendOutput(StatusText.Text);
-                return;
+                // .jbi старого формата (//POS + //INST с MOVJ/MOVL) разбирает InformImporter.
+                if (!ControllerProgramImporter.TryParseInform(dlg.FileName, out program) || program == null)
+                {
+                    StatusText.Text = "Импорт программы: точки не найдены.";
+                    AppendOutput(StatusText.Text);
+                    return;
+                }
             }
             ApplyImportedProgram(program);
         }

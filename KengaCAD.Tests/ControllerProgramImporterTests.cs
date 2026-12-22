@@ -521,4 +521,57 @@ end
         }
         finally { try { System.IO.File.Delete(path); } catch { } }
     }
+
+    [Fact]
+    public void TryParseInform_OldFormatJbi()
+    {
+        // Старый формат .jbi: //POS C00000=... + //INST MOVJ/MOVL/DOUT/TIMER.
+        const string text = """
+/JOB
+//NAME OLD_JOB
+//POS
+C00000=500,0,400,180,0,0
+C00001=600,100,300,180,0,0
+C00002=700,0,400,180,0,0
+//INST
+MOVJ C00000 VJ=50.00
+MOVL C00001 V=120.0 CNT20
+MOVL C00002 V=120.0 FINE
+DOUT OT#(5) ON
+TIMER T=2.50
+END
+/END
+""";
+        string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(),
+            "kengacad_old_" + Guid.NewGuid().ToString("N") + ".jbi");
+        try
+        {
+            System.IO.File.WriteAllText(path, text);
+            Assert.True(ControllerProgramImporter.TryParseInform(path, out var program));
+            Assert.NotNull(program);
+            Assert.Equal("yaskawa", program!.Brand);
+            Assert.Equal(3, program.Waypoints.Count);
+            Assert.Equal(500, program.Waypoints[0].X, 3);
+
+            var ops = program.Operations;
+            Assert.Equal(5, ops.Count);
+            Assert.Equal("MoveJ", ops[0].Type);
+            Assert.Equal(1, ops[0].WaypointIndex);
+            Assert.Equal("MoveL", ops[1].Type);
+            Assert.Equal(20, ops[1].ZonePercent, 6);
+            Assert.Equal(0, ops[2].ZonePercent, 6);
+            Assert.Equal("Io", ops[3].Type);
+            Assert.Equal("DO5", ops[3].IoChannel);
+            Assert.True(ops[3].IoValue);
+            Assert.Equal("Wait", ops[4].Type);
+            Assert.Equal(2500, ops[4].WaitMs, 3);
+        }
+        finally { try { System.IO.File.Delete(path); } catch { } }
+    }
+
+    [Fact]
+    public void TryParseInform_MissingFileReturnsFalse()
+    {
+        Assert.False(ControllerProgramImporter.TryParseInform("Z:\\no_such_file_98765.jbi", out _));
+    }
 }

@@ -441,6 +441,81 @@ public static class ControllerProgramImporter
         return (wps, ops);
     }
 
+    /// <summary>
+    /// Импорт .jbi старого формата (секции //POS и //INST с MOVJ/MOVL/DOUT/TIMER)
+    /// через <see cref="InformImporter"/>. Возвращает false, если точек нет.
+    /// </summary>
+    public static bool TryParseInform(string filePath, out ControllerProgram? program)
+    {
+        program = null;
+        if (!File.Exists(filePath)) return false;
+
+        if (!InformImporter.TryParse(filePath, out var job) || job == null) return false;
+
+        var ops = new List<ProgramOperation>();
+        foreach (var inst in job.Instructions)
+        {
+            switch (inst.Kind)
+            {
+                case "MOVJ":
+                case "MOVL":
+                {
+                    if (inst.PointIndex == null) break;
+                    ops.Add(new ProgramOperation
+                    {
+                        Index = ops.Count + 1,
+                        Type = inst.Kind == "MOVJ" ? "MoveJ" : "MoveL",
+                        WaypointIndex = inst.PointIndex.Value + 1,   // C0 → точка 1
+                        Speed = inst.Speed ?? 100,
+                        ZonePercent = ZonePercent(inst.Zone)
+                    });
+                    break;
+                }
+                case "DOUT":
+                {
+                    ops.Add(new ProgramOperation
+                    {
+                        Index = ops.Count + 1,
+                        Type = "Io",
+                        IoChannel = "DO" + (inst.PointIndex ?? 0),
+                        IoValue = inst.Raw.Contains("ON", StringComparison.OrdinalIgnoreCase)
+                    });
+                    break;
+                }
+                case "TIMER":
+                {
+                    ops.Add(new ProgramOperation
+                    {
+                        Index = ops.Count + 1,
+                        Type = "Wait",
+                        WaitMs = (inst.Speed ?? 0) * 1000.0
+                    });
+                    break;
+                }
+                // NOP и OTHER в операции не превращаем — честно пропускаем.
+            }
+        }
+
+        program = new ControllerProgram
+        {
+            Brand = "yaskawa",
+            Waypoints = job.Waypoints,
+            Operations = ops
+        };
+        return true;
+    }
+
+    /// <summary>Зона INFORM → проценты: CNTn → n, FINE → 0, нет → -1.</summary>
+    private static double ZonePercent(string? zone)
+    {
+        if (string.IsNullOrWhiteSpace(zone)) return -1;
+        if (zone.Equals("FINE", StringComparison.OrdinalIgnoreCase)) return 0;
+        if (zone.StartsWith("CNT", StringComparison.OrdinalIgnoreCase) &&
+            double.TryParse(zone.Substring(3), NumberStyles.Float, Inv, out var percent))
+            return percent;
+        return -1;
+    }
+
     // ── Yaskawa INFORM ──────────────────────────────────────────────────────────
     private static readonly Regex YaskawaPoint = new(
         @"^C(?<n>\d+)\s*=\s*(?<vals>.+)$",
