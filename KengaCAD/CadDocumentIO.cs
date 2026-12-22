@@ -43,6 +43,13 @@ namespace KengaCAD
 
         public static List<CadEntity> ImportDxf(string path) => NetDxfIO.Import(path);
 
+        /// <summary>Импорт DXF целиком: сущности и слои (цвет, видимость, заморозка, блокировка).</summary>
+        public static CadDocument ImportDxfDocument(string path) => NetDxfIO.ImportDocument(path);
+
         public static void ExportDxf(string path, IEnumerable<CadEntity> entities) => NetDxfIO.Export(path, entities);
+
+        /// <summary>Экспорт DXF вместе со слоями документа (цвет, видимость, заморозка, блокировка).</summary>
+        public static void ExportDxf(string path, IEnumerable<CadEntity> entities, LayerManager? layers) =>
+            NetDxfIO.Export(path, entities, layers);
     }
 }

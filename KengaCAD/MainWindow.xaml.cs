@@ -4081,7 +4081,8 @@ namespace KengaCAD
                 }
                 else if (ext == ".dxf")
                 {
-                    doc.Entities.AddRange(CadDocumentIO.ImportDxf(dlg.FileName));
+                    // DXF: сущности и слои (цвет, видимость, заморозка, блокировка).
+                    doc = CadDocumentIO.ImportDxfDocument(dlg.FileName);
                 }
                 else
                 {
@@ -4125,7 +4126,7 @@ namespace KengaCAD
             {
                 var ext = System.IO.Path.GetExtension(_currentDrawingPath).ToLowerInvariant();
                 if (ext == ".dxf")
-                    CadDocumentIO.ExportDxf(_currentDrawingPath, _entities);
+                    CadDocumentIO.ExportDxf(_currentDrawingPath, _entities, _document.Layers);
                 else
                     CadDocumentIO.SaveDocument(_currentDrawingPath, _document);
                 StatusText.Text = $"Сохранено: {_currentDrawingPath}";

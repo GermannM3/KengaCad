@@ -214,6 +214,70 @@ public class DxfRoundTripTests
     }
 
     [Fact]
+    public void LayerProperties_SurviveExportImport()
+    {
+        var doc = new CadDocument();
+        doc.Layers.Add("Скрытый");
+        var hidden = doc.Layers.Get("Скрытый")!;
+        hidden.Color = Red;
+        hidden.Visible = false;
+        hidden.Frozen = true;
+        hidden.Locked = true;
+        doc.Layers.Add("Толстый");
+        var thick = doc.Layers.Get("Толстый")!;
+        thick.Lineweight = 0.5;
+
+        doc.Entities.Add(new LineEntity(new Point2D(0, 0), new Point2D(10, 0), Red, "Скрытый"));
+        doc.Entities.Add(new LineEntity(new Point2D(0, 0), new Point2D(0, 10), Green, "Толстый"));
+
+        string path = TempDxf();
+        try
+        {
+            NetDxfIO.Export(path, doc.Entities, doc.Layers);
+            var back = NetDxfIO.ImportDocument(path);
+
+            var backHidden = back.Layers.Get("Скрытый");
+            Assert.NotNull(backHidden);
+            Assert.False(backHidden!.Visible);
+            Assert.True(backHidden.Frozen);
+            Assert.True(backHidden.Locked);
+            Assert.Equal(Red, backHidden.Color);
+
+            var backThick = back.Layers.Get("Толстый");
+            Assert.NotNull(backThick);
+            // 0.5 мм → ближайшее стандартное значение DXF (0.50 мм).
+            Assert.Equal(0.5, backThick!.Lineweight, 2);
+
+            // Слой «0» присутствует всегда.
+            Assert.NotNull(back.Layers.Get("0"));
+
+            // Сущности вернулись и привязаны к своим слоям.
+            Assert.Equal(2, back.Entities.Count);
+            Assert.Contains(back.Entities, e => e.Layer == "Скрытый");
+            Assert.Contains(back.Entities, e => e.Layer == "Толстый");
+        }
+        finally { if (File.Exists(path)) File.Delete(path); }
+    }
+
+    [Fact]
+    public void LayerWithoutManager_DoesNotBreakExport()
+    {
+        // Обратная совместимость: экспорт без LayerManager работает как раньше.
+        string path = TempDxf();
+        try
+        {
+            NetDxfIO.Export(path, new List<CadEntity>
+            {
+                new LineEntity(new Point2D(0, 0), new Point2D(10, 0), Red, "Мой слой")
+            });
+            var back = NetDxfIO.Import(path);
+            var line = Assert.IsType<LineEntity>(Assert.Single(back));
+            Assert.Equal("Мой слой", line.Layer);
+        }
+        finally { if (File.Exists(path)) File.Delete(path); }
+    }
+
+    [Fact]
     public void NativeDocument_RoundTripsAllEntityKinds()
     {
         // Родной формат (.kenga) обязан сохранять все типы, включая размеры и замкнутость.

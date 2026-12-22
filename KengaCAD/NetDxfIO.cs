@@ -14,11 +14,44 @@ namespace KengaCAD
     /// </summary>
     public static class NetDxfIO
     {
+        /// <summary>
+        /// Импорт DXF в готовый документ: сущности и таблица слоёв
+        /// (имя, цвет, видимость, заморозка, блокировка, тип линии, толщина).
+        /// </summary>
+        public static CadDocument ImportDocument(string filePath)
+        {
+            var doc = new CadDocument();
+            var dxf = DxfDocument.Load(filePath);
+            if (dxf == null) return doc;
+
+            foreach (var layer in dxf.Layers)
+            {
+                if (layer == null) continue;
+                doc.Layers.Add(layer.Name);
+                var target = doc.Layers.Get(layer.Name);
+                if (target == null) continue;
+                target.Color = ToCadColor(layer.Color);
+                target.Visible = layer.IsVisible;
+                target.Frozen = layer.IsFrozen;
+                target.Locked = layer.IsLocked;
+                if (!string.IsNullOrWhiteSpace(layer.Linetype?.Name))
+                    target.Linetype = layer.Linetype.Name;
+                target.Lineweight = (double)layer.Lineweight / 100.0;
+            }
+
+            doc.Entities.AddRange(Import(dxf));
+            return doc;
+        }
+
         public static List<CadEntity> Import(string filePath)
         {
             var doc = DxfDocument.Load(filePath);
+            return doc == null ? new List<CadEntity>() : Import(doc);
+        }
+
+        private static List<CadEntity> Import(DxfDocument doc)
+        {
             var result = new List<CadEntity>();
-            if (doc == null) return result;
 
             foreach (var line in doc.Entities.Lines)
                 result.Add(new LineEntity(
@@ -96,9 +129,28 @@ namespace KengaCAD
             return new Point2D(mid.X + nx * off, mid.Y + ny * off);
         }
 
-        public static void Export(string filePath, IEnumerable<CadEntity> entities)
+        public static void Export(string filePath, IEnumerable<CadEntity> entities, LayerManager? layers = null)
         {
             var doc = new DxfDocument();
+
+            // Слои документа — в таблицу слоёв DXF: имя, цвет, видимость,
+            // заморозка, блокировка, тип линии, толщина. Слой «0» есть всегда.
+            if (layers != null)
+            {
+                foreach (var layer in layers)
+                {
+                    var dxfLayer = doc.Layers.TryGetValue(layer.Name, out var existing)
+                        ? existing
+                        : CreateLayer(doc, layer);
+                    dxfLayer.Color = ToAci(layer.Color);
+                    dxfLayer.IsVisible = layer.Visible;
+                    dxfLayer.IsFrozen = layer.Frozen;
+                    dxfLayer.IsLocked = layer.Locked;
+                    dxfLayer.Linetype = EnsureLinetype(doc, layer.Linetype);
+                    dxfLayer.Lineweight = NearestLineweight(layer.Lineweight);
+                }
+            }
+
             foreach (var ent in entities ?? Enumerable.Empty<CadEntity>())
             {
                 var color = ToAci(ent.Color);
@@ -154,6 +206,37 @@ namespace KengaCAD
             poly.Color = ToAci(ent.Color);
             poly.Layer = LayerOf(doc, ent.Layer);
             doc.Entities.Add(poly);
+        }
+
+        /// <summary>Создать слой в таблице DXF (имя уже нормализовано LayerManager).</summary>
+        private static netDxf.Tables.Layer CreateLayer(DxfDocument doc, CadLayer layer)
+        {
+            var dxfLayer = new netDxf.Tables.Layer(layer.Name);
+            doc.Layers.Add(dxfLayer);
+            return dxfLayer;
+        }
+
+        /// <summary>Тип линии: «Continuous» есть всегда; прочие имена добавляются в таблицу.</summary>
+        private static netDxf.Tables.Linetype EnsureLinetype(DxfDocument doc, string name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) name = "Continuous";
+            if (doc.Linetypes.TryGetValue(name, out var existing)) return existing;
+            var created = new netDxf.Tables.Linetype(name);
+            doc.Linetypes.Add(created);
+            return created;
+        }
+
+        /// <summary>Толщина (мм) → ближайшее стандартное значение DXF (сотые мм).</summary>
+        private static netDxf.Lineweight NearestLineweight(double millimeters)
+        {
+            var allowed = new[] { 0.0, 0.05, 0.09, 0.13, 0.15, 0.18, 0.20, 0.25, 0.30, 0.35,
+                                  0.40, 0.50, 0.53, 0.60, 0.70, 0.80, 0.90, 1.00, 1.06, 1.20,
+                                  1.40, 1.58, 2.00, 2.11 };
+            double best = allowed[0];
+            foreach (var value in allowed)
+                if (Math.Abs(value - millimeters) < Math.Abs(best - millimeters))
+                    best = value;
+            return (netDxf.Lineweight)Math.Round(best * 100);
         }
 
         private static void AddAlignedDimension(DxfDocument doc, CadEntity ent, DimLinearEntity d)
