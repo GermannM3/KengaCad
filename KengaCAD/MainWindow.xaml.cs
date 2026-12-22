@@ -69,9 +69,6 @@ namespace KengaCAD
         private bool _panning;
         private System.Windows.Point _panStart;
 
-        // DIMRADIUS: выбранная окружность (остальные режимы правки — в командах ядра)
-        private CadEntity? _editRefEntity;
-        private readonly List<Point2D> _dimPoints = new();
         private List<CadBlockDefinition> _blocks => _document.Blocks;
         private CadBlockDefinition? _pendingBlockInsert;
         private string? _currentDrawingPath;
@@ -1576,8 +1573,6 @@ namespace KengaCAD
             // Предыдущую команду сбрасываем: незавершённые точки её уже не касаются.
             _activeCommand?.OnCancel();
             _activeCommand = null;
-            _editRefEntity = null;
-            _dimPoints.Clear();
             _currentCommand = cmd;
 
             // Рисующие и редактирующие команды ведёт ядро: точки с холста идут
@@ -1585,7 +1580,8 @@ namespace KengaCAD
             if (cmd is "LINE" or "L" or "CIRCLE" or "C" or "ARC" or "A"
                 or "POLYLINE" or "PL" or "RECTANGLE" or "REC"
                 or "ROTATE" or "RO" or "SCALE" or "SC" or "MIRROR" or "MI"
-                or "TRIM" or "TR" or "EXTEND" or "EX" or "FILLET" or "F")
+                or "TRIM" or "TR" or "EXTEND" or "EX" or "FILLET" or "F"
+                or "TEXT" or "T" or "DIMLINEAR" or "DIM" or "DIMRADIUS" or "DR")
             {
                 StartInteractiveCommand(cmd);
                 return;
@@ -2815,6 +2811,13 @@ namespace KengaCAD
                 {
                     FinishActiveCommand(_activeCommand.LastMessage);
                 }
+                else if (_activeCommand is TextCommand textCommand)
+                {
+                    // TEXT: точка вставки есть — спрашиваем строку.
+                    var text = InputDialog.Prompt("Текст", "Введите текст:", "KengaCAD");
+                    textCommand.OnText(text);
+                    FinishActiveCommand(textCommand.LastMessage);
+                }
                 else
                 {
                     StatusText.Text = accepted ? _activeCommand.Prompt : "Точка не принята";
@@ -2932,55 +2935,11 @@ namespace KengaCAD
 
         private bool TryHandleEditCommand(string cmd, Point2D point)
         {
-            // ROTATE/SCALE/MIRROR/TRIM/EXTEND/FILLET переехали в команды ядра
-            // (Commands.cs) и запускаются через StartInteractiveCommand.
+            // TEXT/DIMLINEAR/DIMRADIUS/TRIM/EXTEND/FILLET/ROTATE/SCALE/MIRROR
+            // переехали в команды ядра (Commands.cs) и запускаются через
+            // StartInteractiveCommand. Здесь остаётся только вставка блока.
             switch (cmd)
             {
-                case "TEXT":
-                {
-                    var text = InputDialog.Prompt("Текст", "Введите текст:", "KengaCAD");
-                    if (!string.IsNullOrWhiteSpace(text))
-                    {
-                        _history.Execute(new AddEntityCommand(_document,
-                            new TextEntity(point, text.Trim(), _currentColor, _currentLayer), "Текст"));
-                        StatusText.Text = "Текст добавлен";
-                    }
-                    _currentCommand = "";
-                    DrawingCanvas.InvalidateVisual();
-                    return true;
-                }
-                case "DIMLINEAR":
-                    _dimPoints.Add(point);
-                    if (_dimPoints.Count == 1) StatusText.Text = "DIMLINEAR: вторая точка";
-                    else if (_dimPoints.Count == 2) StatusText.Text = "DIMLINEAR: укажите положение размерной линии";
-                    else if (_dimPoints.Count >= 3)
-                    {
-                        _history.Execute(new AddEntityCommand(_document,
-                            new DimLinearEntity(_dimPoints[0], _dimPoints[1], _dimPoints[2], _currentColor, _currentLayer), "Линейный размер"));
-                        _dimPoints.Clear();
-                        _currentCommand = "";
-                        StatusText.Text = "Линейный размер добавлен";
-                    }
-                    DrawingCanvas.InvalidateVisual();
-                    return true;
-                case "DIMRADIUS":
-                    if (_editRefEntity == null)
-                    {
-                        _editRefEntity = HitEntity(point);
-                        if (_editRefEntity is CircleEntity) StatusText.Text = "DIMRADIUS: укажите положение";
-                        else { _editRefEntity = null; StatusText.Text = "DIMRADIUS: выберите окружность"; }
-                        return true;
-                    }
-                    if (_editRefEntity is CircleEntity circle)
-                    {
-                        _history.Execute(new AddEntityCommand(_document,
-                            new DimRadiusEntity(circle.Center, circle.Radius, point, _currentColor, _currentLayer), "Радиальный размер"));
-                        StatusText.Text = "Радиальный размер добавлен";
-                    }
-                    _editRefEntity = null;
-                    _currentCommand = "";
-                    DrawingCanvas.InvalidateVisual();
-                    return true;
                 case "INSERTBLOCK":
                     if (_pendingBlockInsert != null)
                     {
@@ -3026,8 +2985,6 @@ namespace KengaCAD
             if (e.Key == Key.Escape)
             {
                 _currentCommand = "";
-                _editRefEntity = null;
-                _dimPoints.Clear();
                 _pendingBlockInsert = null;
                 _activeCommand?.OnCancel();
                 _activeCommand = null;

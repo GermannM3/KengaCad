@@ -506,6 +506,67 @@ public class ExtendCommand : InteractiveCommand
     }
 }
 
+/// <summary>Линейный размер: первая точка, вторая точка, положение размерной линии.</summary>
+public class DimLinearCommand : InteractiveCommand
+{
+    public DimLinearCommand(CommandContext ctx) : base(ctx, "DIMLINEAR") { }
+
+    public override string Prompt => _points.Count switch
+    {
+        0 => "DIMLINEAR: укажите первую точку",
+        1 => "DIMLINEAR: укажите вторую точку",
+        _ => "DIMLINEAR: укажите положение размерной линии"
+    };
+
+    public override bool OnPoint(Point2D point)
+    {
+        _points.Add(point);
+        if (_points.Count < 3) return true;
+
+        Context.AddEntity(new DimLinearEntity(_points[0], _points[1], _points[2],
+            Context.Color, Context.Layer), "Линейный размер");
+        _points.Clear();
+        IsFinished = true;
+        LastMessage = "Линейный размер добавлен";
+        return true;
+    }
+}
+
+/// <summary>Радиальный размер: окружность, затем положение выноски.</summary>
+public class DimRadiusCommand : InteractiveCommand
+{
+    private CircleEntity? _circle;
+
+    public DimRadiusCommand(CommandContext ctx) : base(ctx, "DIMRADIUS") { }
+
+    public override string Prompt => _circle == null
+        ? "DIMRADIUS: выберите окружность"
+        : "DIMRADIUS: укажите положение выноски";
+
+    public override bool OnPoint(Point2D point)
+    {
+        if (_circle == null)
+        {
+            _circle = Context.HitTest?.Invoke(point) as CircleEntity;
+            if (_circle == null) { LastMessage = "DIMRADIUS: выберите окружность"; return false; }
+            return true;
+        }
+
+        Context.AddEntity(new DimRadiusEntity(_circle.Center, _circle.Radius, point,
+            Context.Color, Context.Layer), "Радиальный размер");
+        _circle = null;
+        IsFinished = true;
+        LastMessage = "Радиальный размер добавлен";
+        return true;
+    }
+
+    public override void OnCancel()
+    {
+        _circle = null;
+        base.OnCancel();
+    }
+}
+
 /// <summary>
 /// Скругление двух линий: первая линия, вторая линия, точка радиуса
 /// (радиус = расстояние от точки до угла пересечения линий).

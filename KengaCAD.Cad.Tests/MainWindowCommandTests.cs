@@ -243,6 +243,45 @@ public class MainWindowCommandTests
     }
 
     [Fact]
+    public void CommandLineDimLinearCreatesDimension()
+    {
+        Run(() =>
+        {
+            var w = CreateWindow();
+            try
+            {
+                var entities = Field<EntityCollection>(w, "_entities");
+
+                Call(w, "ProcessCommand", "DIMLINEAR 0,0 100,0 50,20");
+
+                var dim = Assert.IsType<DimLinearEntity>(Assert.Single(entities));
+                Assert.Equal(100, dim.Distance);
+                return 0;
+            }
+            finally { w.Close(); }
+        });
+    }
+
+    [Fact]
+    public void RibbonEditCommandStartsCoreCommand()
+    {
+        Run(() =>
+        {
+            var w = CreateWindow();
+            try
+            {
+                Call(w, "SetCurrentCommand", "ROTATE");
+
+                var active = Field<InteractiveCommand?>(w, "_activeCommand");
+                Assert.NotNull(active);
+                Assert.IsType<RotateCommand>(active);
+                return 0;
+            }
+            finally { w.Close(); }
+        });
+    }
+
+    [Fact]
     public void EscapeCancelsActiveCommand()
     {
         Run(() =>

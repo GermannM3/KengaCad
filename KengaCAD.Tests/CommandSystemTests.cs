@@ -589,4 +589,86 @@ public class CommandSystemTests
             Assert.NotNull(request.Command);
         }
     }
+
+    // ---------- размерные команды ----------
+
+    [Fact]
+    public void DimLinearCommandNeedsThreePoints()
+    {
+        var (doc, history, ctx) = Ctx();
+        var dim = new DimLinearCommand(ctx);
+
+        Assert.True(dim.OnPoint(new Point2D(0, 0)));
+        Assert.True(dim.OnPoint(new Point2D(100, 0)));
+        Assert.False(dim.IsFinished);
+        Assert.True(dim.OnPoint(new Point2D(50, 20)));
+
+        var created = Assert.IsType<DimLinearEntity>(Assert.Single(doc.Entities));
+        Assert.Equal(0, created.P1.X);
+        Assert.Equal(100, created.P2.X);
+        Assert.Equal(20, created.DimLinePoint.Y);
+        Assert.True(history.CanUndo);
+    }
+
+    [Fact]
+    public void DimLinearFromCommandLine()
+    {
+        var (doc, _, ctx) = Ctx();
+        var processor = new CommandProcessor();
+
+        var result = processor.Process("DIMLINEAR 0,0 100,0 50,20", ctx);
+
+        Assert.Equal(CommandOutcome.Done, result.Outcome);
+        Assert.IsType<DimLinearEntity>(Assert.Single(doc.Entities));
+    }
+
+    [Fact]
+    public void DimRadiusCommandPicksCircleThenPosition()
+    {
+        var (doc, history, ctx) = Ctx();
+        var circle = new CircleEntity(new Point2D(0, 0), 50,
+            CadColor.FromRgb(255, 255, 255), "0");
+        doc.Entities.Add(circle);
+
+        ctx.HitTest = point => point.DistanceTo(new Point2D(0, 0)) < 60 ? circle : null;
+
+        var dim = new DimRadiusCommand(ctx);
+        Assert.True(dim.OnPoint(new Point2D(10, 10)));   // окружность
+        Assert.True(dim.OnPoint(new Point2D(60, 60)));   // выноска
+
+        var created = Assert.IsType<DimRadiusEntity>(doc.Entities[1]);
+        Assert.Equal(50, created.Radius);
+        Assert.Equal("Радиальный размер добавлен", dim.LastMessage);
+        Assert.True(history.CanUndo);
+    }
+
+    [Fact]
+    public void DimRadiusCommandRejectsNonCircle()
+    {
+        var (doc, _, ctx) = Ctx();
+        var line = new LineEntity(new Point2D(0, 0), new Point2D(10, 0),
+            CadColor.FromRgb(255, 255, 255), "0");
+        doc.Entities.Add(line);
+
+        ctx.HitTest = _ => line;
+
+        var dim = new DimRadiusCommand(ctx);
+        Assert.False(dim.OnPoint(new Point2D(5, 0)));
+        Assert.Contains("окружность", dim.LastMessage);
+        Assert.Equal(1, doc.Entities.Count);
+    }
+
+    [Fact]
+    public void TextCommandFromCoreCreatesText()
+    {
+        var (doc, history, ctx) = Ctx();
+        var text = new TextCommand(ctx);
+
+        text.OnPoint(new Point2D(10, 10));
+        text.OnText("Размер");
+
+        var created = Assert.IsType<TextEntity>(Assert.Single(doc.Entities));
+        Assert.Equal("Размер", created.Text);
+        Assert.True(history.CanUndo);
+    }
 }
