@@ -111,6 +111,9 @@
                             <Button Style="{StaticResource RibbonButtonStyle}" 
                                     Click="RibbonCommand_Click" Tag="STRETCH" Content="Растянуть"
                                     ToolTip="STRETCH - Растягивание вершин в рамке (S)"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}" 
+                                    Click="RibbonCommand_Click" Tag="ARRAY" Content="Массив"
+                                    ToolTip="ARRAY - Прямоугольный массив: строки столбцы шагX шагY (AR)"/>
                         </StackPanel>
                     </Border>
                     

@@ -1292,7 +1292,7 @@ namespace KengaCAD
             if (cmd == "CALIBTCP") { CalibrateTool(); return; }
             if (cmd == "INSERTBLOCK") { BeginInsertBlock(); return; }
             if (cmd == "TEXT" || cmd == "DIMLINEAR" || cmd == "DIMRADIUS") { SetCurrentCommand(cmd); return; }
-            if (cmd == "ROTATE" || cmd == "SCALE" || cmd == "MIRROR" || cmd == "TRIM" || cmd == "EXTEND" || cmd == "FILLET" || cmd == "OFFSET" || cmd == "CHAMFER" || cmd == "STRETCH") { SetCurrentCommand(cmd); return; }
+            if (cmd == "ROTATE" || cmd == "SCALE" || cmd == "MIRROR" || cmd == "TRIM" || cmd == "EXTEND" || cmd == "FILLET" || cmd == "OFFSET" || cmd == "CHAMFER" || cmd == "STRETCH" || cmd == "ARRAY") { SetCurrentCommand(cmd); return; }
             SetCurrentCommand(cmd);
         }
 
@@ -1671,7 +1671,7 @@ namespace KengaCAD
                 or "POLYLINE" or "PL" or "RECTANGLE" or "REC"
                 or "ROTATE" or "RO" or "SCALE" or "SC" or "MIRROR" or "MI"
                 or "TRIM" or "TR" or "EXTEND" or "EX" or "FILLET" or "F"
-                or "OFFSET" or "O" or "CHAMFER" or "CHA" or "STRETCH" or "S"
+                or "OFFSET" or "O" or "CHAMFER" or "CHA" or "STRETCH" or "S" or "ARRAY" or "AR"
                 or "TEXT" or "T" or "DIMLINEAR" or "DIM" or "DIMRADIUS" or "DR")
             {
                 StartInteractiveCommand(cmd);
@@ -1696,6 +1696,7 @@ namespace KengaCAD
                 "OFFSET" => "OFFSET: выберите объект",
                 "CHAMFER" => "CHAMFER: выберите первую линию",
                 "STRETCH" => "STRETCH: укажите первый угол рамки",
+                "ARRAY" => "ARRAY: выделите объекты и введите через командную строку: строки столбцы шагX шагY",
                 "LAYERNEW" => "Создание нового слоя",
                 "LAYERVISIBLE" => "Скрыть/показать текущий слой",
                 "LAYERFREEZE" => "Заморозить/разморозить текущий слой",
@@ -1734,7 +1735,7 @@ namespace KengaCAD
         private static bool Is2DDraftingCommand(string cmd) =>
             cmd is "LINE" or "CIRCLE" or "ARC" or "POLYLINE" or "RECTANGLE"
                 or "MOVE" or "COPY" or "ROTATE" or "SCALE" or "MIRROR"
-                or "TRIM" or "EXTEND" or "FILLET" or "OFFSET" or "CHAMFER" or "STRETCH" or "TEXT" or "DIMLINEAR"
+                or "TRIM" or "EXTEND" or "FILLET" or "OFFSET" or "CHAMFER" or "STRETCH" or "ARRAY" or "TEXT" or "DIMLINEAR"
                 or "DIMRADIUS" or "CREATEBLOCK" or "INSERTBLOCK" or "PAN"
                 or "ZOOMIN" or "ZOOMOUT" or "ZOOMEXTENTS";
 
@@ -3172,6 +3173,34 @@ namespace KengaCAD
         {
             if (e.Key == Key.Enter)
             {
+                // Команда с числовыми параметрами (ARRAY): числа вводятся через
+                // командную строку, пока команда не завершится.
+                if (_activeCommand != null && _activeCommand.AcceptsNumbers)
+                {
+                    var numbers = CommandPoints.ParseNumbers(CommandLine.Text);
+                    if (numbers == null || numbers.Count == 0)
+                    {
+                        StatusText.Text = _activeCommand.LastMessage ?? _activeCommand.Prompt;
+                        CommandLine.Clear();
+                        return;
+                    }
+                    foreach (var number in numbers)
+                    {
+                        if (_activeCommand.IsFinished) break;
+                        if (!_activeCommand.OnNumber(number))
+                        {
+                            StatusText.Text = _activeCommand.LastMessage ?? _activeCommand.Prompt;
+                            CommandLine.Clear();
+                            return;
+                        }
+                    }
+                    if (_activeCommand.IsFinished)
+                        FinishActiveCommand(_activeCommand.LastMessage);
+                    else
+                        StatusText.Text = _activeCommand.LastMessage ?? _activeCommand.Prompt;
+                    CommandLine.Clear();
+                    return;
+                }
                 // Enter в командной строке: если идёт полилиния — закончить её,
                 // иначе разобрать введённую команду.
                 if (_activeCommand != null && _activeCommand.Points.Count >= 2)

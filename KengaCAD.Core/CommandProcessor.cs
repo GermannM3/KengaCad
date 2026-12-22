@@ -75,33 +75,55 @@ public class CommandProcessor
 
             case CommandKind.Interactive:
             {
-                var points = CommandPoints.Parse(request.Arguments);
-                if (points == null)
-                    return new CommandResult(CommandOutcome.NoEffect,
-                        $"{request.Name}: не удалось разобрать точки «{request.Arguments}»");
-
-                int before = context.Document.Entities.Count;
                 var command = request.Command!;
-                foreach (var point in points)
-                {
-                    if (command.IsFinished) break;
-                    if (!command.OnPoint(point))
-                        return new CommandResult(CommandOutcome.NoEffect,
-                            $"{request.Name}: точка не принята");
-                }
+                int before = context.Document.Entities.Count;
 
-                // Enter: для полилинии это «закончить», для остальных — добить минимум.
-                if (!command.IsFinished)
+                if (command.AcceptsNumbers)
                 {
-                    command.OnEnter();
-                    if (!command.IsFinished && points.Count == 0)
-                        return new CommandResult(CommandOutcome.NeedsMorePoints, command.Prompt);
+                    var numbers = CommandPoints.ParseNumbers(request.Arguments);
+                    if (numbers == null)
+                        return new CommandResult(CommandOutcome.NoEffect,
+                            $"{request.Name}: не удалось разобрать числа «{request.Arguments}»");
+
+                    foreach (var number in numbers)
+                    {
+                        if (command.IsFinished) break;
+                        if (!command.OnNumber(number))
+                            return new CommandResult(CommandOutcome.NoEffect,
+                                command.LastMessage ?? $"{request.Name}: число не принято");
+                    }
+                    if (!command.IsFinished)
+                        return new CommandResult(CommandOutcome.NeedsMorePoints,
+                            command.LastMessage ?? command.Prompt);
+                }
+                else
+                {
+                    var points = CommandPoints.Parse(request.Arguments);
+                    if (points == null)
+                        return new CommandResult(CommandOutcome.NoEffect,
+                            $"{request.Name}: не удалось разобрать точки «{request.Arguments}»");
+
+                    foreach (var point in points)
+                    {
+                        if (command.IsFinished) break;
+                        if (!command.OnPoint(point))
+                            return new CommandResult(CommandOutcome.NoEffect,
+                                $"{request.Name}: точка не принята");
+                    }
+
+                    // Enter: для полилинии это «закончить», для остальных — добить минимум.
+                    if (!command.IsFinished)
+                    {
+                        command.OnEnter();
+                        if (!command.IsFinished && points.Count == 0)
+                            return new CommandResult(CommandOutcome.NeedsMorePoints, command.Prompt);
+                    }
                 }
 
                 int added = context.Document.Entities.Count - before;
                 if (added == 0)
                     return new CommandResult(CommandOutcome.NoEffect,
-                        $"{request.Name}: объект не создан");
+                        command.LastMessage ?? $"{request.Name}: объект не создан");
                 return new CommandResult(CommandOutcome.Done,
                     $"{request.Name}: добавлено объектов {added}", added);
             }

@@ -501,6 +501,31 @@ public static class CadGeometry
         return changed;
     }
 
+    /// <summary>
+    /// Прямоугольный массив (ARRAY): копии сущности по сетке
+    /// <paramref name="rows"/> × <paramref name="columns"/> с шагом
+    /// (<paramref name="dx"/>, <paramref name="dy"/>). Исходная сущность остаётся
+    /// на месте, возвращаются только копии (без неё самой).
+    /// </summary>
+    public static List<CadEntity> ArrayEntity(CadEntity entity, int rows, int columns, double dx, double dy)
+    {
+        var result = new List<CadEntity>();
+        if (rows < 1) rows = 1;
+        if (columns < 1) columns = 1;
+        for (int r = 0; r < rows; r++)
+        {
+            for (int c = 0; c < columns; c++)
+            {
+                if (r == 0 && c == 0) continue;   // позиция оригинала
+                var copy = entity.Clone();
+                copy.Id = EntityId.NewId();
+                MoveEntity(copy, new Point2D(c * dx, r * dy));
+                result.Add(copy);
+            }
+        }
+        return result;
+    }
+
     public static List<CadEntity> InstantiateBlock(CadBlockDefinition block, Point2D insertPoint)
     {
         var delta = new Point2D(insertPoint.X - block.BasePoint.X, insertPoint.Y - block.BasePoint.Y);

@@ -91,6 +91,12 @@ public abstract class InteractiveCommand
     /// <summary>Число из командной строки (например радиус FILLET).</summary>
     public virtual bool OnNumber(double value) => false;
 
+    /// <summary>
+    /// Команда принимает числа, а не точки (ARRAY: строки, столбцы, шаг X, шаг Y).
+    /// Тогда <see cref="CommandProcessor"/> подаёт аргументы через <see cref="OnNumber"/>.
+    /// </summary>
+    public virtual bool AcceptsNumbers => false;
+
     /// <summary>Точки, поставленные в этой команде (для превью).</summary>
     protected readonly List<Point2D> _points = new();
 }
@@ -751,6 +757,116 @@ public class StretchCommand : InteractiveCommand
 }
 
 /// <summary>
+/// Прямоугольный массив (ARRAY): выделенные объекты копируются по сетке.
+/// Параметры — четыре числа: строки, столбцы, шаг X, шаг Y (в командной строке
+/// `ARRAY 2 3 50 0`). Объект-источник можно также указать кликом, если ничего
+/// не выделено.
+/// </summary>
+public class ArrayCommand : InteractiveCommand
+{
+    private int _rows;
+    private int _columns;
+    private double _dx;
+    private double _dy;
+    private int _stage;
+
+    public ArrayCommand(CommandContext ctx) : base(ctx, "ARRAY") { }
+
+    public override bool AcceptsNumbers => true;
+
+    public override string Prompt => _stage switch
+    {
+        0 => "ARRAY: число строк",
+        1 => "ARRAY: число столбцов",
+        2 => "ARRAY: шаг по X",
+        _ => "ARRAY: шаг по Y"
+    };
+
+    public override bool OnPoint(Point2D point)
+    {
+        // Клик по объекту, когда ничего не выделено, выбирает источник массива.
+        if (Context.Selected.Count > 0)
+        {
+            LastMessage = "ARRAY: введите число строк";
+            return true;
+        }
+        var hit = Context.HitTest?.Invoke(point);
+        if (hit == null) { LastMessage = "ARRAY: объект не найден"; return false; }
+        hit.IsSelected = true;
+        LastMessage = "ARRAY: введите число строк";
+        return true;
+    }
+
+    public override bool OnNumber(double value)
+    {
+        switch (_stage)
+        {
+            case 0:
+                if (value < 1 || value > 1000) { LastMessage = "ARRAY: число строк от 1 до 1000"; return false; }
+                _rows = (int)Math.Round(value);
+                _stage++;
+                return true;
+            case 1:
+                if (value < 1 || value > 1000) { LastMessage = "ARRAY: число столбцов от 1 до 1000"; return false; }
+                _columns = (int)Math.Round(value);
+                _stage++;
+                return true;
+            case 2:
+                _dx = value;
+                _stage++;
+                return true;
+            default:
+                _dy = value;
+                _stage++;
+                return Apply();
+        }
+    }
+
+    /// <summary>Создать копии по сетке для выделенных объектов.</summary>
+    public bool Apply()
+    {
+        var targets = Context.Selected;
+        if (targets.Count == 0)
+        {
+            LastMessage = "Выделите объекты для массива";
+            IsFinished = true;
+            return false;
+        }
+        if (_rows < 1 || _columns < 1 || _rows * _columns <= 1)
+        {
+            LastMessage = "ARRAY: массив из одного элемента не создаётся";
+            IsFinished = true;
+            return false;
+        }
+
+        var batch = new CompositeCommand(Context.Document, "Массив");
+        int added = 0;
+        foreach (var entity in targets)
+        {
+            foreach (var copy in CadGeometry.ArrayEntity(entity, _rows, _columns, _dx, _dy))
+            {
+                batch.Add(new AddEntityCommand(Context.Document, copy, "Массив"));
+                added++;
+            }
+        }
+        Context.Execute(batch);
+        LastMessage = $"Массив {_rows}×{_columns}: добавлено объектов {added}";
+        IsFinished = true;
+        return added > 0;
+    }
+
+    public override void OnCancel()
+    {
+        _stage = 0;
+        _rows = 0;
+        _columns = 0;
+        _dx = 0;
+        _dy = 0;
+        base.OnCancel();
+    }
+}
+
+/// <summary>
 /// Фаска (CHAMFER): первая линия, вторая линия, точка отступа от угла.
 /// Обе линии укорачиваются, между ними появляется отрезок фаски.
 /// </summary>
@@ -850,4 +966,29 @@ public static class CommandPoints
     /// <summary>Разобрать одно число.</summary>
     public static bool TryNumber(string? text, out double value) =>
         double.TryParse(text?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+
+    /// <summary>
+    /// Разобрать строку чисел для команд, которые не работают с точками
+    /// (ARRAY: `2 3 50 0`). Пустая строка → пустой список; любое нечисловое
+    /// слово → null.
+    /// </summary>
+    public static List<double>? ParseNumbers(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return new List<double>();
+
+        var tokens = text
+            .Replace(',', '.')
+            .Split(new[] { ';', '\t', ' ' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(t => t.Trim())
+            .ToList();
+
+        var numbers = new List<double>();
+        foreach (var token in tokens)
+        {
+            if (!double.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+                return null;
+            numbers.Add(value);
+        }
+        return numbers;
+    }
 }
