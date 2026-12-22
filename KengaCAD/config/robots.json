@@ -303,6 +303,11 @@
         [0, 80, 0, 0]
       ],
       "joint_limits": [[-170, 170], [-90, 155], [-85, 160], [-200, 200], [-150, 150], [-455, 455]],
+      "joint_speed_dps": [375, 315, 410, 550, 550, 1000],
+      "joint_speed_note": "°/с по осям S,L,U,R,B,T — Yaskawa GP7, официальный сайт yaskawa.co.th (S 375, L 315, U 410, R/B 550, T 1000).",
+      "repeatability_mm": 0.01,
+      "mass_kg": 37,
+      "spec_source": "https://www.yaskawa.co.th/products/products-robotic-motoman-robot/gp/gp7-robot",
       "max_reach_mm": 927,
       "payload_kg": 7
     },
@@ -322,8 +327,11 @@
         [0, 100, 0, 0]
       ],
       "joint_limits": [[-180, 180], [-105, 155], [-86, 160], [-200, 200], [-150, 150], [-455, 455]],
-      "joint_speed_dps": [210, 210, 265, 420, 700, 0],
-      "joint_speed_note": "°/с по осям S,L,U,R,T — Yaskawa GP25 (S/L 210, U 265, R 420, T 700). Шестая ось B: паспортное значение не подтверждено, оставлено 0 = неизвестно, оценка времени по оси B не ограничивается. Ускорения осей не заданы намеренно.",
+      "joint_speed_dps": [210, 210, 265, 420, 420, 885],
+      "joint_speed_note": "°/с по осям S,L,U,R,B,T — Yaskawa GP25, официальный сайт yaskawa.co.th (S/L 210, U 265, R/B 420, T 885). Ускорения осей не заданы намеренно (в даташите не нормизуются как °/с²).",
+      "repeatability_mm": 0.02,
+      "mass_kg": 250,
+      "spec_source": "https://www.yaskawa.co.th/products/products-robotic-motoman-robot/gp/gp25-robot",
       "max_reach_mm": 1730,
       "payload_kg": 25,
       "link_meshes": [
@@ -351,6 +359,11 @@
         [0, 100, 0, 0]
       ],
       "joint_limits": [[-180, 180], [-90, 155], [-85, 160], [-200, 200], [-150, 150], [-455, 455]],
+      "joint_speed_dps": [180, 178, 178, 250, 250, 360],
+      "joint_speed_note": "°/с по осям S,L,U,R,B,T — Yaskawa GP50, официальный сайт yaskawa.co.th (S 180, L/U 178, R/B 250, T 360).",
+      "repeatability_mm": 0.03,
+      "mass_kg": 570,
+      "spec_source": "https://www.yaskawa.co.th/products/products-robotic-motoman-robot/gp/gp50-robot",
       "max_reach_mm": 2061,
       "payload_kg": 50
     },
@@ -369,6 +382,11 @@
         [0, 190, 0, 0]
       ],
       "joint_limits": [[-180, 180], [-75, 115], [-64, 196], [-200, 200], [-150, 150], [-455, 455]],
+      "joint_speed_dps": [125, 115, 125, 182, 175, 265],
+      "joint_speed_note": "°/с по осям S,L,U,R,B,T — Yaskawa GP180, официальный сайт yaskawa.co.th (S/U 125, L 115, R 182, B 175, T 265).",
+      "repeatability_mm": 0.05,
+      "mass_kg": 1020,
+      "spec_source": "https://www.yaskawa.co.th/products/products-robotic-motoman-robot/gp/gp180-robot",
       "max_reach_mm": 2702,
       "payload_kg": 180
     },

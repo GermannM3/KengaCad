@@ -156,14 +156,33 @@ public class JointLimitCycleTimeTests
         // Парсер не должен молча терять паспортные скорости, иначе вся оценка joint-space мертва.
         var gp25 = RobotLibrary.FindById("yaskawa_gp25");
         Assert.NotNull(gp25);
+        // Официальные данные yaskawa.co.th: S 210, L 210, U 265, R 420, B 420, T 885 °/с.
         Assert.Equal(210, gp25!.JointMaxSpeedDegS[0]);
-        Assert.Equal(700, gp25.JointMaxSpeedDegS[4]);
-        // Шестая ось B: паспортных данных нет → ноль, а не подделанное число.
-        Assert.Equal(0, gp25.JointMaxSpeedDegS[5]);
+        Assert.Equal(420, gp25.JointMaxSpeedDegS[4]);
+        Assert.Equal(885, gp25.JointMaxSpeedDegS[5]);
 
-        // Робот без секции joint_speed_dps остаётся с нулями (неизвестно), а не с заведёнными дефолтами.
+        // GP7 теперь тоже с паспортными скоростями (yaskawa.co.th).
         var gp7 = RobotLibrary.FindById("yaskawa_gp7");
         Assert.NotNull(gp7);
-        Assert.False(gp7!.HasJointSpeedLimits);
+        Assert.True(gp7!.HasJointSpeedLimits);
+        Assert.Equal(375, gp7.JointMaxSpeedDegS[0]);
+        Assert.Equal(1000, gp7.JointMaxSpeedDegS[5]);
+    }
+
+    [Fact]
+    public void RobotsJson_ParsesRepeatabilityAndMass()
+    {
+        // Паспортная повторяемость и масса должны доходить до модели (ISO 9283 / даташит).
+        var gp25 = RobotLibrary.FindById("yaskawa_gp25");
+        Assert.NotNull(gp25);
+        Assert.Equal(0.02, gp25!.RepeatabilityMm, 6);
+        Assert.Equal(250, gp25.MassKg, 6);
+
+        var gp180 = RobotLibrary.FindById("yaskawa_gp180");
+        Assert.NotNull(gp180);
+        Assert.Equal(0.05, gp180!.RepeatabilityMm, 6);
+        Assert.Equal(1020, gp180.MassKg, 6);
+        Assert.Equal(125, gp180.JointMaxSpeedDegS[0]);
+        Assert.Equal(265, gp180.JointMaxSpeedDegS[5]);
     }
 }

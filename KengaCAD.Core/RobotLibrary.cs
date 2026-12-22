@@ -28,8 +28,16 @@ namespace KengaCAD
         /// </summary>
         public double[] JointMaxSpeedDegS { get; set; } = new double[RobotKinematics.NumJoints];
 
-        /// <summary>Паспортные предельные угловые ускорения осей, °/с². Ноль = неизвестно.</summary>
+        /// <summary>
+        /// Паспортные предельные угловые ускорения осей, °/с². Ноль = неизвестно.
+        /// </summary>
         public double[] JointMaxAccelDegS2 { get; set; } = new double[RobotKinematics.NumJoints];
+
+        /// <summary>Паспортная повторяемость (ISO 9283), мм. Ноль = неизвестно.</summary>
+        public double RepeatabilityMm { get; set; }
+
+        /// <summary>Паспортная масса манипулятора, кг. Ноль = неизвестно.</summary>
+        public double MassKg { get; set; }
 
         /// <summary>Заданы ли вообще паспортные скорости хотя бы для одной оси.</summary>
         public bool HasJointSpeedLimits
@@ -126,6 +134,8 @@ namespace KengaCAD
                     var (jMin, jMax) = ParseJointLimits(item);
                     double reach = item.TryGetProperty("max_reach_mm", out var r) ? r.GetDouble() : 0;
                     double payload = item.TryGetProperty("payload_kg", out var p) ? p.GetDouble() : 0;
+                    double repeatability = item.TryGetProperty("repeatability_mm", out var rep) ? rep.GetDouble() : 0;
+                    double mass = item.TryGetProperty("mass_kg", out var massEl) ? massEl.GetDouble() : 0;
                     var (jSpeed, jAccel) = ParseJointDynamics(item);
                     string modelPath = item.TryGetProperty("path", out var mp) ? mp.GetString() ?? "" : "";
                     var linkMeshes = ParseLinkMeshes(item, mfr);
@@ -142,6 +152,8 @@ namespace KengaCAD
                         JointMax = jMax,
                         MaxReachMm = reach,
                         PayloadKg = payload,
+                        RepeatabilityMm = repeatability,
+                        MassKg = mass,
                         JointMaxSpeedDegS = jSpeed,
                         JointMaxAccelDegS2 = jAccel
                     });
