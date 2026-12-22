@@ -3,7 +3,17 @@ using System.Collections.Generic;
 
 namespace KengaCAD
 {
-    /// <summary>Точка траектории с координатами и ориентацией (Euler RPY).</summary>
+    /// <summary>Тип дуги для точки траектории (MOVC/MOVS в INFORM).</summary>
+    public enum TrajectoryArcKind
+    {
+        /// <summary>Обычная точка: MOVL/MOVJ.</summary>
+        None = 0,
+        /// <summary>Круговая интерполяция: три последовательные MOVC-строки = одна дуга.</summary>
+        Circular = 1,
+        /// <summary>Сплайн: последовательные MOVS-строки (парабола через точки).</summary>
+        Spline = 2
+    }
+
     public class TrajectoryPoint
     {
         public double X { get; set; }
@@ -12,6 +22,12 @@ namespace KengaCAD
         public double Rx { get; set; }
         public double Ry { get; set; }
         public double Rz { get; set; }
+
+        /// <summary>
+        /// Дуга точки: Circular → MOVC, Spline → MOVS (Yaskawa INFORM).
+        /// По умолчанию None — поведение как раньше (MOVL/MOVJ).
+        /// </summary>
+        public TrajectoryArcKind ArcKind { get; set; } = TrajectoryArcKind.None;
 
         /// <summary>Кватернион w,x,y,z для ABB RAPID.</summary>
         public (double Q1, double Q2, double Q3, double Q4) Quaternion

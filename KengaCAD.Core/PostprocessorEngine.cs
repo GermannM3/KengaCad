@@ -97,7 +97,14 @@ namespace KengaCAD
                     q1 = q.Q1,
                     q2 = q.Q2,
                     q3 = q.Q3,
-                    q4 = q.Q4
+                    q4 = q.Q4,
+                    // Тип дуги для INFORM: "circular" → MOVC, "spline" → MOVS, иначе MOVL.
+                    arc = pt.ArcKind switch
+                    {
+                        TrajectoryArcKind.Circular => "circular",
+                        TrajectoryArcKind.Spline => "spline",
+                        _ => "none"
+                    }
                 });
             }
             return list;

@@ -239,11 +239,18 @@ namespace KengaCAD
             return ExportYaskawaInformFallback(points, filePath, speedMmS, jobName, blendPercent, exactPoints);
         }
 
-        /// <summary>Строка движения INFORM для одной точки: MOVJ/MOVL с точной остановкой или зоной CNTn.</summary>
-        internal static string FormatYaskawaMotion(int index, bool isApproach, BlendDecision blend, double speedMmS)
+        /// <summary>Строка движения INFORM для одной точки: MOVJ/MOVL/MOVC/MOVS с точной остановкой или зоной CNTn.</summary>
+        internal static string FormatYaskawaMotion(int index, bool isApproach, BlendDecision blend, double speedMmS,
+            TrajectoryArcKind arcKind = TrajectoryArcKind.None)
         {
             if (isApproach)
                 return $"MOVJ C{index:D5} VJ=50.00";
+
+            // Дуга (MOVC) и сплайн (MOVS) не несут зоны CNT — по DX100 у них PL=/FINE=.
+            if (arcKind == TrajectoryArcKind.Circular)
+                return $"MOVC C{index:D5} V={speedMmS.ToString("F1", Inv)}";
+            if (arcKind == TrajectoryArcKind.Spline)
+                return $"MOVS C{index:D5} V={speedMmS.ToString("F1", Inv)}";
 
             string zone = blend.IsExact ? "FINE" : $"CNT{(int)Math.Round(blend.Value)}";
             return $"MOVL C{index:D5} V={speedMmS.ToString("F1", Inv)} {zone}";
@@ -278,8 +285,8 @@ namespace KengaCAD
             var blend = PathBlending.ForContour(points.Count, blendPercent, exactPoints);
             for (int i = 0; i < points.Count; i++)
             {
-                // Первая точка — MOVJ (подход), далее MOVL (как на пульте).
-                sb.AppendLine(FormatYaskawaMotion(i, i == 0, blend[i], speedMmS));
+                // Первая точка — MOVJ (подход), далее MOVL/MOVC/MOVS по типу точки.
+                sb.AppendLine(FormatYaskawaMotion(i, i == 0, blend[i], speedMmS, points[i].ArcKind));
             }
 
             sb.AppendLine("END");

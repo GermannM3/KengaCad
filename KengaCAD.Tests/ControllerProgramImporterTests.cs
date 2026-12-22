@@ -574,4 +574,75 @@ END
     {
         Assert.False(ControllerProgramImporter.TryParseInform("Z:\\no_such_file_98765.jbi", out _));
     }
+
+    [Fact]
+    public void ArcRoundTrip_MovcMovsExportThenImport()
+    {
+        // Траектория с дугой (MOVC) и сплайном (MOVS): экспорт → импорт → те же точки.
+        var pts = new List<TrajectoryPoint>
+        {
+            TrajectoryPoint.FromXyz(500, 0, 400),
+            new() { X = 600, Y = 100, Z = 300, ArcKind = TrajectoryArcKind.Circular },
+            new() { X = 700, Y = 0, Z = 400, ArcKind = TrajectoryArcKind.Circular },
+            new() { X = 800, Y = -100, Z = 300, ArcKind = TrajectoryArcKind.Spline },
+        };
+
+        string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(),
+            "kenga_arc_" + Guid.NewGuid().ToString("N") + ".jbi");
+        try
+        {
+            Assert.True(Postprocessors.ExportYaskawaInform(pts, path, 80, blendPercent: 20));
+            string text = System.IO.File.ReadAllText(path);
+            Assert.Contains("MOVC C00001", text);
+            Assert.Contains("MOVC C00002", text);
+            Assert.Contains("MOVS C00003", text);
+
+            Assert.True(ControllerProgramImporter.TryParse(path, out var program));
+            Assert.NotNull(program);
+            var ops = program!.Operations;
+            // Первая точка — MOVJ (подход), дальше MOVC/MOVC/MOVS.
+            Assert.Equal("MoveJ", ops[0].Type);
+            Assert.Equal("MoveC", ops[1].Type);
+            Assert.Equal(2, ops[1].WaypointIndex);
+            Assert.Equal("MoveC", ops[2].Type);
+            Assert.Equal(3, ops[2].WaypointIndex);
+            Assert.Equal("MoveS", ops[3].Type);
+            Assert.Equal(4, ops[3].WaypointIndex);
+            // У дуг нет зоны CNT.
+            Assert.Equal(-1, ops[1].ZonePercent, 6);
+            Assert.Equal(-1, ops[3].ZonePercent, 6);
+        }
+        finally { try { System.IO.File.Delete(path); } catch { } }
+    }
+
+    [Fact]
+    public void OldFormatJbi_MovcMovsParsed()
+    {
+        const string text = """
+/JOB
+//NAME ARC_JOB
+//POS
+C00000=1,2,3,0,0,0
+C00001=4,5,6,0,0,0
+C00002=7,8,9,0,0,0
+//INST
+MOVJ C00000 VJ=50.00
+MOVC C00001 V=60.0
+MOVC C00002 V=60.0
+END
+/END
+""";
+        string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(),
+            "kenga_oldarc_" + Guid.NewGuid().ToString("N") + ".jbi");
+        try
+        {
+            System.IO.File.WriteAllText(path, text);
+            Assert.True(ControllerProgramImporter.TryParseInform(path, out var program));
+            var ops = program!.Operations;
+            Assert.Equal("MoveJ", ops[0].Type);
+            Assert.Equal("MoveC", ops[1].Type);
+            Assert.Equal("MoveC", ops[2].Type);
+        }
+        finally { try { System.IO.File.Delete(path); } catch { } }
+    }
 }

@@ -60,7 +60,7 @@ public static class InformImporter
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private static readonly Regex MotionRegex = new(
-        @"^(?<kind>MOVJ|MOVL)\s+(?<point>C\d+)(?<rest>.*)$",
+        @"^(?<kind>MOVJ|MOVL|MOVC|MOVS)\s+(?<point>C\d+)(?<rest>.*)$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private static readonly Regex SpeedRegex = new(@"V=(?<v>\d+(?:\.\d+)?)", RegexOptions.Compiled);

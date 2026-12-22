@@ -459,12 +459,20 @@ public static class ControllerProgramImporter
             {
                 case "MOVJ":
                 case "MOVL":
+                case "MOVC":
+                case "MOVS":
                 {
                     if (inst.PointIndex == null) break;
                     ops.Add(new ProgramOperation
                     {
                         Index = ops.Count + 1,
-                        Type = inst.Kind == "MOVJ" ? "MoveJ" : "MoveL",
+                        Type = inst.Kind switch
+                        {
+                            "MOVJ" => "MoveJ",
+                            "MOVC" => "MoveC",
+                            "MOVS" => "MoveS",
+                            _ => "MoveL"
+                        },
                         WaypointIndex = inst.PointIndex.Value + 1,   // C0 → точка 1
                         Speed = inst.Speed ?? 100,
                         ZonePercent = ZonePercent(inst.Zone)
@@ -556,7 +564,7 @@ public static class ControllerProgramImporter
             string line = rawLine.Trim();
             if (line.Length == 0) continue;
 
-            var mv = Regex.Match(line, @"^(?<kind>MOVJ|MOVL)\s+C(?<c>\d+)(?<rest>.*)$", RegexOptions.IgnoreCase);
+            var mv = Regex.Match(line, @"^(?<kind>MOVJ|MOVL|MOVC|MOVS)\s+C(?<c>\d+)(?<rest>.*)$", RegexOptions.IgnoreCase);
             if (mv.Success)
             {
                 int cnum = int.Parse(mv.Groups["c"].Value, Inv);
@@ -567,9 +575,10 @@ public static class ControllerProgramImporter
                 if (vm.Success && double.TryParse(vm.Groups["v"].Value, NumberStyles.Float, Inv, out var sv)) speed = sv;
 
                 bool isMovJ = mv.Groups["kind"].Value.Equals("MOVJ", StringComparison.OrdinalIgnoreCase);
-                // Yaskawa: зона — FINE или CNTn; у MOVJ зоны нет.
+                // Yaskawa: зона — FINE или CNTn; у MOVJ и дуг (MOVC/MOVS) зон нет.
                 double yZone = -1;
-                if (!isMovJ)
+                if (!isMovJ && !mv.Groups["kind"].Value.Equals("MOVC", StringComparison.OrdinalIgnoreCase) &&
+                    !mv.Groups["kind"].Value.Equals("MOVS", StringComparison.OrdinalIgnoreCase))
                 {
                     var zm = Regex.Match(line, @"\b(?<z>CNT\d+|FINE)\b", RegexOptions.IgnoreCase);
                     if (zm.Success)
@@ -582,7 +591,13 @@ public static class ControllerProgramImporter
                 ops.Add(new ProgramOperation
                 {
                     Index = ops.Count + 1,
-                    Type = mv.Groups["kind"].Value.Equals("MOVJ", StringComparison.OrdinalIgnoreCase) ? "MoveJ" : "MoveL",
+                    Type = mv.Groups["kind"].Value.ToUpperInvariant() switch
+                    {
+                        "MOVJ" => "MoveJ",
+                        "MOVC" => "MoveC",
+                        "MOVS" => "MoveS",
+                        _ => "MoveL"
+                    },
                     WaypointIndex = wpIndex,
                     Speed = speed > 0 ? speed : 100,
                     ZonePercent = yZone
