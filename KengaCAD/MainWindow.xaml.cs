@@ -69,11 +69,8 @@ namespace KengaCAD
         private bool _panning;
         private System.Windows.Point _panStart;
 
-        // MOVE/COPY: базовая точка
-        private bool _editBaseSet;
-        private Point2D _editBasePoint;
+        // DIMRADIUS: выбранная окружность (остальные режимы правки — в командах ядра)
         private CadEntity? _editRefEntity;
-        private CadEntity? _editRefEntity2;
         private readonly List<Point2D> _dimPoints = new();
         private List<CadBlockDefinition> _blocks => _document.Blocks;
         private CadBlockDefinition? _pendingBlockInsert;
@@ -166,6 +163,7 @@ namespace KengaCAD
             _commandRegistry = CommandProcessor.DefaultRegistry();
             _commandProcessor = new CommandProcessor(_commandRegistry);
             _commandContext = new CommandContext(_document, _history);
+            _commandContext.HitTest = HitEntity;
             InitializeComponent();
             _drawingCanvas = new SKElement();
             _drawingCanvas.HorizontalAlignment = HorizontalAlignment.Stretch;
@@ -1578,16 +1576,16 @@ namespace KengaCAD
             // Предыдущую команду сбрасываем: незавершённые точки её уже не касаются.
             _activeCommand?.OnCancel();
             _activeCommand = null;
-            _editBaseSet = false;
             _editRefEntity = null;
-            _editRefEntity2 = null;
             _dimPoints.Clear();
             _currentCommand = cmd;
 
-            // Рисующие команды (LINE/CIRCLE/ARC/POLYLINE/RECTANGLE) ведёт ядро:
-            // точки с холста идут в интерактивную команду, статус берёт у неё же.
+            // Рисующие и редактирующие команды ведёт ядро: точки с холста идут
+            // в интерактивную команду, статус берёт у неё же.
             if (cmd is "LINE" or "L" or "CIRCLE" or "C" or "ARC" or "A"
-                or "POLYLINE" or "PL" or "RECTANGLE" or "REC")
+                or "POLYLINE" or "PL" or "RECTANGLE" or "REC"
+                or "ROTATE" or "RO" or "SCALE" or "SC" or "MIRROR" or "MI"
+                or "TRIM" or "TR" or "EXTEND" or "EX" or "FILLET" or "F")
             {
                 StartInteractiveCommand(cmd);
                 return;
@@ -2786,14 +2784,11 @@ namespace KengaCAD
             {
                 if (_activeCommand == null) StartInteractiveCommand(cmd);
                 bool moved = _activeCommand!.OnPoint(point);
-                StatusText.Text = moved
-                    ? (_activeCommand.IsFinished
-                        ? (cmd == "MOVE" ? "Перемещение завершено" : "Копирование завершено")
-                        : _activeCommand.Prompt)
-                    : "Выделите объекты (клик по объекту или рамкой).";
-                if (_activeCommand.IsFinished) EndActiveCommand();
+                if (_activeCommand.IsFinished)
+                    FinishActiveCommand(_activeCommand.LastMessage);
+                else
+                    StatusText.Text = moved ? _activeCommand.Prompt : "Выделите объекты (клик по объекту или рамкой).";
                 DrawingCanvas.InvalidateVisual();
-                SyncScene3D();
                 return;
             }
 
@@ -2803,17 +2798,14 @@ namespace KengaCAD
                 return;
             }
 
-            if (TryHandleEditCommand(cmd, point))
-                return;
-
-            // Рисующие команды (LINE, CIRCLE, RECTANGLE, POLYLINE, ARC): точки — в команду ядра.
+            // Команды ядра (LINE, CIRCLE, ROTATE, TRIM, ...): точки — в активную команду.
             if (_activeCommand != null)
             {
                 // Двойной клик на полилинии — закончить.
                 if (cmd == "POLYLINE" && e.ClickCount == 2 && _activeCommand.Points.Count >= 2)
                 {
                     _activeCommand.OnEnter();
-                    FinishActiveCommand();
+                    FinishActiveCommand(_activeCommand.LastMessage);
                     DrawingCanvas.InvalidateVisual();
                     return;
                 }
@@ -2821,7 +2813,7 @@ namespace KengaCAD
                 bool accepted = _activeCommand.OnPoint(point);
                 if (_activeCommand.IsFinished)
                 {
-                    FinishActiveCommand();
+                    FinishActiveCommand(_activeCommand.LastMessage);
                 }
                 else
                 {
@@ -2831,16 +2823,19 @@ namespace KengaCAD
                 return;
             }
 
+            if (TryHandleEditCommand(cmd, point))
+                return;
+
             _isDrawing = true;
             _startPoint = point;
         }
 
         /// <summary>Завершить активную команду: обновить холст, сцену и статус.</summary>
-        private void FinishActiveCommand()
+        private void FinishActiveCommand(string? message = null)
         {
             _document.IsDirty = true;
             EndActiveCommand();
-            StatusText.Text = "Готово";
+            StatusText.Text = string.IsNullOrWhiteSpace(message) ? "Готово" : message;
             DrawingCanvas.InvalidateVisual();
             SyncScene3D();
         }
@@ -2937,146 +2932,10 @@ namespace KengaCAD
 
         private bool TryHandleEditCommand(string cmd, Point2D point)
         {
+            // ROTATE/SCALE/MIRROR/TRIM/EXTEND/FILLET переехали в команды ядра
+            // (Commands.cs) и запускаются через StartInteractiveCommand.
             switch (cmd)
             {
-                case "ROTATE":
-                {
-                    var selected = _entities.Where(x => x.IsSelected).ToList();
-                    if (selected.Count == 0) { SelectObject(point); return true; }
-                    if (!_editBaseSet)
-                    {
-                        _editBasePoint = point;
-                        _editBaseSet = true;
-                        StatusText.Text = "ROTATE: укажите центр поворота";
-                        return true;
-                    }
-                    double angle = Math.Atan2(point.Y - _editBasePoint.Y, point.X - _editBasePoint.X);
-                    var batch = new CompositeCommand(_document, "Поворот");
-                    foreach (var ent in selected)
-                        batch.Add(new EditEntityCommand(_document, ent, e => CadGeometry.RotateEntity(e, _editBasePoint, angle), "Повернуть"));
-                    _history.Execute(batch);
-                    _editBaseSet = false;
-                    _currentCommand = "";
-                    StatusText.Text = $"Поворот выполнен ({angle * 180 / Math.PI:F1}°)";
-                    DrawingCanvas.InvalidateVisual();
-                    return true;
-                }
-                case "SCALE":
-                {
-                    var selected = _entities.Where(x => x.IsSelected).ToList();
-                    if (selected.Count == 0) { SelectObject(point); return true; }
-                    if (!_editBaseSet)
-                    {
-                        _editBasePoint = point;
-                        _editBaseSet = true;
-                        StatusText.Text = "SCALE: укажите базу масштаба";
-                        return true;
-                    }
-                    double factor = _editBasePoint.DistanceTo(point) / 100.0;
-                    if (factor < 0.01) factor = 0.01;
-                    var batch = new CompositeCommand(_document, "Масштаб");
-                    foreach (var ent in selected)
-                        batch.Add(new EditEntityCommand(_document, ent, e => CadGeometry.ScaleEntity(e, _editBasePoint, factor), "Масштабировать"));
-                    _history.Execute(batch);
-                    _editBaseSet = false;
-                    _currentCommand = "";
-                    StatusText.Text = $"Масштаб: x{factor:F2}";
-                    DrawingCanvas.InvalidateVisual();
-                    return true;
-                }
-                case "MIRROR":
-                {
-                    var selected = _entities.Where(x => x.IsSelected).ToList();
-                    if (selected.Count == 0) { SelectObject(point); return true; }
-                    if (!_editBaseSet)
-                    {
-                        _editBasePoint = point;
-                        _editBaseSet = true;
-                        StatusText.Text = "MIRROR: укажите первую точку оси";
-                        return true;
-                    }
-                    var batch = new CompositeCommand(_document, "Зеркало");
-                    foreach (var ent in selected)
-                        batch.Add(new EditEntityCommand(_document, ent, e => CadGeometry.MirrorEntity(e, _editBasePoint, point), "Отразить"));
-                    _history.Execute(batch);
-                    _editBaseSet = false;
-                    _currentCommand = "";
-                    StatusText.Text = "Зеркало выполнено";
-                    DrawingCanvas.InvalidateVisual();
-                    return true;
-                }
-                case "TRIM":
-                    if (_editRefEntity == null)
-                    {
-                        _editRefEntity = HitEntity(point);
-                        StatusText.Text = _editRefEntity != null ? "TRIM: выберите объект для обрезки" : "TRIM: граница не найдена";
-                        return true;
-                    }
-                    {
-                        var target = HitEntity(point) as LineEntity;
-                        if (target != null && CadGeometry.TryTrimLine(target, _editRefEntity, point, out var trimmed) && trimmed != null)
-                        {
-                            _history.Execute(new ReplaceEntityCommand(_document, target, trimmed, "Обрезать"));
-                            StatusText.Text = "Обрезка выполнена";
-                        }
-                        else StatusText.Text = "Обрезка не выполнена";
-                    }
-                    _editRefEntity = null;
-                    _currentCommand = "";
-                    DrawingCanvas.InvalidateVisual();
-                    return true;
-                case "EXTEND":
-                    if (_editRefEntity == null)
-                    {
-                        _editRefEntity = HitEntity(point);
-                        StatusText.Text = _editRefEntity != null ? "EXTEND: выберите линию для удлинения" : "EXTEND: граница не найдена";
-                        return true;
-                    }
-                    {
-                        var line = HitEntity(point) as LineEntity;
-                        if (line != null && CadGeometry.TryExtendLine(line, _editRefEntity, point, out var extended) && extended != null)
-                        {
-                            _history.Execute(new ReplaceEntityCommand(_document, line, extended, "Удлинить"));
-                            StatusText.Text = "Удлинение выполнено";
-                        }
-                        else StatusText.Text = "Удлинение не выполнено";
-                    }
-                    _editRefEntity = null;
-                    _currentCommand = "";
-                    DrawingCanvas.InvalidateVisual();
-                    return true;
-                case "FILLET":
-                    if (_editRefEntity == null)
-                    {
-                        _editRefEntity = HitEntity(point) as LineEntity;
-                        StatusText.Text = _editRefEntity != null ? "FILLET: выберите вторую линию" : "FILLET: первая линия";
-                        return true;
-                    }
-                    if (_editRefEntity2 == null)
-                    {
-                        _editRefEntity2 = HitEntity(point) as LineEntity;
-                        if (_editRefEntity2 == null) { StatusText.Text = "FILLET: выберите вторую линию"; return true; }
-                        StatusText.Text = "FILLET: укажите радиус (число в командной строке)";
-                        return true;
-                    }
-                    if (_editRefEntity is LineEntity filletLine1 && _editRefEntity2 is LineEntity filletLine2)
-                    {
-                        double radius = 10.0;
-                        if (CadGeometry.TryLineIntersectionInfinite(filletLine1, filletLine2, out var corner))
-                            radius = Math.Max(1.0, point.DistanceTo(corner));
-                        var arc = CadGeometry.TryFilletLines(filletLine1, filletLine2, radius);
-                        if (arc != null)
-                        {
-                            _history.Execute(new AddEntityCommand(_document, arc, "Скругление"));
-                            StatusText.Text = $"Скругление R={radius:F1}";
-                        }
-                        else StatusText.Text = "Скругление не выполнено";
-                    }
-                    _editRefEntity = null;
-                    _editRefEntity2 = null;
-                    _currentCommand = "";
-                    DrawingCanvas.InvalidateVisual();
-                    return true;
                 case "TEXT":
                 {
                     var text = InputDialog.Prompt("Текст", "Введите текст:", "KengaCAD");
@@ -3167,9 +3026,7 @@ namespace KengaCAD
             if (e.Key == Key.Escape)
             {
                 _currentCommand = "";
-                _editBaseSet = false;
                 _editRefEntity = null;
-                _editRefEntity2 = null;
                 _dimPoints.Clear();
                 _pendingBlockInsert = null;
                 _activeCommand?.OnCancel();
@@ -3365,7 +3222,6 @@ namespace KengaCAD
             _activeCommand = null;
             _currentCommand = "";
             _isDrawing = false;
-            _editBaseSet = false;
         }
 
         private void Undo()

@@ -30,6 +30,12 @@ public class CommandContext
     /// <summary>Выделенные сущности — цель команд редактирования.</summary>
     public List<CadEntity> Selected => Document.Entities.Where(e => e.IsSelected).ToList();
 
+    /// <summary>
+    /// Поиск сущности под точкой на холсте. Ставит UI (в тестах — null или
+    /// простая функция по списку сущностей). Нужен TRIM/EXTEND/FILLET.
+    /// </summary>
+    public Func<Point2D, CadEntity?>? HitTest { get; set; }
+
     /// <summary>Выполнить команду и положить её в историю.</summary>
     public void Execute(DocumentCommand command) => History.Execute(command);
 
@@ -56,6 +62,12 @@ public abstract class InteractiveCommand
 
     /// <summary>Команда закончена (создала объект или отменена) — можно брать следующую.</summary>
     public bool IsFinished { get; protected set; }
+
+    /// <summary>
+    /// Сообщение о результате (для статусной строки): «Поворот выполнен (45°)»,
+    /// «Обрезка не выполнена» и т.п. Пусто — показать Prompt или «Готово».
+    /// </summary>
+    public string? LastMessage { get; protected set; }
 
     /// <summary>Точки, уже поставленные в этой команде. Нужно для превью на холсте.</summary>
     public virtual IReadOnlyList<Point2D> Points => _points;
@@ -262,12 +274,13 @@ public class MoveCommand : InteractiveCommand
     public bool Apply(Point2D delta)
     {
         var selected = Context.Selected;
-        if (selected.Count == 0) return false;
+        if (selected.Count == 0) { LastMessage = "Выделите объекты для перемещения"; return false; }
         var batch = new CompositeCommand(Context.Document, "Перемещение");
         foreach (var entity in selected)
             batch.Add(new EditEntityCommand(Context.Document, entity,
                 e => CadGeometry.MoveEntity(e, delta), "Переместить"));
         Context.Execute(batch);
+        LastMessage = "Перемещение завершено";
         return true;
     }
 }
@@ -296,16 +309,260 @@ public class CopyCommand : InteractiveCommand
     public bool Apply(Point2D delta)
     {
         var selected = Context.Selected;
-        if (selected.Count == 0) return false;
+        if (selected.Count == 0) { LastMessage = "Выделите объекты для копирования"; return false; }
         var batch = new CompositeCommand(Context.Document, "Копирование");
         foreach (var entity in selected)
         {
             var copy = CadGeometry.CloneEntity(entity, delta);
             if (copy != null) batch.Add(new AddEntityCommand(Context.Document, copy, "Копия"));
         }
-        if (batch.Commands.Count == 0) return false;
+        if (batch.Commands.Count == 0) { LastMessage = "Копирование не выполнено"; return false; }
         Context.Execute(batch);
+        LastMessage = "Копирование завершено";
         return true;
+    }
+}
+
+/// <summary>Поворот выделенного вокруг центра: центр, затем точка, задающая угол.</summary>
+public class RotateCommand : InteractiveCommand
+{
+    public RotateCommand(CommandContext ctx) : base(ctx, "ROTATE") { }
+
+    public override string Prompt => _points.Count == 0
+        ? "ROTATE: укажите центр поворота"
+        : "ROTATE: укажите точку, задающую угол";
+
+    public override bool OnPoint(Point2D point)
+    {
+        _points.Add(point);
+        if (_points.Count < 2) return true;
+
+        var selected = Context.Selected;
+        if (selected.Count == 0) { IsFinished = true; LastMessage = "Выделите объекты для поворота"; return false; }
+
+        var center = _points[0];
+        double angle = Math.Atan2(_points[1].Y - center.Y, _points[1].X - center.X);
+        var batch = new CompositeCommand(Context.Document, "Поворот");
+        foreach (var entity in selected)
+            batch.Add(new EditEntityCommand(Context.Document, entity,
+                e => CadGeometry.RotateEntity(e, center, angle), "Повернуть"));
+        Context.Execute(batch);
+
+        _points.Clear();
+        IsFinished = true;
+        LastMessage = $"Поворот выполнен ({(angle * 180 / Math.PI).ToString("F1", CultureInfo.InvariantCulture)}°)";
+        return true;
+    }
+}
+
+/// <summary>Масштаб выделенного: база, затем точка, задающая коэффициент (расстояние/100).</summary>
+public class ScaleCommand : InteractiveCommand
+{
+    public ScaleCommand(CommandContext ctx) : base(ctx, "SCALE") { }
+
+    public override string Prompt => _points.Count == 0
+        ? "SCALE: укажите базу масштаба"
+        : "SCALE: укажите точку, задающую коэффициент";
+
+    public override bool OnPoint(Point2D point)
+    {
+        _points.Add(point);
+        if (_points.Count < 2) return true;
+
+        var selected = Context.Selected;
+        if (selected.Count == 0) { IsFinished = true; LastMessage = "Выделите объекты для масштабирования"; return false; }
+
+        var basePoint = _points[0];
+        double factor = basePoint.DistanceTo(_points[1]) / 100.0;
+        if (factor < 0.01) factor = 0.01;
+        var batch = new CompositeCommand(Context.Document, "Масштаб");
+        foreach (var entity in selected)
+            batch.Add(new EditEntityCommand(Context.Document, entity,
+                e => CadGeometry.ScaleEntity(e, basePoint, factor), "Масштабировать"));
+        Context.Execute(batch);
+
+        _points.Clear();
+        IsFinished = true;
+        LastMessage = $"Масштаб: x{factor.ToString("F2", CultureInfo.InvariantCulture)}";
+        return true;
+    }
+}
+
+/// <summary>Зеркальное отражение выделенного относительно двух точек оси.</summary>
+public class MirrorCommand : InteractiveCommand
+{
+    public MirrorCommand(CommandContext ctx) : base(ctx, "MIRROR") { }
+
+    public override string Prompt => _points.Count == 0
+        ? "MIRROR: укажите первую точку оси"
+        : "MIRROR: укажите вторую точку оси";
+
+    public override bool OnPoint(Point2D point)
+    {
+        _points.Add(point);
+        if (_points.Count < 2) return true;
+
+        var selected = Context.Selected;
+        if (selected.Count == 0) { IsFinished = true; LastMessage = "Выделите объекты для зеркала"; return false; }
+
+        var a = _points[0];
+        var b = _points[1];
+        var batch = new CompositeCommand(Context.Document, "Зеркало");
+        foreach (var entity in selected)
+            batch.Add(new EditEntityCommand(Context.Document, entity,
+                e => CadGeometry.MirrorEntity(e, a, b), "Отразить"));
+        Context.Execute(batch);
+
+        _points.Clear();
+        IsFinished = true;
+        LastMessage = "Зеркало выполнено";
+        return true;
+    }
+}
+
+/// <summary>Обрезка линии границей: граница, затем обрезаемая линия.</summary>
+public class TrimCommand : InteractiveCommand
+{
+    private CadEntity? _boundary;
+
+    public TrimCommand(CommandContext ctx) : base(ctx, "TRIM") { }
+
+    public override string Prompt => _boundary == null
+        ? "TRIM: выберите границу"
+        : "TRIM: выберите объект для обрезки";
+
+    public override bool OnPoint(Point2D point)
+    {
+        if (_boundary == null)
+        {
+            _boundary = Context.HitTest?.Invoke(point);
+            if (_boundary == null) { LastMessage = "TRIM: граница не найдена"; return false; }
+            return true;
+        }
+
+        var target = Context.HitTest?.Invoke(point) as LineEntity;
+        if (target != null && CadGeometry.TryTrimLine(target, _boundary, point, out var trimmed) && trimmed != null)
+        {
+            Context.Execute(new ReplaceEntityCommand(Context.Document, target, trimmed, "Обрезать"));
+            LastMessage = "Обрезка выполнена";
+        }
+        else
+        {
+            LastMessage = "Обрезка не выполнена";
+        }
+
+        _boundary = null;
+        IsFinished = true;
+        return target != null;
+    }
+
+    public override void OnCancel()
+    {
+        _boundary = null;
+        base.OnCancel();
+    }
+}
+
+/// <summary>Удлинение линии до границы: граница, затем удлиняемая линия.</summary>
+public class ExtendCommand : InteractiveCommand
+{
+    private CadEntity? _boundary;
+
+    public ExtendCommand(CommandContext ctx) : base(ctx, "EXTEND") { }
+
+    public override string Prompt => _boundary == null
+        ? "EXTEND: выберите границу"
+        : "EXTEND: выберите линию для удлинения";
+
+    public override bool OnPoint(Point2D point)
+    {
+        if (_boundary == null)
+        {
+            _boundary = Context.HitTest?.Invoke(point);
+            if (_boundary == null) { LastMessage = "EXTEND: граница не найдена"; return false; }
+            return true;
+        }
+
+        var line = Context.HitTest?.Invoke(point) as LineEntity;
+        if (line != null && CadGeometry.TryExtendLine(line, _boundary, point, out var extended) && extended != null)
+        {
+            Context.Execute(new ReplaceEntityCommand(Context.Document, line, extended, "Удлинить"));
+            LastMessage = "Удлинение выполнено";
+        }
+        else
+        {
+            LastMessage = "Удлинение не выполнено";
+        }
+
+        _boundary = null;
+        IsFinished = true;
+        return line != null;
+    }
+
+    public override void OnCancel()
+    {
+        _boundary = null;
+        base.OnCancel();
+    }
+}
+
+/// <summary>
+/// Скругление двух линий: первая линия, вторая линия, точка радиуса
+/// (радиус = расстояние от точки до угла пересечения линий).
+/// </summary>
+public class FilletCommand : InteractiveCommand
+{
+    private LineEntity? _line1;
+    private LineEntity? _line2;
+
+    public FilletCommand(CommandContext ctx) : base(ctx, "FILLET") { }
+
+    public override string Prompt => _line1 == null
+        ? "FILLET: выберите первую линию"
+        : _line2 == null
+            ? "FILLET: выберите вторую линию"
+            : "FILLET: укажите точку радиуса";
+
+    public override bool OnPoint(Point2D point)
+    {
+        if (_line1 == null)
+        {
+            _line1 = Context.HitTest?.Invoke(point) as LineEntity;
+            if (_line1 == null) { LastMessage = "FILLET: первая линия не найдена"; return false; }
+            return true;
+        }
+        if (_line2 == null)
+        {
+            _line2 = Context.HitTest?.Invoke(point) as LineEntity;
+            if (_line2 == null) { LastMessage = "FILLET: вторая линия не найдена"; return false; }
+            return true;
+        }
+
+        double radius = 10.0;
+        if (CadGeometry.TryLineIntersectionInfinite(_line1, _line2, out var corner))
+            radius = Math.Max(1.0, point.DistanceTo(corner));
+        var arc = CadGeometry.TryFilletLines(_line1, _line2, radius);
+        if (arc != null)
+        {
+            Context.Execute(new AddEntityCommand(Context.Document, arc, "Скругление"));
+            LastMessage = $"Скругление R={radius.ToString("F1", CultureInfo.InvariantCulture)}";
+        }
+        else
+        {
+            LastMessage = "Скругление не выполнено";
+        }
+
+        _line1 = null;
+        _line2 = null;
+        IsFinished = true;
+        return arc != null;
+    }
+
+    public override void OnCancel()
+    {
+        _line1 = null;
+        _line2 = null;
+        base.OnCancel();
     }
 }
 

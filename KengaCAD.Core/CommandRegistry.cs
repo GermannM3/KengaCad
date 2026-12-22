@@ -57,6 +57,12 @@ public class CommandRegistry
         Register("TEXT", ctx => new TextCommand(ctx), "T");
         Register("MOVE", ctx => new MoveCommand(ctx), "M");
         Register("COPY", ctx => new CopyCommand(ctx), "CO");
+        Register("ROTATE", ctx => new RotateCommand(ctx), "RO");
+        Register("SCALE", ctx => new ScaleCommand(ctx), "SC");
+        Register("MIRROR", ctx => new MirrorCommand(ctx), "MI");
+        Register("TRIM", ctx => new TrimCommand(ctx), "TR");
+        Register("EXTEND", ctx => new ExtendCommand(ctx), "EX");
+        Register("FILLET", ctx => new FilletCommand(ctx), "F");
     }
 
     /// <summary>Добавить интерактивную команду с алиасами.</summary>

@@ -402,4 +402,191 @@ public class CommandSystemTests
         history.Redo();
         Assert.Single(doc.Entities);
     }
+
+    // ---------- команды редактирования ----------
+
+    private static LineEntity SelectLine(CadDocument doc, double x0, double y0, double x1, double y1)
+    {
+        var line = new LineEntity(new Point2D(x0, y0), new Point2D(x1, y1),
+            CadColor.FromRgb(255, 255, 255), "0");
+        doc.Entities.Add(line);
+        line.IsSelected = true;
+        return line;
+    }
+
+    [Fact]
+    public void RotateCommandRotatesSelectedAroundCenter()
+    {
+        var (doc, history, ctx) = Ctx();
+        var line = SelectLine(doc, 10, 0, 20, 0);
+
+        var rotate = new RotateCommand(ctx);
+        Assert.True(rotate.OnPoint(new Point2D(0, 0)));   // центр
+        Assert.True(rotate.OnPoint(new Point2D(0, 10)));  // угол 90°
+
+        var rotated = Assert.IsType<LineEntity>(doc.Entities[0]);
+        // (10,0) после поворота на 90° -> (0,10)
+        Assert.Equal(0, rotated.Start.X, 6);
+        Assert.Equal(10, rotated.Start.Y, 6);
+        Assert.True(history.CanUndo);
+
+        history.Undo();
+        var back = Assert.IsType<LineEntity>(doc.Entities[0]);
+        Assert.Equal(10, back.Start.X, 6);
+        Assert.Equal(0, back.Start.Y, 6);
+    }
+
+    [Fact]
+    public void RotateCommandWithoutSelectionFinishesWithMessage()
+    {
+        var (doc, _, ctx) = Ctx();
+        var rotate = new RotateCommand(ctx);
+
+        rotate.OnPoint(new Point2D(0, 0));
+        Assert.False(rotate.OnPoint(new Point2D(0, 10)));
+        Assert.True(rotate.IsFinished);
+        Assert.Contains("Выделите", rotate.LastMessage);
+        Assert.Empty(doc.Entities);
+    }
+
+    [Fact]
+    public void ScaleCommandScalesSelected()
+    {
+        var (doc, _, ctx) = Ctx();
+        SelectLine(doc, 0, 0, 10, 0);
+
+        var scale = new ScaleCommand(ctx);
+        scale.OnPoint(new Point2D(0, 0));      // база
+        scale.OnPoint(new Point2D(100, 0));    // коэффициент 100/100 = 1 — без изменений
+
+        var scaled = Assert.IsType<LineEntity>(doc.Entities[0]);
+        Assert.Equal(0, scaled.Start.X, 6);
+        Assert.Equal(10, scaled.End.X, 6);
+
+        // Второй раз: коэффициент x2 (расстояние 200 / 100)
+        var scale2 = new ScaleCommand(ctx);
+        scale2.OnPoint(new Point2D(0, 0));
+        scale2.OnPoint(new Point2D(200, 0));
+
+        var scaled2 = Assert.IsType<LineEntity>(doc.Entities[0]);
+        Assert.Equal(0, scaled2.Start.X, 6);
+        Assert.Equal(20, scaled2.End.X, 6);
+        Assert.Equal("Масштаб: x2.00", scale2.LastMessage);
+    }
+
+    [Fact]
+    public void MirrorCommandMirrorsSelected()
+    {
+        var (doc, _, ctx) = Ctx();
+        SelectLine(doc, 10, 0, 20, 0);
+
+        // Ось — Y (через (0,0) и (0,100)): линия (10,0)-(20,0) уходит в (-10,0)-(-20,0).
+        var mirror = new MirrorCommand(ctx);
+        mirror.OnPoint(new Point2D(0, 0));
+        mirror.OnPoint(new Point2D(0, 100));
+
+        var mirrored = Assert.IsType<LineEntity>(doc.Entities[0]);
+        Assert.Equal(-10, mirrored.Start.X, 6);
+        Assert.Equal(0, mirrored.Start.Y, 6);
+        Assert.Equal("Зеркало выполнено", mirror.LastMessage);
+    }
+
+    [Fact]
+    public void TrimCommandTrimsLineAgainstBoundary()
+    {
+        var (doc, history, ctx) = Ctx();
+        // Граница — вертикаль x=50; цель — горизонталь от 0 до 100.
+        var boundary = new LineEntity(new Point2D(50, -10), new Point2D(50, 10),
+            CadColor.FromRgb(255, 255, 255), "0");
+        var target = new LineEntity(new Point2D(0, 0), new Point2D(100, 0),
+            CadColor.FromRgb(255, 255, 255), "0");
+        doc.Entities.Add(boundary);
+        doc.Entities.Add(target);
+
+        ctx.HitTest = point =>
+        {
+            if (Math.Abs(point.X - 50) < 1 && Math.Abs(point.Y) < 20) return boundary;
+            if (Math.Abs(point.Y) < 1 && point.X >= 0 && point.X <= 100) return target;
+            return null;
+        };
+
+        var trim = new TrimCommand(ctx);
+        Assert.True(trim.OnPoint(new Point2D(50, 5)));    // граница
+        Assert.True(trim.OnPoint(new Point2D(80, 0)));    // pick справа от пересечения
+
+        // Пересечение с границей — (50,0); pickT=0.8 > 0.5, остаётся правая часть.
+        var trimmed = Assert.IsType<LineEntity>(doc.Entities[1]);
+        Assert.Equal(50, trimmed.Start.X, 6);
+        Assert.Equal(100, trimmed.End.X, 6);
+        Assert.Equal("Обрезка выполнена", trim.LastMessage);
+        Assert.True(history.CanUndo);
+    }
+
+    [Fact]
+    public void TrimCommandWithoutBoundaryFails()
+    {
+        var (doc, _, ctx) = Ctx();
+        ctx.HitTest = _ => null;
+
+        var trim = new TrimCommand(ctx);
+        Assert.False(trim.OnPoint(new Point2D(10, 10)));
+        Assert.Contains("граница не найдена", trim.LastMessage);
+        Assert.Empty(doc.Entities);
+    }
+
+    [Fact]
+    public void FilletCommandCreatesArcBetweenTwoLines()
+    {
+        var (doc, history, ctx) = Ctx();
+        // Две перпендикулярные линии, Meeting в (0,0).
+        var l1 = new LineEntity(new Point2D(0, 0), new Point2D(50, 0),
+            CadColor.FromRgb(255, 255, 255), "0");
+        var l2 = new LineEntity(new Point2D(0, 0), new Point2D(0, 50),
+            CadColor.FromRgb(255, 255, 255), "0");
+        doc.Entities.Add(l1);
+        doc.Entities.Add(l2);
+
+        ctx.HitTest = point =>
+        {
+            if (point.Y < 1 && point.X >= 0 && point.X <= 50) return l1;
+            if (point.X < 1 && point.Y >= 0 && point.Y <= 50) return l2;
+            return null;
+        };
+
+        var fillet = new FilletCommand(ctx);
+        Assert.True(fillet.OnPoint(new Point2D(25, 0)));   // первая линия
+        Assert.True(fillet.OnPoint(new Point2D(0, 25)));   // вторая линия
+        Assert.True(fillet.OnPoint(new Point2D(20, 20)));  // радиус от угла
+
+        var arc = Assert.IsType<ArcEntity>(Assert.Single(doc.Entities.Skip(2)));
+        Assert.True(arc.Radius > 0);
+        Assert.Contains("Скругление", fillet.LastMessage);
+        Assert.True(history.CanUndo);
+    }
+
+    [Fact]
+    public void FilletCommandCancelClearsState()
+    {
+        var (doc, _, ctx) = Ctx();
+        ctx.HitTest = _ => null;
+
+        var fillet = new FilletCommand(ctx);
+        fillet.OnCancel();
+        Assert.True(fillet.IsFinished);
+        Assert.Empty(doc.Entities);
+    }
+
+    [Fact]
+    public void RegistryKnowsEditCommands()
+    {
+        var registry = new CommandRegistry();
+        var (_, _, ctx) = Ctx();
+
+        foreach (var name in new[] { "ROTATE", "RO", "SCALE", "SC", "MIRROR", "MI", "TRIM", "TR", "EXTEND", "EX", "FILLET", "F" })
+        {
+            var request = registry.Parse(name, ctx);
+            Assert.Equal(CommandKind.Interactive, request.Kind);
+            Assert.NotNull(request.Command);
+        }
+    }
 }
