@@ -66,6 +66,7 @@
 16. **На реальном контроллере** YRC1000 ничего не проверялось (стенда нет).
 17. **CI `build-android`** — runner-образ содержит SDK 11, а проект —
     `net9.0-android` (MAUI 9): без пина SDK джоб падал на `NETSDK1202`
-    (workload out of support). В `ci.yml` добавлен шаг «Pin .NET SDK for MAUI»
-    (global.json 9.0.100, rollForward latestFeature). Проект на MAUI 10/11 не
-    переводился — это отдельная задача.
+    (workload out of support) и `NU1015` (нет `MauiVersion`). В `ci.yml`
+    добавлен шаг «Pin .NET SDK for MAUI» (global.json 9.0.100, rollForward
+    latestFeature). Проверено: прогон CI от 22.12.2026 — все 7 джобов
+    success. Проект на MAUI 10/11 не переводился — это отдельная задача.

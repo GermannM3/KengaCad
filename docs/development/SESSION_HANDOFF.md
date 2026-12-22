@@ -62,6 +62,7 @@
 - `KengaCAD.Cad.Tests`: **83/83**
 - 4 smoke (Yaskawa, Oem, Menu, Ux): exit=0
 - exe: `Responding=True`
+- CI: прогон 22.12.2026 — все 7 джобов success (build-android починен пином SDK 9)
 
 ## С чего продолжать
 
