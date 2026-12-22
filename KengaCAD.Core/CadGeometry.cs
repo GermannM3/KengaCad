@@ -364,8 +364,43 @@ public static class CadGeometry
         return len < 1e-9 ? new Vector2D(1, 0) : new Vector2D(dx / len, dy / len);
     }
 
-    public static bool TryLineIntersectionInfinite(LineEntity l1, LineEntity l2, out Point2D hit)
+    /// <summary>
+    /// Фаска между двумя линиями (CHAMFER): от угла пересечения отступают на
+    /// <paramref name="distance"/> по каждой линии, линии укорачиваются, между
+    /// точками отступа вставляется отрезок фаски.
+    /// </summary>
+    public static bool TryChamferLines(LineEntity l1, LineEntity l2, double distance,
+        out LineEntity? trim1, out LineEntity? trim2, out LineEntity? chamfer)
     {
+        trim1 = null; trim2 = null; chamfer = null;
+        if (distance < 1e-6) return false;
+        if (!TryLineIntersectionInfinite(l1, l2, out var corner)) return false;
+
+        double d1 = corner.DistanceTo(l1.Start) > corner.DistanceTo(l1.End)
+            ? corner.DistanceTo(l1.Start) : corner.DistanceTo(l1.End);
+        double d2 = corner.DistanceTo(l2.Start) > corner.DistanceTo(l2.End)
+            ? corner.DistanceTo(l2.Start) : corner.DistanceTo(l2.End);
+        if (distance > d1 * 0.9 || distance > d2 * 0.9) return false;
+
+        var dir1 = NormalizeAwayFrom(corner, l1);
+        var dir2 = NormalizeAwayFrom(corner, l2);
+        double angle = Math.Acos(Math.Clamp(dir1.X * dir2.X + dir1.Y * dir2.Y, -1, 1));
+        if (angle < 0.05 || angle > Math.PI - 0.05) return false;
+
+        var t1 = new Point2D(corner.X + dir1.X * distance, corner.Y + dir1.Y * distance);
+        var t2 = new Point2D(corner.X + dir2.X * distance, corner.Y + dir2.Y * distance);
+
+        // Дальний от угла конец каждой линии остаётся на месте.
+        var far1 = corner.DistanceTo(l1.Start) >= corner.DistanceTo(l1.End) ? l1.Start : l1.End;
+        var far2 = corner.DistanceTo(l2.Start) >= corner.DistanceTo(l2.End) ? l2.Start : l2.End;
+
+        trim1 = new LineEntity(far1, t1, l1.Color, l1.Layer);
+        trim2 = new LineEntity(far2, t2, l2.Color, l2.Layer);
+        chamfer = new LineEntity(t1, t2, l1.Color, l1.Layer);
+        return true;
+    }
+
+    public static bool TryLineIntersectionInfinite(LineEntity l1, LineEntity l2, out Point2D hit)    {
         hit = default;
         double d = (l1.End.X - l1.Start.X) * (l2.End.Y - l2.Start.Y) - (l1.End.Y - l1.Start.Y) * (l2.End.X - l2.Start.X);
         if (Math.Abs(d) < 1e-9) return false;

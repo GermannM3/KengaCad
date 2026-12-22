@@ -1292,7 +1292,7 @@ namespace KengaCAD
             if (cmd == "CALIBTCP") { CalibrateTool(); return; }
             if (cmd == "INSERTBLOCK") { BeginInsertBlock(); return; }
             if (cmd == "TEXT" || cmd == "DIMLINEAR" || cmd == "DIMRADIUS") { SetCurrentCommand(cmd); return; }
-            if (cmd == "ROTATE" || cmd == "SCALE" || cmd == "MIRROR" || cmd == "TRIM" || cmd == "EXTEND" || cmd == "FILLET" || cmd == "OFFSET") { SetCurrentCommand(cmd); return; }
+            if (cmd == "ROTATE" || cmd == "SCALE" || cmd == "MIRROR" || cmd == "TRIM" || cmd == "EXTEND" || cmd == "FILLET" || cmd == "OFFSET" || cmd == "CHAMFER") { SetCurrentCommand(cmd); return; }
             SetCurrentCommand(cmd);
         }
 
@@ -1671,7 +1671,7 @@ namespace KengaCAD
                 or "POLYLINE" or "PL" or "RECTANGLE" or "REC"
                 or "ROTATE" or "RO" or "SCALE" or "SC" or "MIRROR" or "MI"
                 or "TRIM" or "TR" or "EXTEND" or "EX" or "FILLET" or "F"
-                or "OFFSET" or "O"
+                or "OFFSET" or "O" or "CHAMFER" or "CHA"
                 or "TEXT" or "T" or "DIMLINEAR" or "DIM" or "DIMRADIUS" or "DR")
             {
                 StartInteractiveCommand(cmd);
@@ -1694,6 +1694,7 @@ namespace KengaCAD
                 "EXTEND" => "EXTEND: выберите границу",
                 "FILLET" => "FILLET: выберите первую линию",
                 "OFFSET" => "OFFSET: выберите объект",
+                "CHAMFER" => "CHAMFER: выберите первую линию",
                 "LAYERNEW" => "Создание нового слоя",
                 "LAYERVISIBLE" => "Скрыть/показать текущий слой",
                 "LAYERFREEZE" => "Заморозить/разморозить текущий слой",
@@ -1732,7 +1733,7 @@ namespace KengaCAD
         private static bool Is2DDraftingCommand(string cmd) =>
             cmd is "LINE" or "CIRCLE" or "ARC" or "POLYLINE" or "RECTANGLE"
                 or "MOVE" or "COPY" or "ROTATE" or "SCALE" or "MIRROR"
-                or "TRIM" or "EXTEND" or "FILLET" or "OFFSET" or "TEXT" or "DIMLINEAR"
+                or "TRIM" or "EXTEND" or "FILLET" or "OFFSET" or "CHAMFER" or "TEXT" or "DIMLINEAR"
                 or "DIMRADIUS" or "CREATEBLOCK" or "INSERTBLOCK" or "PAN"
                 or "ZOOMIN" or "ZOOMOUT" or "ZOOMEXTENTS";
 

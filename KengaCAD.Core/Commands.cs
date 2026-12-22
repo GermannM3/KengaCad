@@ -695,6 +695,72 @@ public class FilletCommand : InteractiveCommand
 }
 
 /// <summary>
+/// Фаска (CHAMFER): первая линия, вторая линия, точка отступа от угла.
+/// Обе линии укорачиваются, между ними появляется отрезок фаски.
+/// </summary>
+public class ChamferCommand : InteractiveCommand
+{
+    private LineEntity? _line1;
+    private LineEntity? _line2;
+
+    public ChamferCommand(CommandContext ctx) : base(ctx, "CHAMFER") { }
+
+    public override string Prompt => _line1 == null
+        ? "CHAMFER: выберите первую линию"
+        : _line2 == null
+            ? "CHAMFER: выберите вторую линию"
+            : "CHAMFER: укажите точку отступа от угла";
+
+    public override bool OnPoint(Point2D point)
+    {
+        if (_line1 == null)
+        {
+            _line1 = Context.HitTest?.Invoke(point) as LineEntity;
+            if (_line1 == null) { LastMessage = "CHAMFER: первая линия не найдена"; return false; }
+            return true;
+        }
+        if (_line2 == null)
+        {
+            _line2 = Context.HitTest?.Invoke(point) as LineEntity;
+            if (_line2 == null) { LastMessage = "CHAMFER: вторая линия не найдена"; return false; }
+            return true;
+        }
+
+        double distance = 10.0;
+        if (CadGeometry.TryLineIntersectionInfinite(_line1, _line2, out var corner))
+            distance = Math.Max(1.0, point.DistanceTo(corner));
+
+        if (CadGeometry.TryChamferLines(_line1, _line2, distance,
+                out var trim1, out var trim2, out var chamfer)
+            && trim1 != null && trim2 != null && chamfer != null)
+        {
+            var batch = new CompositeCommand(Context.Document, "Фаска");
+            batch.Add(new ReplaceEntityCommand(Context.Document, _line1, trim1, "Фаска: линия 1"));
+            batch.Add(new ReplaceEntityCommand(Context.Document, _line2, trim2, "Фаска: линия 2"));
+            batch.Add(new AddEntityCommand(Context.Document, chamfer, "Фаска"));
+            Context.Execute(batch);
+            LastMessage = $"Фаска {distance.ToString("F1", CultureInfo.InvariantCulture)}";
+        }
+        else
+        {
+            LastMessage = "Фаска не выполнена";
+        }
+
+        _line1 = null;
+        _line2 = null;
+        IsFinished = true;
+        return chamfer != null;
+    }
+
+    public override void OnCancel()
+    {
+        _line1 = null;
+        _line2 = null;
+        base.OnCancel();
+    }
+}
+
+/// <summary>
 /// Разбор точек в командной строке: `0,0 100,0` или `0 0 100 0`.
 /// Точка — пара чисел; разделители: пробел, запятая, точка с запятой.
 /// </summary>

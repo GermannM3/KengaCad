@@ -105,6 +105,9 @@
                             <Button Style="{StaticResource RibbonButtonStyle}" 
                                     Click="RibbonCommand_Click" Tag="OFFSET" Content="Смещение"
                                     ToolTip="OFFSET - Смещение объекта на расстояние (O)"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}" 
+                                    Click="RibbonCommand_Click" Tag="CHAMFER" Content="Фаска"
+                                    ToolTip="CHAMFER - Фаска между двумя линиями (CHA)"/>
                         </StackPanel>
                     </Border>
                     
