@@ -1,32 +1,53 @@
-# Следующая задача
+# Следующая задача — Sprint 04 (этап 4 роадмапа): CAD-ядро, версия 2.9.0
 
-Sprint 03 — Командная система (2.8.0).
+Критерий готовности этапа: размеры (3 вида), слои, OFFSET/CHAMFER/STRETCH/ARRAY/PEDIT.
 
-## Цель
+## Контекст
 
-Команды — объекты с параметрами, а не `switch` в `MainWindow`: одинаково
-работают из ленты, командной строки, горячих клавиш и тестов; одна операция —
-одно действие отмены.
+- Командная система уже в ядре (Sprint 03): `Commands.cs`, `CommandRegistry.cs`,
+  `CommandProcessor.cs`; все команды — объекты `InteractiveCommand` с алиасами.
+  Новые команды добавлять туда же и регистрировать в `CommandRegistry`.
+- `Layer` уже есть у сущностей (`CadEntity.Layer`), но менеджер слоёв не сделан:
+  нет видимости/заморозки/блокировки/стиля и UI-панели.
+- Тесты: `KengaCAD.Tests` (434) — ядро; `KengaCAD.Cad.Tests` (79) — UI (STA,
+  `WpfTestApp.Ensure()`, `DisableTestParallelization`).
+- Проверка захода: `Stop-Process KengaCAD` → build → оба test-проекта →
+  4 smoke → запуск exe + `Responding` → commit/push.
 
 ## Задачи
 
-1. Вынести разбор командной строки (`ProcessCommand`, `TryHandleEditCommand`)
-   из `MainWindow` в ядро: `CommandRegistry` (имя/алиас → фабрика команды),
-   `CommandContext` (документ, история, текущие настройки слоя/цвета).
-2. Команды-объекты с состоянием: `LineCommand`, `CircleCommand`, `PolylineCommand`,
-   `MoveCommand`, `CopyCommand`, `RotateCommand`, `ScaleCommand`, `MirrorCommand`,
-   `TrimCommand`, `ExtendCommand`, `FilletCommand`, `TextCommand`, `DimCommand`.
-   Каждая — конечный автомат: `OnPoint(Point2D)`, `OnEnter()`, `OnCancel()`,
-   `Prompt`, `IsFinished`.
-3. `MainWindow` становится тонким адаптером: клик по холсту → `activeCommand.OnPoint`,
-   Enter/Esc → `OnEnter`/`OnCancel`, статус — `activeCommand.Prompt`.
-4. Тесты ядра: полный сценарий каждой команды без окна (ввод точек → проверка
-   документа и истории), отмена на каждом шаге, алиасы.
-5. UI-тесты: ввод `LINE 0,0 100,0` в командной строке даёт линию; Esc отменяет
-   незавершённую команду.
+1. **Менеджер слоёв** (`KengaCAD.Core/LayerManager.cs`):
+   - `CadLayer` (`Name`, `Visible`, `Frozen`, `Locked`, `Color`, `Linetype`, `Lineweight`),
+     `LayerManager` (`Add`, `Remove`, `Get`, `Exists`, `SetCurrent`).
+   - Сериализация в `CadDocument`/`DocumentSerializer` (формат 3.1.0, миграция 3.0.0).
+   - `EntityCollection`/рендер учитывают `Visible`/`Frozen` (фильтрация на отрисовке
+     и в `HitEntity`).
+   - UI: панель слоёв (список, видимость, заморозка, текущий слой) — если времени
+     не хватит, хотя бы API + тесты + честная запись в KNOWN_ISSUES.
+2. **OFFSET** (`OffsetCommand` + `CadGeometry.OffsetEntity`):
+   - линия/окружность/полилиния/дуга; через `HitTest` выбрать, расстояние точкой;
+   - в ядро (тестируемо), алиас `O`.
+3. **CHAMFER** (`ChamferCommand`):
+   - две линии + расстояние(я) точкой/числом; укоротить/обрезать, вставить фаску;
+   - в ядро, алиас `CHA`.
+4. **STRETCH** (`StretchCommand`):
+   - рамка или точка + базовая/целевая точка; двигать только вершины внутри рамки;
+   - в ядро, алиас `S`.
+5. **ARRAY** (`ArrayCommand`):
+   - прямоугольный массив (строки × столбцы, шаг) выделенных сущностей;
+   - в ядро, алиас `AR`.
+6. **PEDIT** (`PeditCommand`):
+   - объединение коллинеарных отрезков/ломаных в одну полилинию (упрощённый JOIN);
+   - в ядро, алиас `PE`.
+7. **Тесты**: на каждую команду и менеджер слоёв — ядро; UI-тест на панель слоёв
+   (если сделана). Не ломать существующие 434/79 и 4 smoke.
+8. **Документация**: версия 2.9.0, `SESSION_HANDOFF`, `CURRENT_SPRINT`, `NEXT_TASK`,
+   `FEATURE_MATRIX`, `CURRENT_STATE`, `KNOWN_ISSUES`, `ROADMAP`.
 
 ## Ограничения
 
-- `MainWindow.xaml.cs` править точечно: вынос разбора команд, не переписывать окно.
-- Не ломать 373 + 67 тестов и 4 smoke.
+- `MainWindow.xaml.cs` править точечно: новые команды запускать через
+  `StartInteractiveCommand`/реестр, не переписывать окно.
+- Не выдавать заглушку за реализацию: если UI-панель слоёв не успевает — честно
+  записать в `KNOWN_ISSUES.md`, API и тесты должны быть.
 - После каждого шага: build → test → smoke → commit/push.

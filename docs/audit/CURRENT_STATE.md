@@ -1,7 +1,7 @@
 # Аудит KengaCAD Professional 2.6.0 — исходное состояние
 
-Дата аудита: декабрь 2026 (обновлено в Sprint 02, версия 2.7.0). Основано на чтении кода репозитория
-(`main` = `d32da59`), а не на README.
+Дата аудита: декабрь 2026 (обновлено в Sprint 03, версия 2.8.0). Основано на чтении кода репозитория
+(`main`), а не на README.
 
 Статусы: `VERIFIED` — есть тесты и они проходят; `IMPLEMENTED` — есть код,
 тестов мало; `PARTIAL` — часть пути; `BROKEN` — есть, но не работает;
@@ -12,8 +12,9 @@
 | Подсистема | Статус | Комментарий |
 |---|---|---|
 | 2D-черчение: примитивы | `PARTIAL` | Line, Circle, Rectangle, Polyline, Arc, Text, DimLinear, DimRadius. Нет Ellipse, Spline, Hatch, Block как сущности. |
-| 2D-редактирование | `PARTIAL` | MOVE, COPY, ROTATE, SCALE, MIRROR, TRIM, EXTEND, FILLET. Нет OFFSET, CHAMFER, STRETCH, ARRAY, PEDIT. |
-| Объектные привязки (OSNAP) | **`STUB`** | `SnapToPoint` — это округление к сетке 25 мм. Ни Endpoint, ни Midpoint, ни Center, ни Intersection. UI называет это «привязкой» — расхождение. |
+| 2D-редактирование | `PARTIAL` | MOVE, COPY, ROTATE, SCALE, MIRROR, TRIM, EXTEND, FILLET — командами ядра (`Commands.cs`). Нет OFFSET, CHAMFER, STRETCH, ARRAY, PEDIT. |
+| Командная система | `VERIFIED` | `CommandRegistry` (имя/алиасы), `CommandProcessor`, `InteractiveCommand`; `LINE 0,0 100,0` из строки, лента и строка запускают одни команды; `CommandSystemTests` (61), `MainWindowCommandTests` (12). |
+| Объектные привязки (OSNAP) | **`VERIFIED`** | Закрыто в Sprint 01: `OsnapService` (8 видов, допуск, приоритет, пересечения), `CadSnapGeometryTests`, `OsnapServiceTests`. |
 | Слои | `PARTIAL` | Строка `Layer` на сущности + ComboBox. Нет менеджера: видимость, заморозка, блокировка, цвет/тип линии по слою. |
 | Undo/Redo | `VERIFIED` | `UndoRedoManager` + команды (`AddEntityCommand`/`RemoveEntityCommand`/`EditEntityCommand`/`ReplaceEntityCommand`/`CompositeCommand`); точечная отмена и повтор, `MainWindowHistoryTests`. |
 | Документная модель | `VERIFIED` | `CadDocument`, `EntityCollection`, `EntityId`, `DocumentSerializer` 3.0.0, `DocumentMigration`, `ProjectRecovery`; `DocumentModelTests`, `ProjectRecoveryTests`. |
@@ -44,22 +45,21 @@
 
 ## Ключевые числа
 
-- Тестов: **302** (`KengaCAD.Tests` 256 + `KengaCAD.Cad.Tests` 46), все зелёные.
-- TODO/FIXME/NotImplementedException/Stub: **0** (по grep). Но есть
-  функциональные заглушки, не помеченные как таковые (см. OSNAP выше).
+- Тестов: **513** (`KengaCAD.Tests` 434 + `KengaCAD.Cad.Tests` 79), все зелёные.
+- TODO/FIXME/NotImplementedException/Stub: **0** (по grep).
 - Версии: .NET 8 в проектах; SDK на машине — 10.0.301.
 
 ## Главные разрывы с целевой платформой
 
-1. `SnapToPoint` = grid snap, а не OSNAP.
-2. STEP/IGES — через FreeCAD → сетка; нет собственного ядра (OCCT не подключён).
-3. Нет единой документной модели и транзакций: `MainWindow` = 4600+ строк,
-   логика и UI смешаны, сущности — в WPF-проекте, а не в ядре.
-4. Нет параметрики, сборок, ограничений эскиза.
-5. Нет импорта управляющих программ и валидации под контроллер.
-6. Нет производственной линии/виртуального ПЛК.
-7. CI не прогоняет xUnit-тесты.
-8. Нет плагинов/SDK/Python API.
+1. Нет параметрики, сборок, ограничений эскиза.
+2. Нет импорта управляющих программ и валидации под контроллер.
+3. Нет производственной линии/виртуального ПЛК.
+4. CI не прогоняет xUnit-тесты.
+5. Нет плагинов/SDK/Python API.
+6. STEP/IGES — через FreeCAD → сетка; нет собственного ядра (OCCT не подключён).
+7. `MainWindow` — ~4900 строк UI-адаптера; команды уже в ядре, но часть
+   обработчиков (блоки, слои) всё ещё в окне.
+8. Нет менеджера слоёв (видимость/заморозка/стиль), OFFSET/CHAMFER/STRETCH/ARRAY/PEDIT.
 
 ## Что не проверено (честно)
 

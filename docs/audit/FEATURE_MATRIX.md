@@ -14,9 +14,10 @@
 | RECTANGLE | ✅ | `RECTANGLE` |
 | ELLIPSE | ❌ | |
 | SPLINE | ❌ | |
-| TEXT | ✅ | `TEXT` |
+| TEXT | ✅ | `TEXT` (ядро, `TextCommand`) |
 | MTEXT | ❌ | |
-| DIMLINEAR | ✅ | `DIMLINEAR` |
+| DIMLINEAR | ✅ | `DIMLINEAR` (ядро, 3 точки) |
+| DIMRADIUS | ✅ | `DIMRADIUS` (ядро, окружность + выноска) |
 | DIMALIGNED / DIMANGULAR / DIMDIAMETER | ❌ | |
 | HATCH | ❌ | |
 | BLOCK / INSERT | 🟡 | `INSERTBLOCK` без определения блока |
@@ -37,6 +38,8 @@
 | Формат .kengacad 3.0.0 + миграция | ✅ | `DocumentSerializer`, `DocumentMigration` |
 | Аварийное восстановление | ✅ | `ProjectRecovery` (автосохранение при выходе) |
 | Слои (видимость, стиль) | ❌ | `Layer` у сущностей есть, UI не использует |
+| Командная система в ядре | ✅ | `Commands.cs`, `CommandRegistry` (алиасы), `CommandProcessor`; лента и строка запускают одни команды |
+| Команды из командной строки с координатами | ✅ | `LINE 0,0 100,0` рисует сразу; `CommandPoints` |
 
 ## Робототехника (RoboDK / RoboCAD)
 

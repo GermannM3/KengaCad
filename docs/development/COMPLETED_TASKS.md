@@ -140,3 +140,27 @@
 - `MainWindow`: правки идут через `UndoRedoManager`; `_entities` — коллекция документа.
 - Тесты: `DocumentModelTests` (17), `ProjectRecoveryTests` (5),
   `MainWindowHistoryTests` (3); UI-тесты идут последовательно (`AssemblyInfo.cs`).
+
+## Командная система в ядре (Sprint 03, 2.8.0)
+
+- `KengaCAD.Core/Commands.cs`: `CommandContext` (документ, история, слой/цвет,
+  `HitTest`), `InteractiveCommand` (конечный автомат `OnPoint`/`OnEnter`/`OnCancel`/
+  `OnNumber`, `Prompt`, `IsFinished`, `Points`, `LastMessage`), команды рисования
+  (`LineCommand`, `CircleCommand`, `RectangleCommand`, `PolylineCommand`, `ArcCommand`,
+  `TextCommand`), правки (`MoveCommand`, `CopyCommand`, `RotateCommand`, `ScaleCommand`,
+  `MirrorCommand`, `TrimCommand`, `ExtendCommand`, `FilletCommand`), размерные
+  (`DimLinearCommand`, `DimRadiusCommand`), `CommandPoints` (разбор `0,0 100,0`).
+- `KengaCAD.Core/CommandRegistry.cs`: имя и алиасы → фабрика команды
+  (`LINE`/`L`, `CIRCLE`/`C`, `RECTANGLE`/`REC`, `POLYLINE`/`PL`, `ARC`/`A`,
+  `TEXT`/`T`, `MOVE`/`M`, `COPY`/`CO`, `ROTATE`/`RO`, `SCALE`/`SC`, `MIRROR`/`MI`,
+  `TRIM`/`TR`, `EXTEND`/`EX`, `FILLET`/`F`, `DIMLINEAR`/`DIM`, `DIMRADIUS`/`DR`),
+  `MarkImmediate` для UNDO/REDO/ZOOM/DELETE.
+- `KengaCAD.Core/CommandProcessor.cs`: `Process(text, ctx)` → `CommandResult`
+  (`Done`/`NeedsMorePoints`/`NoEffect`/`Unknown`); `LINE 0,0 100,0` рисует линию
+  из командной строки без кликов.
+- `MainWindow`: `_activeCommand` — лента и командная строка запускают одну и ту же
+  команду ядра; превью, OSNAP, Enter/Esc и `StartSimulation` работают через неё.
+  Удалены `_polylinePoints`, `_arcPoints`, `FinishPolyline`, `_editBaseSet`,
+  `_editBasePoint`, `_editRefEntity2`, `_dimPoints`, `_editRefEntity`;
+  `TryHandleEditCommand` оставлен только для `INSERTBLOCK`.
+- Тесты: `CommandSystemTests` (61), `MainWindowCommandTests` (12).

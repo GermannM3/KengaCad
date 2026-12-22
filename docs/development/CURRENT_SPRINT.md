@@ -1,19 +1,19 @@
-# Текущий спринт — Sprint 02 (завершён)
+# Текущий спринт — Sprint 03 (завершён)
 
-Версия: **2.7.0**. Отчёт — в `SESSION_HANDOFF.md`.
+Версия: **2.8.0**. Отчёт — в `SESSION_HANDOFF.md`.
 
 ## Задачи
 
 | # | Задача | Статус |
 |---|---|---|
-| 1 | Перенести `CadEntity` и наследников в `KengaCAD.Core` без WPF/SkiaSharp | ✅ |
-| 2 | `EntityId`, `EntityCollection` (индекс, выбор, `Changed`), `CadDocument` | ✅ |
-| 3 | Команды и `UndoRedoManager` вместо снимков `Stack<List<CadEntity>>` | ✅ |
-| 4 | `DocumentSerializer` (`.kengacad` 3.0.0) и `DocumentMigration` (2.1.0 → 3.0.0) | ✅ |
-| 5 | `ProjectRecovery` — автосохранение и восстановление после сбоя | ✅ |
-| 6 | Тесты round-trip документа, undo/redo, миграции, восстановления | ✅ |
-| 7 | UI-тесты идут последовательно (BAML грузится в общий `Application.Resources`) | ✅ |
-| 8 | Документация и версия 2.7.0 | ✅ |
+| 1 | `CommandRegistry` (имя/алиасы → фабрика), `CommandContext` (документ, история, слой/цвет, `HitTest`) | ✅ |
+| 2 | `InteractiveCommand` — конечный автомат: `OnPoint`/`OnEnter`/`OnCancel`/`Prompt`/`IsFinished`/`Points`/`LastMessage` | ✅ |
+| 3 | Команды рисования: `Line`, `Circle`, `Rectangle`, `Polyline`, `Arc`, `Text` | ✅ |
+| 4 | Команды правки: `Move`, `Copy`, `Rotate`, `Scale`, `Mirror`, `Trim`, `Extend`, `Fillet` | ✅ |
+| 5 | Размерные команды: `DimLinear` (3 точки), `DimRadius` (окружность + выноска) | ✅ |
+| 6 | `CommandProcessor` + `CommandPoints`: `LINE 0,0 100,0` рисует линию из строки | ✅ |
+| 7 | `MainWindow` — тонкий адаптер: `_activeCommand`, лента и командная строка запускают одну команду | ✅ |
+| 8 | Тесты: 61 ядро + 12 UI; build 0 ошибок; 4 smoke exit=0; версия 2.8.0 | ✅ |
 
 ## Что осталось долгом
 
@@ -23,4 +23,5 @@
 
 ## Следующий спринт
 
-Sprint 03 — Командная система (2.8.0). См. `NEXT_TASK.md`.
+Sprint 04 — CAD-ядро (2.9.0): размеры 3 видов, менеджер слоёв, OFFSET/CHAMFER/
+STRETCH/ARRAY/PEDIT. См. `NEXT_TASK.md`.

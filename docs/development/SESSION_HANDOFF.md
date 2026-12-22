@@ -1,82 +1,79 @@
 # Передача сессии
 
-## Последняя завершённая работа (Sprint 02 — Документная модель, 2.7.0)
+## Последняя завершённая работа (Sprint 03 — Командная система, 2.8.0)
 
 Коммиты:
-- `5117081` — модель документа переехала в ядро:
-  - `KengaCAD.Core/CadEntities.cs` — `EntityId`, `CadColor` (ARGB int, `Parse`/`NameOrHex`),
-    `CadBounds`, `CadEntity` и наследники (`LineEntity`, `CircleEntity`, `RectangleEntity`,
-    `PolylineEntity`, `ArcEntity`, `TextEntity`, `DimLinearEntity`, `DimRadiusEntity`,
-    `CadBlockDefinition`) — всё без WPF/SkiaSharp.
-  - `KengaCAD.Core/CadGeometry.cs` — перенос геометрических сервисов на `Point2D`/double.
-  - `KengaCAD.Core/CadDocument.cs` — `EntityCollection` (список + индекс по `EntityId`,
-    событие `Changed`, `Selected`, `SelectOnly`, `Snapshot`/`Restore`) и `CadDocument`.
-  - `KengaCAD.Core/DocumentSerializer.cs` — формат `.kengacad` версии **3.0.0** и
-    `DocumentMigration` (файлы 2.1.0 читаются тем же десериализатором, `Id` генерируется).
-  - `KengaCAD/CadEntityRenderer.cs` — `CadRenderer`: адаптер ядра к Skia и WPF
-    (`ToSk`/`ToCore`/`ToWpf`/`FromWpf`, `Draw`, `DrawAll`, `IsHit`).
-  - Удалены дубли `KengaCAD/CadEntities.cs` и `KengaCAD/CadGeometry.cs`.
-  - `CadDocumentIO.cs`, `NetDxfIO.cs`, `CadSnapGeometry.cs`, `PdfExporter.cs`,
-    `TrajectoryBuilder.cs`, `MainWindow.xaml.cs` переведены на типы ядра.
-- `5e5e734` — отмена через команды, а не снимками:
-  - `MainWindow` держит `CadDocument _document` и `UndoRedoManager _history`;
-    `_entities` — та же коллекция, что и в документе; `_blocks` — `document.Blocks`.
-  - Все правки (LINE/CIRCLE/ARC/POLYLINE/RECTANGLE/MOVE/COPY/ROTATE/SCALE/MIRROR/
-    TRIM/EXTEND/FILLET/TEXT/DIMLINEAR/DIMRADIUS/INSERTBLOCK/DELETE) идут через
-    `AddEntityCommand` / `RemoveEntityCommand` / `EditEntityCommand` /
-    `ReplaceEntityCommand` / `CompositeCommand`.
-  - `EditEntityCommand` мутирует на месте и хранит честные «до»/«после»;
-    `ReplaceEntityCommand` ищет позицию по `EntityId`, а не по ссылке.
-  - `KengaCAD.Core/ProjectRecovery.cs` — автосохранение в
-    `%LocalAppData%\KengaCAD\recovery` (атомарно: `.tmp` → `File.Move`),
-    предложение восстановить при запуске, очистка после успешного открытия.
-- Версия `KengaCAD.csproj` поднята до **2.7.0**.
+- `df37e26` — командная система в ядре, командная строка через неё:
+  - `KengaCAD.Core/Commands.cs` — `CommandContext` (документ, история, слой/цвет,
+    `HitTest`), `InteractiveCommand` (конечный автомат: `OnPoint`/`OnEnter`/
+    `OnCancel`/`OnNumber`, `Prompt`, `IsFinished`, `Points`, `LastMessage`),
+    команды `LineCommand`, `CircleCommand`, `RectangleCommand`, `PolylineCommand`,
+    `ArcCommand`, `TextCommand`, `MoveCommand`, `CopyCommand`; `CommandPoints`
+    (разбор `0,0 100,0` / `0 0 100 0`).
+  - `KengaCAD.Core/CommandRegistry.cs` — имя/алиасы → фабрика команды
+    (`LINE`/`L`, `CIRCLE`/`C`, `POLYLINE`/`PL`, `MOVE`/`M`, …), `MarkImmediate`
+    для UNDO/REDO/ZOOM/DELETE.
+  - `KengaCAD.Core/CommandProcessor.cs` — `Process(text, ctx)`: разбор строки,
+    подача точек команде, `CommandResult` (`Done`/`NeedsMorePoints`/`NoEffect`/`Unknown`).
+  - `MainWindow.ProcessCommand` делегирует разбор ядру; `LINE 0,0 100,0` рисует
+    линию сразу, без кликов. `KengaCAD.Tests/CommandSystemTests.cs` (47 тестов).
+- `0a00a23` — рисование мышью через команды ядра:
+  - `MainWindow._activeCommand`: лента (`SetCurrentCommand`) и командная строка
+    (`ProcessCommand`) запускают одну и ту же интерактивную команду.
+  - Удалены `_polylinePoints`/`_arcPoints`/`FinishPolyline`; превью, OSNAP,
+    Enter/Esc и `StartSimulation` работают через `_activeCommand`.
+- `35a37b2` — команды правки в ядре:
+  - `RotateCommand`, `ScaleCommand`, `MirrorCommand`, `TrimCommand`,
+    `ExtendCommand`, `FilletCommand` (+ алиасы `RO`/`SC`/`MI`/`TR`/`EX`/`F`);
+    `CommandContext.HitTest` — поиск сущности под точкой (ставит UI).
+  - `LastMessage` для статусной строки; числа в сообщениях — инвариантная культура.
+  - Из `TryHandleEditCommand` убрано ~150 строк; мёртвые поля
+    `_editBaseSet`/`_editBasePoint`/`_editRefEntity2` удалены.
+- `7ee08ef` — размерные команды и TEXT через ядро:
+  - `DimLinearCommand` (3 точки), `DimRadiusCommand` (окружность + выноска);
+    `DIMLINEAR`/`DIM`, `DIMRADIUS`/`DR`.
+  - UI: TEXT спрашивает строку после первой точки; в `TryHandleEditCommand`
+    осталась только `INSERTBLOCK`; мёртвые `_dimPoints`/`_editRefEntity` удалены.
+- Версия `KengaCAD.csproj` поднята до **2.8.0**.
 
 ## Что на диске (проверено)
 
-- `KengaCAD.Core/`: `CadEntities.cs`, `CadGeometry.cs`, `CadDocument.cs`,
+- `KengaCAD.Core/`: `Commands.cs`, `CommandRegistry.cs`, `CommandProcessor.cs`
+  (новые) + `CadEntities.cs`, `CadGeometry.cs`, `CadDocument.cs`,
   `DocumentHistory.cs`, `DocumentSerializer.cs`, `ProjectRecovery.cs`,
-  `Geometry2D.cs`, `Geometry2DServices.cs`, `OsnapService.cs`, `PathBlending.cs`,
-  `Postprocessors.cs`, `PostprocessorEngine.cs`, `ProgramExporter.cs`,
-  `MotionProfile.cs`, `MotionTimeline.cs`, `InformImporter.cs`,
-  `ControllerProgramImporter.cs`, `ToolCalibration.cs`
-- `KengaCAD/`: `CadEntityRenderer.cs`, `CadDocumentIO.cs`, `NetDxfIO.cs`,
-  `CadSnapGeometry.cs`, `PdfExporter.cs`, `TrajectoryBuilder.cs`, `MainWindow.xaml{,.cs}`
-- `KengaCAD.Tests/`: `DocumentModelTests.cs` (17 тестов: коллекция, команды,
-  сериализация, миграция, цвета), `ProjectRecoveryTests.cs` (5 тестов)
-- `KengaCAD.Cad.Tests/`: `MainWindowHistoryTests.cs` (3 теста: удаление через
-  историю, «Новый» чистит историю, `_entities` == `document.Entities`),
-  `AssemblyInfo.cs` — `DisableTestParallelization = true`
-- `KengaCAD/KengaCAD.csproj` — 2.7.0
-- `docs/audit/*`, `docs/development/*`, `AGENTS.md`, `ROADMAP.md`, `docs/MASTER_ROADMAP.md`
+  `Geometry2D.cs`, `OsnapService.cs`, `Postprocessors.cs`, `MotionProfile.cs`,
+  `MotionTimeline.cs`, `InformImporter.cs`, `ControllerProgramImporter.cs`,
+  `ToolCalibration.cs`
+- `KengaCAD.Tests/`: `CommandSystemTests.cs` (61 тест: разбор точек, реестр,
+  все команды, отмена, алиасы, DIM/TEXT), `DocumentModelTests.cs`, `ProjectRecoveryTests.cs`
+- `KengaCAD.Cad.Tests/`: `MainWindowCommandTests.cs` (12 тестов: командная строка,
+  алиасы, слой/цвет, интерактивный режим, неизвестная команда, битые координаты,
+  UNDO/REDO, лента → команда, DIMLINEAR, ROTATE, Esc), `MainWindowHistoryTests.cs`,
+  `AssemblyInfo.cs`
+- `KengaCAD/MainWindow.xaml.cs` — тонкий адаптер: `_activeCommand`,
+  `_commandRegistry`/`_commandProcessor`/`_commandContext`, `HitTest = HitEntity`
+- `KengaCAD/KengaCAD.csproj` — 2.8.0
 
 ## Проверки пройдены (заход 22.12.2026)
 
 - build `KengaCAD.slnx -c Release`: 0 ошибок
-- `KengaCAD.Tests`: **373/373**
-- `KengaCAD.Cad.Tests`: **67/67**
+- `KengaCAD.Tests`: **434/434**
+- `KengaCAD.Cad.Tests`: **79/79**
 - 4 smoke (Yaskawa, Oem, Menu, Ux): exit=0
 - exe: `Responding=True`
 
-## Почему UI-тесты стали последовательными
-
-Параллельный запуск классов тестов гонялся за `Application.Current.Resources` и
-`System.IO.Packaging.PackagePart` (BAML грузится в общий ресурс). Симптом —
-случайные `Collection was modified` и `Index was out of range` в
-`MainWindow..ctor`. Лечится `[assembly: CollectionBehavior(DisableTestParallelization = true)]`.
-
 ## С чего продолжать
 
-- Sprint 03 — командная система (2.8.0): команды как объекты с параметрами,
-  палитра инструментов, конвейер разбора командной строки, `DocumentTransaction`.
+- Sprint 04 — CAD-ядро (2.9.0): размеры 3 видов, менеджер слоёв
+  (видимость/заморозка/блокировка/стиль), OFFSET/CHAMFER/STRETCH/ARRAY/PEDIT.
 - Или RoboCAD-линия: `MOVC`/`MOVS`, автоповтор JOG, виртуальный ПЛК.
 
 ## Что НЕ сделано (честно)
 
-- `DocumentTransaction` (мультшаговая транзакция с сохранением на откат) не сделан —
-  есть `CompositeCommand` и `UndoRedoManager`.
-- Слой/линии по слою (линовидный стиль, видимость, заморозка) — нет: `Layer` есть у
-  сущностей, но UI его не показывает и не фильтрует.
+- `DocumentTransaction` (мультшаговая транзакция с откатом по «порогу») —
+  роль играет `CompositeCommand`.
+- Слой/линии по слою (видимость, заморозка, стиль) — `Layer` у сущностей есть,
+  UI его не показывает и не фильтрует.
 - `InformImporter` (инструкции .jbi) в UI не задействован.
 - Реальная проверка на YRC1000 — стенда нет.
 - OFFSET/CHAMFER/STRETCH/ARRAY/PEDIT, DXF-полировки, DWG, STEP — не сделаны.

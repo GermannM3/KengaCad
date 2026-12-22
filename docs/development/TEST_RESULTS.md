@@ -1,24 +1,17 @@
 # Результаты тестов
 
-Дата: декабрь 2026 (Sprint 02, версия 2.7.0).
+Дата: декабрь 2026 (Sprint 03, версия 2.8.0).
 
 ## KengaCAD.Tests (net8.0, xUnit)
 
-**373 пройдено / 0 провалено** (`KengaCAD.Tests`) + **67 / 0** (`KengaCAD.Cad.Tests`).
+**434 пройдено / 0 провалено** (`KengaCAD.Tests`) + **79 / 0** (`KengaCAD.Cad.Tests`).
 
-Добавлено в этой волне: 9 тестов `InformImporterTests.cs` (round-trip экспорт→импорт
-.jbi, зоны CNT/FINE, DOUT/TIMER, неизвестные инструкции), 12 тестов
-`ProgramExporterBlendTests.cs` (зоны в программе ячейки для 5 брендов, IO/WAIT),
-23 теста `ControllerProgramImporterTests.cs` (импорт KUKA/ABB/Fanuc/UR/Yaskawa,
-операции MoveJ/MoveL/IO/WAIT, сохранение зон CNT/zN/C_DIS/r), 5 тестов
-`ToolCalibrationTests.cs` (калибровка инструмента по касаниям), 5 тестов
-`MainWindowProgramImportTests.cs` (кнопки PRG→/TCP⚙, загрузка точек/операций,
-применение системы инструмента) и 7 тестов `MotionTimelineTests.cs` (реальное время
-кадров симуляции: трапеция/треугольник, монотонность, совпадение с `MotionProfile`).
-
-UI-тесты за эту же волну: `MainWindowSimulationTimingTests.cs` (4) — кадры симуляции
-получают TimeMs по скорости и ускорению операции, WAIT длится ровно заданные мс,
-MoveJ идёт по паспортным скоростям осей, «Темп» в риббоне меняет множитель времени.
+Добавлено в Sprint 03: 61 тест `CommandSystemTests.cs` (разбор точек, реестр и
+алиасы, все интерактивные команды рисования и правки, отмена, `CommandProcessor`,
+`DimLinear`/`DimRadius`/`Text`, undo/redo созданного) и 12 UI-тестов
+`MainWindowCommandTests.cs` (командная строка рисует линию, алиасы, слой/цвет,
+интерактивный режим, неизвестная команда, битые координаты, UNDO/REDO через
+ядро, лента → команда ядра, DIMLINEAR, ROTATE, Esc).
 
 | Файл | Область |
 |---|---|
@@ -37,10 +30,11 @@ MoveJ идёт по паспортным скоростям осей, «Темп
 | `MotionTimelineTests.cs` | время кадров симуляции (7) |
 | `DocumentModelTests.cs` | документ: коллекция, команды, сериализация, миграция (17) |
 | `ProjectRecoveryTests.cs` | автосохранение и восстановление (5) |
+| `CommandSystemTests.cs` | командная система ядра: реестр, команды, процессор (61) |
 
 ## KengaCAD.Cad.Tests (net8.0-windows, xUnit, STA)
 
-**62 пройдено / 0 провалено.**
+**79 пройдено / 0 провалено.**
 
 | Файл | Область |
 |---|---|
@@ -51,6 +45,7 @@ MoveJ идёт по паспортным скоростям осей, «Темп
 | `MainWindowSimulationTimingTests.cs` | реальное время симуляции (4) |
 | `MainWindowProgramImportTests.cs` | импорт программ и калибровка TCP (5) |
 | `MainWindowHistoryTests.cs` | история команд в окне (3) |
+| `MainWindowCommandTests.cs` | командная строка и лента через ядро (12) |
 | `DxfRoundTripTests.cs`, `ContourTrajectoryTests.cs` | DXF, контуры |
 
 ## Smoke

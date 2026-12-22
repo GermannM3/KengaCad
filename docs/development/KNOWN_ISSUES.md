@@ -7,7 +7,7 @@
   `Application.Current.Resources` и в `System.IO.Packaging.PackagePart`.
   Отсюда случайные `Collection was modified` и `Index was out of range`
   в `MainWindow..ctor`. Лечится `[assembly: CollectionBehavior(DisableTestParallelization = true)]`
-  (`KengaCAD.Cad.Tests/AssemblyInfo.cs`). Прогон полон: 67/67.
+  (`KengaCAD.Cad.Tests/AssemblyInfo.cs`). Прогон полон: 79/79.
 
 ## Функциональные ограничения (честно)
 
@@ -47,6 +47,13 @@
 8. **Слои** — только имя; нет видимости/заморозки/блокировки/стиля.
 9. **Размеры** — DIMLINEAR/DIMRADIUS статические, без стилей и ассоциативности.
 10. **Полилиния** — без дуг (`bulge`), без PEDIT.
+10a. **Командная система** (Sprint 03) — команды-объекты в ядре (`Commands.cs`):
+    реестр с алиасами, `CommandProcessor`, `LINE 0,0 100,0` из строки. Честно:
+    команды правки (ROTATE/SCALE/MIRROR/TRIM/EXTEND/FILLET) берут параметры
+    только точками/числами из строки — числовой ввод через `OnNumber` в UI ещё
+    не подключён (ввод с клавиатуры после выбора команды идёт через строку
+    команд целиком); FILLET работает только для двух прямых линий; INSERTBLOCK
+    остался обработчиком окна, а не командой ядра.
 11. **Нет** Ellipse, Spline, Hatch, полноценных Block, Layout, печати по листам.
 12. **Нет** `MOVC`/`MOVS`, внешних осей, 7-осевых, SCARA, Delta.
 13. **Нет** пространственного индекса — OSNAP и выбор линейны по сущностям.
