@@ -1,6 +1,41 @@
 # Передача сессии
 
-## Последняя завершённая работа (Sprint 04 — CAD-ядро, 2.9.0)
+## Последняя завершённая работа (Sprint 05 — Импорт/экспорт, 3.0.0)
+
+Коммиты:
+- `5c504df` — DXF-полировки:
+  - `NetDxfIO.Export(path, entities, LayerManager?)` — таблица слоёв DXF
+    (имя, цвет, видимость, заморозка, блокировка, linetype, толщина →
+    ближайшее стандартное значение, 0.5 мм → 0.50 мм);
+  - `NetDxfIO.ImportDocument(path)` — DXF → `CadDocument` со слоями
+    (`ImportDocument` восстанавливает `Color/Visible/Frozen/Locked/Linetype/
+    Lineweight` в `LayerManager`);
+  - `CadDocumentIO.ImportDxfDocument` / `ExportDxf(..., layers)`;
+  - UI: открытие `.dxf` через `ImportDxfDocument` (слои в документе),
+    сохранение `.dxf` со слоями документа;
+  - тесты `DxfRoundTripTests` +2 (слой со свойствами; экспорт без
+    LayerManager).
+- `5389c30` — импорт программ и честные отказы:
+  - `ControllerProgramImporter.TryParseInform(path, out program)` — старый
+    формат .jbi (`//POS C00000=...` + `//INST MOVJ/MOVL/DOUT/TIMER`) →
+    `ControllerProgram` (MoveJ/MoveL/Io/Wait, зоны CNTn→n, FINE→0);
+  - UI «PRG→»: fallback на `TryParseInform`, если основной парсер не нашёл
+    точки;
+  - `ExternalCadConverterTests` (4): нет файла → null; есть файл, но нет
+    ODA/FreeCAD → честный `null` без падения; `DependencyStatus` читаем;
+  - STEP/IGES → STL уже был подключён с честным отказом
+    (`CadImportHints.StepHint`) — проверено.
+- Версия **3.0.0** (`KengaCAD.csproj`), документация обновлена.
+
+Проверки: ядро **494/494**, UI **89/89**, 4 smoke exit=0, build 0 ошибок,
+CI (7 джобов) success. exe запускался — Responding=True (после проверки
+остановлен).
+
+## Что делать дальше
+
+Sprint 06 — этап 6 (3.5.0): робототехника. См. `NEXT_TASK.md`.
+
+## Предыдущая завершённая работа (Sprint 04 — CAD-ядро, 2.9.0)
 
 Коммиты:
 - `48d43ef` — менеджер слоёв:

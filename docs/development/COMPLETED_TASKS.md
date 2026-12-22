@@ -190,3 +190,23 @@
 - Тесты: `LayerManagerTests` (13), `OffsetTests` (11), `ChamferTests` (7),
   `StretchTests` (7), `ArrayTests` (9), `PeditTests` (11),
   `MainWindowLayerTests` (4). Итого ядро 492, UI 83.
+
+## Импорт/экспорт: DXF-слои, честные отказы, старый .jbi (Sprint 05, 3.0.0)
+
+- `NetDxfIO.Export(path, entities, LayerManager?)` — таблица слоёв DXF:
+  имя, цвет, видимость, заморозка, блокировка, linetype (добавляется в
+  `Linetypes`), толщина (ближайшее стандартное значение, 0.5 мм → 0.50 мм).
+- `NetDxfIO.ImportDocument(path)` — DXF → `CadDocument` со слоями:
+  `Color/Visible/Frozen/Locked/Linetype/Lineweight` восстанавливаются в
+  `LayerManager`; слой «0» присутствует всегда.
+- `CadDocumentIO.ImportDxfDocument` / `ExportDxf(..., layers)`; UI: открытие
+  `.dxf` через `ImportDxfDocument`, сохранение `.dxf` со слоями документа.
+- `ControllerProgramImporter.TryParseInform(path, out program)` — старый
+  формат .jbi (`//POS C00000=...` + `//INST MOVJ/MOVL/DOUT/TIMER`) →
+  `ControllerProgram` (MoveJ/MoveL/Io/Wait; зоны CNTn→n, FINE→0).
+- UI «PRG→»: fallback на `TryParseInform`, если основной парсер не нашёл
+  точки (старые .jbi теперь импортируются).
+- `ExternalCadConverterTests` (4): нет файла → null; файл есть, но нет
+  ODA/FreeCAD → честный `null` без падения; `DependencyStatus` читаем.
+- Тесты: ядро +2 (494), UI +6 (89). Round-trip DXF со слоями —
+  `LayerProperties_SurviveExportImport`, `LayerWithoutManager_DoesNotBreakExport`.

@@ -1,16 +1,20 @@
 # Результаты тестов
 
-Дата: декабрь 2026 (Sprint 04, версия 2.9.0).
+Дата: декабрь 2026 (Sprint 05, версия 3.0.0).
 
 ## KengaCAD.Tests (net8.0, xUnit)
 
-**492 пройдено / 0 провалено** (`KengaCAD.Tests`) + **83 / 0** (`KengaCAD.Cad.Tests`).
+**494 пройдено / 0 провалено** (`KengaCAD.Tests`) + **89 / 0** (`KengaCAD.Cad.Tests`).
 
 Добавлено в Sprint 04: `LayerManagerTests.cs` (13), `OffsetTests.cs` (11),
 `ChamferTests.cs` (7), `StretchTests.cs` (7), `ArrayTests.cs` (9),
 `PeditTests.cs` (11) — менеджер слоёв, формат 3.1.0 с миграцией, OFFSET,
 CHAMFER, STRETCH, ARRAY (числа из строки), PEDIT (JOIN, замкнутый контур,
 отказ на разветвлениях), все с проверкой отмены одним шагом.
+
+Добавлено в Sprint 05: `ControllerProgramImporterTests.cs` (+2: старый .jbi
+через `TryParseInform`, отсутствующий файл) — импорт `//POS`+`//INST` в точки
+и операции MoveJ/MoveL/Io/Wait с зонами CNT/FINE.
 
 | Файл | Область |
 |---|---|
@@ -39,7 +43,12 @@ CHAMFER, STRETCH, ARRAY (числа из строки), PEDIT (JOIN, замкн�
 
 ## KengaCAD.Cad.Tests (net8.0-windows, xUnit, STA)
 
-**83 пройдено / 0 провалено.**
+**89 пройдено / 0 провалено.**
+
+Добавлено в Sprint 05: `ExternalCadConverterTests.cs` (4: нет файла, нет
+ODE/FreeCAD → честный `null`, статус зависимостей читаем) и +2 round-trip
+в `DxfRoundTripTests.cs` (слой с цветом/видимостью/заморозкой/блокировкой
+и 0.5 мм → 0.50 мм; экспорт без LayerManager).
 
 | Файл | Область |
 |---|---|
@@ -52,7 +61,8 @@ CHAMFER, STRETCH, ARRAY (числа из строки), PEDIT (JOIN, замкн�
 | `MainWindowHistoryTests.cs` | история команд в окне (3) |
 | `MainWindowCommandTests.cs` | командная строка и лента через ядро (12) |
 | `MainWindowLayerTests.cs` | слои в окне: комбобокс, создание, скрытие, блокировка (4) |
-| `DxfRoundTripTests.cs`, `ContourTrajectoryTests.cs` | DXF, контуры |
+| `DxfRoundTripTests.cs`, `ContourTrajectoryTests.cs` | DXF (со слоями), контуры |
+| `ExternalCadConverterTests.cs` | DWG/STEP: честный отказ без внешних инструментов (4) |
 
 ## Smoke
 

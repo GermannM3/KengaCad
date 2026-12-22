@@ -1,6 +1,6 @@
 # Аудит KengaCAD Professional 2.6.0 — исходное состояние
 
-Дата аудита: декабрь 2026 (обновлено в Sprint 04, версия 2.9.0). Основано на чтении кода репозитория
+Дата аудита: декабрь 2026 (обновлено в Sprint 05, версия 3.0.0). Основано на чтении кода репозитория
 (`main`), а не на README.
 
 Статусы: `VERIFIED` — есть тесты и они проходят; `IMPLEMENTED` — есть код,
@@ -20,8 +20,8 @@
 | Документная модель | `VERIFIED` | `CadDocument`, `EntityCollection`, `EntityId`, `DocumentSerializer` 3.1.0 (слои), `DocumentMigration`, `ProjectRecovery`; `DocumentModelTests`, `ProjectRecoveryTests`. |
 | Размеры | `PARTIAL` | DimLinear, DimRadius — статические, без ассоциативности и стилей. |
 | Печать/PDF | `PARTIAL` | `PdfExporter.ExportDrawing` — растр 1200×800, не лист и не масштаб. |
-| DXF | `VERIFIED` | `NetDxfIO` (netDxf), round-trip тест `DxfRoundTripTests`. |
-| DWG | `PARTIAL` | Только через внешний ODA File Converter (может отсутствовать). |
+| DXF | `VERIFIED` | `NetDxfIO` (netDxf), round-trip тест `DxfRoundTripTests`; слои (цвет/видимость/заморозка/блокировка/linetype/толщина) round-trip через `ImportDocument`. |
+| DWG | `PARTIAL` | Только через внешний ODA File Converter (может отсутствовать); без него честный отказ (null + сообщение), тесты `ExternalCadConverterTests`. |
 | STEP/IGES | **`PARTIAL`** | Только через внешний FreeCAD → STL → **сетка**. B-Rep, топологии, CAD-сущностей нет. |
 | STL/OBJ/glTF | `VERIFIED` | Свои загрузчики, импорт как `WorkcellObject` (mesh). |
 | 3D-моделирование | `PARTIAL` | Профиль → выдавлено (Extrude), объекты ячейки — примитивы mesh. Нет B-Rep, булевых, параметрики. |
@@ -45,7 +45,7 @@
 
 ## Ключевые числа
 
-- Тестов: **575** (`KengaCAD.Tests` 492 + `KengaCAD.Cad.Tests` 83), все зелёные.
+- Тестов: **583** (`KengaCAD.Tests` 494 + `KengaCAD.Cad.Tests` 89), все зелёные.
 - TODO/FIXME/NotImplementedException/Stub: **0** (по grep).
 - Версии: .NET 8 в проектах; SDK на машине — 10.0.301.
 
