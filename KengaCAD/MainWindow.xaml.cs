@@ -29,6 +29,12 @@ namespace KengaCAD
         private bool _isDrawing = false;
         private Point2D _startPoint;
         private Point2D _currentPoint;
+
+        /// <summary>
+        /// Активная интерактивная команда ядра (LINE, CIRCLE, POLYLINE, MOVE, ...).
+        /// Точки с холста уходят в неё, она же решает, когда работа закончена.
+        /// </summary>
+        private InteractiveCommand? _activeCommand;
         
         // Документ: сущности, блоки и путь файла живут в одном объекте ядра.
         // Коллекция одна на весь UI: _entities — просто её имя внутри окна.
@@ -50,12 +56,6 @@ namespace KengaCAD
         
         // История команд вместо снимков всего списка.
         private readonly UndoRedoManager _history = new();
-
-        // Полилиния: накопление точек
-        private readonly List<Point2D> _polylinePoints = new();
-
-        // Дуга: 3-точечная (начало, промежуточная, конец)
-        private readonly List<Point2D> _arcPoints = new();
 
         // Симуляция траектории в 3D
         private DispatcherTimer? _simTimer;
@@ -1575,13 +1575,24 @@ namespace KengaCAD
             else if (Is3DPrimaryCommand(cmd))
                 EnsureWorkspace("3D");
 
-            if (cmd != "POLYLINE")
-                _polylinePoints.Clear();
+            // Предыдущую команду сбрасываем: незавершённые точки её уже не касаются.
+            _activeCommand?.OnCancel();
+            _activeCommand = null;
             _editBaseSet = false;
             _editRefEntity = null;
             _editRefEntity2 = null;
             _dimPoints.Clear();
             _currentCommand = cmd;
+
+            // Рисующие команды (LINE/CIRCLE/ARC/POLYLINE/RECTANGLE) ведёт ядро:
+            // точки с холста идут в интерактивную команду, статус берёт у неё же.
+            if (cmd is "LINE" or "L" or "CIRCLE" or "C" or "ARC" or "A"
+                or "POLYLINE" or "PL" or "RECTANGLE" or "REC")
+            {
+                StartInteractiveCommand(cmd);
+                return;
+            }
+
             StatusText.Text = cmd switch
             {
                 "LINE" => "LINE: укажите первую точку",
@@ -2619,10 +2630,8 @@ namespace KengaCAD
             foreach (var entity in _entities)
                 CadRenderer.Draw(entity, canvas);
 
-            var cmdPreview = _currentCommand.ToUpper();
             bool needPreview = _isDrawing && !string.IsNullOrEmpty(_currentCommand)
-                || (cmdPreview == "POLYLINE" && _polylinePoints.Count > 0)
-                || ((cmdPreview == "ARC" || cmdPreview == "A") && _arcPoints.Count > 0);
+                || (_activeCommand != null && _activeCommand.Points.Count > 0);
             if (needPreview)
                 DrawCurrentObject(canvas);
 
@@ -2699,33 +2708,40 @@ namespace KengaCAD
                 IsStroke = true
             };
 
+            // Превью активной команды ядра: уже поставленные точки + резинка к курсору.
+            var pts = _activeCommand?.Points;
+            if (pts == null || pts.Count == 0) return;
+
             switch (_currentCommand.ToUpper())
             {
                 case "LINE":
                 case "L":
-                    canvas.DrawLine(CadRenderer.ToSk(_startPoint), CadRenderer.ToSk(_currentPoint), paint);
+                    if (pts.Count == 1)
+                        canvas.DrawLine(CadRenderer.ToSk(pts[0]), CadRenderer.ToSk(_currentPoint), paint);
                     break;
                 case "CIRCLE":
                 case "C":
-                    var radius = _startPoint.DistanceTo(_currentPoint);
-                    canvas.DrawCircle(CadRenderer.ToSk(_startPoint), (float)radius, paint);
+                    if (pts.Count == 1)
+                        canvas.DrawCircle(CadRenderer.ToSk(pts[0]), (float)pts[0].DistanceTo(_currentPoint), paint);
                     break;
                 case "RECTANGLE":
-                    DrawRect(canvas, _startPoint, _currentPoint, paint);
+                    if (pts.Count == 1)
+                        DrawRect(canvas, pts[0], _currentPoint, paint);
                     break;
                 case "POLYLINE":
-                    for (int i = 0; i < _polylinePoints.Count - 1; i++)
-                        canvas.DrawLine(CadRenderer.ToSk(_polylinePoints[i]), CadRenderer.ToSk(_polylinePoints[i + 1]), paint);
-                    if (_polylinePoints.Count > 0)
-                        canvas.DrawLine(CadRenderer.ToSk(_polylinePoints[_polylinePoints.Count - 1]), CadRenderer.ToSk(_currentPoint), paint);
+                case "PL":
+                    for (int i = 0; i < pts.Count - 1; i++)
+                        canvas.DrawLine(CadRenderer.ToSk(pts[i]), CadRenderer.ToSk(pts[i + 1]), paint);
+                    if (pts.Count > 0)
+                        canvas.DrawLine(CadRenderer.ToSk(pts[pts.Count - 1]), CadRenderer.ToSk(_currentPoint), paint);
                     break;
                 case "ARC":
                 case "A":
-                    if (_arcPoints.Count == 1)
-                        canvas.DrawLine(CadRenderer.ToSk(_arcPoints[0]), CadRenderer.ToSk(_currentPoint), paint);
-                    else if (_arcPoints.Count == 2)
+                    if (pts.Count == 1)
+                        canvas.DrawLine(CadRenderer.ToSk(pts[0]), CadRenderer.ToSk(_currentPoint), paint);
+                    else if (pts.Count == 2)
                     {
-                        var previewArc = ArcEntity.From3Points(_arcPoints[0], _arcPoints[1], _currentPoint,
+                        var previewArc = ArcEntity.From3Points(pts[0], pts[1], _currentPoint,
                             CadColor.FromRgb(255, 255, 255), "0");
                         if (previewArc != null) CadRenderer.Draw(previewArc, canvas);
                     }
@@ -2764,40 +2780,20 @@ namespace KengaCAD
                 _panStart = position;
                 return;
             }
+
+            // MOVE / COPY: две точки, работу делает команда ядра.
             if (cmd == "MOVE" || cmd == "COPY")
             {
-                if (!_editBaseSet)
-                {
-                    _editBasePoint = point;
-                    _editBaseSet = true;
-                    StatusText.Text = cmd == "MOVE" ? "MOVE: укажите базовую точку" : "COPY: укажите базовую точку";
-                    return;
-                }
-                var delta = new Point2D(point.X - _editBasePoint.X, point.Y - _editBasePoint.Y);
-                var selected = _entities.Where(x => x.IsSelected).ToList();
-                if (selected.Count == 0) { StatusText.Text = "Выделите объекты (клик по объекту или рамкой)."; _editBaseSet = false; return; }
-                if (cmd == "COPY")
-                {
-                    var batch = new CompositeCommand(_document, "Копирование");
-                    foreach (var ent in selected)
-                    {
-                        var copy = CadGeometry.CloneEntity(ent, delta);
-                        if (copy != null) batch.Add(new AddEntityCommand(_document, copy, "Копия"));
-                    }
-                    if (batch.Commands.Count > 0) _history.Execute(batch);
-                    StatusText.Text = "Копирование завершено";
-                }
-                else
-                {
-                    var batch = new CompositeCommand(_document, "Перемещение");
-                    foreach (var ent in selected)
-                        batch.Add(new EditEntityCommand(_document, ent, e => CadGeometry.MoveEntity(e, delta), "Переместить"));
-                    _history.Execute(batch);
-                    StatusText.Text = "Перемещение завершено";
-                }
-                _editBaseSet = false;
-                _currentCommand = "";
+                if (_activeCommand == null) StartInteractiveCommand(cmd);
+                bool moved = _activeCommand!.OnPoint(point);
+                StatusText.Text = moved
+                    ? (_activeCommand.IsFinished
+                        ? (cmd == "MOVE" ? "Перемещение завершено" : "Копирование завершено")
+                        : _activeCommand.Prompt)
+                    : "Выделите объекты (клик по объекту или рамкой).";
+                if (_activeCommand.IsFinished) EndActiveCommand();
                 DrawingCanvas.InvalidateVisual();
+                SyncScene3D();
                 return;
             }
 
@@ -2810,38 +2806,26 @@ namespace KengaCAD
             if (TryHandleEditCommand(cmd, point))
                 return;
 
-            if (cmd == "POLYLINE")
+            // Рисующие команды (LINE, CIRCLE, RECTANGLE, POLYLINE, ARC): точки — в команду ядра.
+            if (_activeCommand != null)
             {
-                if (e.ClickCount == 2)
+                // Двойной клик на полилинии — закончить.
+                if (cmd == "POLYLINE" && e.ClickCount == 2 && _activeCommand.Points.Count >= 2)
                 {
-                    if (_polylinePoints.Count >= 2) { FinishPolyline(); return; }
-                    if (_polylinePoints.Count == 1) { _polylinePoints.Add(point); FinishPolyline(); return; }
+                    _activeCommand.OnEnter();
+                    FinishActiveCommand();
+                    DrawingCanvas.InvalidateVisual();
+                    return;
                 }
-                _polylinePoints.Add(point);
-                StatusText.Text = $"Полилиния: точек {_polylinePoints.Count}. Enter для замыкания или продолжайте.";
-                DrawingCanvas.InvalidateVisual();
-                return;
-            }
 
-            if (cmd == "ARC" || cmd == "A")
-            {
-                _arcPoints.Add(point);
-                if (_arcPoints.Count == 1)
-                    StatusText.Text = "ARC: укажите промежуточную точку дуги";
-                else if (_arcPoints.Count == 2)
-                    StatusText.Text = "ARC: укажите конечную точку дуги";
-                else if (_arcPoints.Count >= 3)
+                bool accepted = _activeCommand.OnPoint(point);
+                if (_activeCommand.IsFinished)
                 {
-                    var arc = ArcEntity.From3Points(_arcPoints[0], _arcPoints[1], _arcPoints[2], _currentColor, _currentLayer);
-                    if (arc != null)
-                    {
-                        _history.Execute(new AddEntityCommand(_document, arc, "Дуга"));
-                        StatusText.Text = "Дуга создана";
-                    }
-                    else
-                        StatusText.Text = "Не удалось построить дугу (точки на одной прямой)";
-                    _arcPoints.Clear();
-                    _currentCommand = "";
+                    FinishActiveCommand();
+                }
+                else
+                {
+                    StatusText.Text = accepted ? _activeCommand.Prompt : "Точка не принята";
                 }
                 DrawingCanvas.InvalidateVisual();
                 return;
@@ -2849,6 +2833,16 @@ namespace KengaCAD
 
             _isDrawing = true;
             _startPoint = point;
+        }
+
+        /// <summary>Завершить активную команду: обновить холст, сцену и статус.</summary>
+        private void FinishActiveCommand()
+        {
+            _document.IsDirty = true;
+            EndActiveCommand();
+            StatusText.Text = "Готово";
+            DrawingCanvas.InvalidateVisual();
+            SyncScene3D();
         }
 
         private void DrawingCanvas_MouseMove(object sender, MouseEventArgs e)
@@ -2864,13 +2858,12 @@ namespace KengaCAD
                 return;
             }
             var point = ScreenToWorld(position);
-            if (_snapEnabled && _isDrawing)
+            bool hasCommandPoints = _activeCommand != null && _activeCommand.Points.Count > 0;
+            if (_snapEnabled && (_isDrawing || hasCommandPoints))
                 point = SnapToPoint(point);
             _currentPoint = point;
             CursorInfo.Text = $"X: {point.X:F2} Y: {point.Y:F2}";
-            var cmdMv = _currentCommand.ToUpper();
-            if (_isDrawing || (cmdMv == "POLYLINE" && _polylinePoints.Count > 0)
-                || ((cmdMv == "ARC" || cmdMv == "A") && _arcPoints.Count > 0))
+            if (_isDrawing || hasCommandPoints)
                 DrawingCanvas.InvalidateVisual();
         }
 
@@ -3179,8 +3172,8 @@ namespace KengaCAD
                 _editRefEntity2 = null;
                 _dimPoints.Clear();
                 _pendingBlockInsert = null;
-                _polylinePoints.Clear();
-                _arcPoints.Clear();
+                _activeCommand?.OnCancel();
+                _activeCommand = null;
                 _isDrawing = false;
                 StatusText.Text = "Готово";
                 DrawingCanvas?.InvalidateVisual();
@@ -3193,9 +3186,10 @@ namespace KengaCAD
                 return;
             }
             if (e.Key != Key.Enter) return;
-            if (_currentCommand.ToUpper() == "POLYLINE" && _polylinePoints.Count >= 2)
+            if (_activeCommand != null && _activeCommand.Points.Count >= 2)
             {
-                FinishPolyline();
+                _activeCommand.OnEnter();
+                if (_activeCommand.IsFinished) FinishActiveCommand();
                 e.Handled = true;
             }
         }
@@ -3250,25 +3244,17 @@ namespace KengaCAD
                 || ReferenceEquals(focused, DrawingCanvas);
         }
 
-        private void FinishPolyline()
-        {
-            if (_polylinePoints.Count < 2) return;
-            _history.Execute(new AddEntityCommand(_document,
-                new PolylineEntity(_polylinePoints, _currentColor, _currentLayer), "Полилиния"));
-            _polylinePoints.Clear();
-            _currentCommand = "";
-            StatusText.Text = "Полилиния создана";
-            DrawingCanvas.InvalidateVisual();
-            CommandLine.Clear();
-        }
-
         private void CommandLine_KeyDown(object sender, KeyEventArgs e)
         {
             if (e.Key == Key.Enter)
             {
-                if (_currentCommand.ToUpper() == "POLYLINE" && _polylinePoints.Count >= 2)
+                // Enter в командной строке: если идёт полилиния — закончить её,
+                // иначе разобрать введённую команду.
+                if (_activeCommand != null && _activeCommand.Points.Count >= 2)
                 {
-                    FinishPolyline();
+                    _activeCommand.OnEnter();
+                    if (_activeCommand.IsFinished) FinishActiveCommand();
+                    CommandLine.Clear();
                     return;
                 }
                 var command = CommandLine.Text.Trim().ToUpper();
@@ -3361,45 +3347,25 @@ namespace KengaCAD
         /// <summary>Запуск интерактивного режима (дальше точки идут от мыши).</summary>
         private void StartInteractiveCommand(string cmd)
         {
-            switch (cmd)
+            var request = _commandRegistry.Parse(cmd, CommandContext);
+            if (request.Kind != CommandKind.Interactive)
             {
-                case "LINE":
-                case "L":
-                    _currentCommand = "LINE";
-                    StatusText.Text = "LINE: укажите вторую точку";
-                    break;
-                case "CIRCLE":
-                case "C":
-                    _currentCommand = "CIRCLE";
-                    StatusText.Text = "CIRCLE: укажите точку на окружности";
-                    break;
-                case "POLYLINE":
-                case "PL":
-                    _currentCommand = "POLYLINE";
-                    StatusText.Text = "POLYLINE: укажите следующую точку";
-                    break;
-                case "RECTANGLE":
-                case "REC":
-                    _currentCommand = "RECTANGLE";
-                    StatusText.Text = "RECTANGLE: укажите противоположный угол";
-                    break;
-                case "MOVE":
-                case "M":
-                    _currentCommand = "MOVE";
-                    _editBaseSet = false;
-                    StatusText.Text = "MOVE: укажите базовую точку";
-                    break;
-                case "COPY":
-                case "CO":
-                    _currentCommand = "COPY";
-                    _editBaseSet = false;
-                    StatusText.Text = "COPY: укажите базовую точку";
-                    break;
-                default:
-                    _currentCommand = cmd;
-                    StatusText.Text = $"{cmd}: укажите точки";
-                    break;
+                StatusText.Text = $"Неизвестная команда: {cmd}";
+                return;
             }
+
+            _activeCommand = request.Command;
+            _currentCommand = cmd;
+            StatusText.Text = request.Command!.Prompt;
+        }
+
+        /// <summary>Сбросить активную команду (Enter/Esc/завершение).</summary>
+        private void EndActiveCommand()
+        {
+            _activeCommand = null;
+            _currentCommand = "";
+            _isDrawing = false;
+            _editBaseSet = false;
         }
 
         private void Undo()
@@ -3674,8 +3640,12 @@ namespace KengaCAD
         private void StartSimulation()
         {
             if (!EnsurePendantReady("Симуляция")) return;
-            if (_currentCommand.ToUpper() == "POLYLINE" && _polylinePoints.Count >= 2)
-                FinishPolyline();
+            // Незавершённую полилинию закрываем, чтобы она попала в траекторию.
+            if (_activeCommand != null && _activeCommand.Points.Count >= 2)
+            {
+                _activeCommand.OnEnter();
+                if (_activeCommand.IsFinished) FinishActiveCommand();
+            }
             var pts = GetActiveTrajectory();
             if (pts.Count == 0)
             {

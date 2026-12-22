@@ -57,6 +57,9 @@ public abstract class InteractiveCommand
     /// <summary>Команда закончена (создала объект или отменена) — можно брать следующую.</summary>
     public bool IsFinished { get; protected set; }
 
+    /// <summary>Точки, уже поставленные в этой команде. Нужно для превью на холсте.</summary>
+    public virtual IReadOnlyList<Point2D> Points => _points;
+
     /// <summary>Что спросить у оператора сейчас. Пустая строка — ничего не спрашивать.</summary>
     public virtual string Prompt => "";
 
@@ -67,33 +70,34 @@ public abstract class InteractiveCommand
     public virtual bool OnEnter() { IsFinished = true; return true; }
 
     /// <summary>Esc: сбросить незавершённое, ничего не создав.</summary>
-    public virtual void OnCancel() => IsFinished = true;
+    public virtual void OnCancel()
+    {
+        _points.Clear();
+        IsFinished = true;
+    }
 
     /// <summary>Число из командной строки (например радиус FILLET).</summary>
     public virtual bool OnNumber(double value) => false;
+
+    /// <summary>Точки, поставленные в этой команде (для превью).</summary>
+    protected readonly List<Point2D> _points = new();
 }
 
 /// <summary>Линия: две точки.</summary>
 public class LineCommand : InteractiveCommand
 {
-    private Point2D _start;
-    private bool _hasStart;
-
     public LineCommand(CommandContext ctx) : base(ctx, "LINE") { }
 
-    public override string Prompt => _hasStart
-        ? "LINE: укажите вторую точку"
-        : "LINE: укажите первую точку";
+    public override string Prompt => _points.Count == 0
+        ? "LINE: укажите первую точку"
+        : "LINE: укажите вторую точку";
 
     public override bool OnPoint(Point2D point)
     {
-        if (!_hasStart)
-        {
-            _start = point;
-            _hasStart = true;
-            return true;
-        }
-        Context.AddEntity(new LineEntity(_start, point, Context.Color, Context.Layer), "Линия");
+        _points.Add(point);
+        if (_points.Count < 2) return true;
+        Context.AddEntity(new LineEntity(_points[0], _points[1], Context.Color, Context.Layer), "Линия");
+        _points.Clear();
         IsFinished = true;
         return true;
     }
@@ -102,27 +106,24 @@ public class LineCommand : InteractiveCommand
 /// <summary>Окружность: центр и точка на окружности.</summary>
 public class CircleCommand : InteractiveCommand
 {
-    private Point2D _center;
-    private bool _hasCenter;
-
     public CircleCommand(CommandContext ctx) : base(ctx, "CIRCLE") { }
 
-    public override string Prompt => _hasCenter
-        ? "CIRCLE: укажите точку на окружности"
-        : "CIRCLE: укажите центр";
+    public override string Prompt => _points.Count == 0
+        ? "CIRCLE: укажите центр"
+        : "CIRCLE: укажите точку на окружности";
 
     public override bool OnPoint(Point2D point)
     {
-        if (!_hasCenter)
+        if (_points.Count > 0)
         {
-            _center = point;
-            _hasCenter = true;
+            double radius = _points[0].DistanceTo(point);
+            if (radius <= 1e-9) return false;
+            Context.AddEntity(new CircleEntity(_points[0], radius, Context.Color, Context.Layer), "Окружность");
+            _points.Clear();
+            IsFinished = true;
             return true;
         }
-        double radius = _center.DistanceTo(point);
-        if (radius <= 1e-9) return false;
-        Context.AddEntity(new CircleEntity(_center, radius, Context.Color, Context.Layer), "Окружность");
-        IsFinished = true;
+        _points.Add(point);
         return true;
     }
 }
@@ -130,26 +131,24 @@ public class CircleCommand : InteractiveCommand
 /// <summary>Прямоугольник: два угловых пункта.</summary>
 public class RectangleCommand : InteractiveCommand
 {
-    private Point2D _first;
-    private bool _hasFirst;
-
     public RectangleCommand(CommandContext ctx) : base(ctx, "RECTANGLE") { }
 
-    public override string Prompt => _hasFirst
-        ? "RECTANGLE: укажите противоположный угол"
-        : "RECTANGLE: укажите первый угол";
+    public override string Prompt => _points.Count == 0
+        ? "RECTANGLE: укажите первый угол"
+        : "RECTANGLE: укажите противоположный угол";
 
     public override bool OnPoint(Point2D point)
     {
-        if (!_hasFirst)
+        if (_points.Count > 0)
         {
-            _first = point;
-            _hasFirst = true;
+            var first = _points[0];
+            if (Math.Abs(point.X - first.X) < 1e-9 || Math.Abs(point.Y - first.Y) < 1e-9) return false;
+            Context.AddEntity(new RectangleEntity(first, point, Context.Color, Context.Layer), "Прямоугольник");
+            _points.Clear();
+            IsFinished = true;
             return true;
         }
-        if (Math.Abs(point.X - _first.X) < 1e-9 || Math.Abs(point.Y - _first.Y) < 1e-9) return false;
-        Context.AddEntity(new RectangleEntity(_first, point, Context.Color, Context.Layer), "Прямоугольник");
-        IsFinished = true;
+        _points.Add(point);
         return true;
     }
 }
@@ -157,11 +156,7 @@ public class RectangleCommand : InteractiveCommand
 /// <summary>Полилиния: точки до Enter, замкнутая — по замыканию первой точки.</summary>
 public class PolylineCommand : InteractiveCommand
 {
-    private readonly List<Point2D> _points = new();
-
     public PolylineCommand(CommandContext ctx) : base(ctx, "POLYLINE") { }
-
-    public IReadOnlyList<Point2D> Points => _points;
 
     public override string Prompt => _points.Count == 0
         ? "POLYLINE: укажите первую точку"
@@ -193,22 +188,14 @@ public class PolylineCommand : InteractiveCommand
         _points.Clear();
         IsFinished = true;
     }
-
-    public override void OnCancel()
-    {
-        _points.Clear();
-        IsFinished = true;
-    }
 }
 
 /// <summary>Дуга по трём точкам.</summary>
 public class ArcCommand : InteractiveCommand
 {
-    private readonly List<Point2D> _points = new();
-
     public ArcCommand(CommandContext ctx) : base(ctx, "ARC") { }
 
-    public override string Prompt => $"ARC: точка {_points.Count + 1} из 3";
+    public override string Prompt => $"ARC: точка {Math.Min(_points.Count + 1, 3)} из 3";
 
     public override bool OnPoint(Point2D point)
     {
@@ -225,27 +212,22 @@ public class ArcCommand : InteractiveCommand
 /// <summary>Текст: точка вставки, затем строка.</summary>
 public class TextCommand : InteractiveCommand
 {
-    private Point2D _position;
-    private bool _hasPosition;
-
     public TextCommand(CommandContext ctx) : base(ctx, "TEXT") { }
 
-    public override string Prompt => _hasPosition ? "TEXT: введите текст" : "TEXT: укажите точку вставки";
+    public override string Prompt => _points.Count == 0 ? "TEXT: укажите точку вставки" : "TEXT: введите текст";
 
     public override bool OnPoint(Point2D point)
     {
-        _position = point;
-        _hasPosition = true;
+        _points.Add(point);
         return true;
     }
-
-    public override bool OnNumber(double value) => false;
 
     /// <summary>Ввод текста: точка уже указана, строка получена.</summary>
     public bool OnText(string? text)
     {
-        if (!_hasPosition || string.IsNullOrWhiteSpace(text)) { IsFinished = true; return false; }
-        Context.AddEntity(new TextEntity(_position, text.Trim(), Context.Color, Context.Layer), "Текст");
+        if (_points.Count == 0 || string.IsNullOrWhiteSpace(text)) { IsFinished = true; return false; }
+        Context.AddEntity(new TextEntity(_points[0], text.Trim(), Context.Color, Context.Layer), "Текст");
+        _points.Clear();
         IsFinished = true;
         return true;
     }
@@ -257,33 +239,30 @@ public class TextCommand : InteractiveCommand
 /// </summary>
 public class MoveCommand : InteractiveCommand
 {
-    private Point2D _base;
-    private bool _hasBase;
-
     public MoveCommand(CommandContext ctx) : base(ctx, "MOVE") { }
 
-    public override string Prompt => _hasBase
-        ? "MOVE: укажите точку назначения"
-        : "MOVE: укажите базовую точку";
+    public override string Prompt => _points.Count == 0
+        ? "MOVE: укажите базовую точку"
+        : "MOVE: укажите точку назначения";
 
     public override bool OnPoint(Point2D point)
     {
-        if (!_hasBase)
-        {
-            _base = point;
-            _hasBase = true;
-            return true;
-        }
-        bool moved = Apply(new Point2D(point.X - _base.X, point.Y - _base.Y));
+        _points.Add(point);
+        if (_points.Count < 2) return true;
+        bool moved = Apply(Delta);
+        _points.Clear();
         IsFinished = true;
         return moved;
     }
+
+    /// <summary>Вектор смещения: вторая точка минус базовая.</summary>
+    private Point2D Delta => new(_points[1].X - _points[0].X, _points[1].Y - _points[0].Y);
 
     /// <summary>Переместить на вектор сразу (из командной строки).</summary>
     public bool Apply(Point2D delta)
     {
         var selected = Context.Selected;
-        if (selected.Count == 0) { IsFinished = true; return false; }
+        if (selected.Count == 0) return false;
         var batch = new CompositeCommand(Context.Document, "Перемещение");
         foreach (var entity in selected)
             batch.Add(new EditEntityCommand(Context.Document, entity,
@@ -296,32 +275,28 @@ public class MoveCommand : InteractiveCommand
 /// <summary>Копирование выделенного.</summary>
 public class CopyCommand : InteractiveCommand
 {
-    private Point2D _base;
-    private bool _hasBase;
-
     public CopyCommand(CommandContext ctx) : base(ctx, "COPY") { }
 
-    public override string Prompt => _hasBase
-        ? "COPY: укажите точку вставки"
-        : "COPY: укажите базовую точку";
+    public override string Prompt => _points.Count == 0
+        ? "COPY: укажите базовую точку"
+        : "COPY: укажите точку вставки";
 
     public override bool OnPoint(Point2D point)
     {
-        if (!_hasBase)
-        {
-            _base = point;
-            _hasBase = true;
-            return true;
-        }
-        bool copied = Apply(new Point2D(point.X - _base.X, point.Y - _base.Y));
+        _points.Add(point);
+        if (_points.Count < 2) return true;
+        bool copied = Apply(Delta);
+        _points.Clear();
         IsFinished = true;
         return copied;
     }
 
+    private Point2D Delta => new(_points[1].X - _points[0].X, _points[1].Y - _points[0].Y);
+
     public bool Apply(Point2D delta)
     {
         var selected = Context.Selected;
-        if (selected.Count == 0) { IsFinished = true; return false; }
+        if (selected.Count == 0) return false;
         var batch = new CompositeCommand(Context.Document, "Копирование");
         foreach (var entity in selected)
         {

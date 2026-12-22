@@ -194,4 +194,74 @@ public class MainWindowCommandTests
             finally { w.Close(); }
         });
     }
+
+    [Fact]
+    public void RibbonCommandStartsCoreInteractiveCommand()
+    {
+        Run(() =>
+        {
+            var w = CreateWindow();
+            try
+            {
+                Call(w, "SetCurrentCommand", "LINE");
+
+                var active = Field<InteractiveCommand?>(w, "_activeCommand");
+                Assert.NotNull(active);
+                Assert.IsType<LineCommand>(active);
+                Assert.Equal("LINE", Field<string>(w, "_currentCommand"));
+                return 0;
+            }
+            finally { w.Close(); }
+        });
+    }
+
+    [Fact]
+    public void ActiveCommandReceivesCanvasPointsAndDraws()
+    {
+        Run(() =>
+        {
+            var w = CreateWindow();
+            try
+            {
+                var entities = Field<EntityCollection>(w, "_entities");
+                Call(w, "SetCurrentCommand", "CIRCLE");
+
+                var active = Field<InteractiveCommand?>(w, "_activeCommand");
+                Assert.NotNull(active);
+
+                // Центр и точка на окружности — как если бы их принёс холст.
+                Assert.True(active!.OnPoint(new Point2D(0, 0)));
+                Assert.True(active.OnPoint(new Point2D(0, 50)));
+
+                var circle = Assert.IsType<CircleEntity>(Assert.Single(entities));
+                Assert.Equal(50, circle.Radius);
+                Assert.True(active.IsFinished);
+                return 0;
+            }
+            finally { w.Close(); }
+        });
+    }
+
+    [Fact]
+    public void EscapeCancelsActiveCommand()
+    {
+        Run(() =>
+        {
+            var w = CreateWindow();
+            try
+            {
+                Call(w, "SetCurrentCommand", "POLYLINE");
+                var active = Field<InteractiveCommand?>(w, "_activeCommand");
+                Assert.NotNull(active);
+                active!.OnPoint(new Point2D(0, 0));
+                active.OnPoint(new Point2D(10, 0));
+
+                // Esc в окне вызывает OnCancel у активной команды — точки сбрасываются.
+                active.OnCancel();
+                Assert.Empty(active.Points);
+                return 0;
+            }
+            finally { w.Close(); }
+        });
+    }
 }
