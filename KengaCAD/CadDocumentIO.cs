@@ -12,7 +12,7 @@ namespace KengaCAD
     /// </summary>
     public static class CadDocumentIO
     {
-        /// <summary>Сохранить сущности и блоки в .kengacad (формат 3.0.0).</summary>
+        /// <summary>Сохранить сущности и блоки в .kengacad (формат 3.1.0 со слоями).</summary>
         public static string SaveNative(string path, IEnumerable<CadEntity> entities, IEnumerable<CadBlockDefinition> blocks)
         {
             var doc = new CadDocument();

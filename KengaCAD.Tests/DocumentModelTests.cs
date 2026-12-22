@@ -266,7 +266,7 @@ public class DocumentModelTests
             DocumentSerializer.Save(path, doc);
             var back = DocumentSerializer.Load(path);
 
-            Assert.Equal("3.0.0", DocumentSerializer.CurrentVersion);
+            Assert.Equal("3.1.0", DocumentSerializer.CurrentVersion);
             Assert.Equal("Фланец", back.Name);
             Assert.Equal(doc.Entities.Count, back.Entities.Count);
             for (int i = 0; i < doc.Entities.Count; i++)

@@ -52,6 +52,9 @@ namespace KengaCAD
         private bool _snapEnabled = true;
         private bool _gridVisible = true;
         private string _currentLayer = "0";
+
+        /// <summary>Идёт синхронизация комбобокса слоёв (защита от рекурсии).</summary>
+        private bool _syncingLayers;
         private CadColor _currentColor = CadColor.FromRgb(255, 255, 255);
         
         // История команд вместо снимков всего списка.
@@ -1248,6 +1251,9 @@ namespace KengaCAD
             if (cmd == "TRAJSMOOTH") { BuildTrajectoryFromDrawing("SMOOTH"); return; }
             if (cmd == "TRAJSPIRAL") { BuildTrajectoryFromDrawing("SPIRAL"); return; }
             if (cmd == "LAYERNEW") { LayerNew(); return; }
+            if (cmd == "LAYERVISIBLE") { LayerToggleVisible(); return; }
+            if (cmd == "LAYERFREEZE") { LayerToggleFrozen(); return; }
+            if (cmd == "LAYERLOCK") { LayerToggleLocked(); return; }
             if (cmd == "VIEWTOP") { ViewTop_Click(sender, e); return; }
             if (cmd == "VIEWFRONT") { ViewFront_Click(sender, e); return; }
             if (cmd == "VIEWLEFT") { ViewLeft_Click(sender, e); return; }
@@ -1536,16 +1542,100 @@ namespace KengaCAD
             AppendOutput(StatusText.Text);
         }
 
+        /// <summary>Перенести слои открытого документа в менеджер слоёв окна.</summary>
+        private void TransferLayers(CadDocument source)
+        {
+            foreach (var layer in source.Layers.All.Where(l => l.Name != "0").ToList())
+            {
+                var existing = _document.Layers.Get(layer.Name);
+                if (existing == null)
+                {
+                    _document.Layers.Add(layer.Name);
+                    continue;
+                }
+                existing.Visible = layer.Visible;
+                existing.Frozen = layer.Frozen;
+                existing.Locked = layer.Locked;
+                existing.Color = layer.Color;
+                existing.Linetype = layer.Linetype;
+                existing.Lineweight = layer.Lineweight;
+            }
+
+            if (_document.Layers.Exists(source.Layers.Current))
+                _document.Layers.SetCurrent(source.Layers.Current);
+            _currentLayer = _document.Layers.Current;
+            SyncLayersToCombo();
+        }
+
         private void LayerNew()
         {
-            int n = LayerComboBox.Items.Count + 1;
-            string name = "Слой " + n;
-            LayerComboBox.Items.Add(name);
+            string name;
+            int n = _document.Layers.Count;
+            do { n++; name = "Слой " + n; } while (_document.Layers.Exists(name));
+            _document.Layers.Add(name);
             LayerComboBox.SelectedItem = name;
             _currentLayer = name;
+            _document.Layers.SetCurrent(name);
             CurrentLayerText.Text = name;
             StatusText.Text = "Новый слой: " + name;
             AppendOutput(StatusText.Text);
+        }
+
+        /// <summary>Перестроить список слоёв в комбобоксе по менеджеру документа.</summary>
+        private void SyncLayersToCombo()
+        {
+            if (LayerComboBox == null || _syncingLayers) return;
+            _syncingLayers = true;
+            try
+            {
+                var selected = LayerComboBox.SelectedItem?.ToString();
+                LayerComboBox.Items.Clear();
+                foreach (var layer in _document.Layers.All)
+                    LayerComboBox.Items.Add(layer.Name);
+                if (selected != null && _document.Layers.Exists(selected))
+                    LayerComboBox.SelectedItem = selected;
+                else
+                    LayerComboBox.SelectedItem = _document.Layers.Current;
+                if (LayerComboBox.SelectedItem == null && LayerComboBox.Items.Count > 0)
+                    LayerComboBox.SelectedIndex = 0;
+            }
+            finally
+            {
+                _syncingLayers = false;
+            }
+        }
+
+        /// <summary>Текущий слой документа (или «0», если имя не найдено).</summary>
+        private CadLayer CurrentLayer =>
+            _document.Layers.Get(_currentLayer) ?? _document.Layers.Get("0")!;
+
+        private void LayerToggleVisible()
+        {
+            var layer = CurrentLayer;
+            layer.Visible = !layer.Visible;
+            AfterLayerChanged($"Слой «{layer.Name}»: {(layer.Visible ? "показан" : "скрыт")}");
+        }
+
+        private void LayerToggleFrozen()
+        {
+            var layer = CurrentLayer;
+            layer.Frozen = !layer.Frozen;
+            AfterLayerChanged($"Слой «{layer.Name}»: {(layer.Frozen ? "заморожен" : "разморожен")}");
+        }
+
+        private void LayerToggleLocked()
+        {
+            var layer = CurrentLayer;
+            layer.Locked = !layer.Locked;
+            AfterLayerChanged($"Слой «{layer.Name}»: {(layer.Locked ? "заблокирован" : "разблокирован")}");
+        }
+
+        private void AfterLayerChanged(string message)
+        {
+            StatusText.Text = message;
+            AppendOutput(message);
+            _document.IsDirty = true;
+            DrawingCanvas.InvalidateVisual();
         }
 
         private void ZeroJoints()
@@ -1603,6 +1693,9 @@ namespace KengaCAD
                 "EXTEND" => "EXTEND: выберите границу",
                 "FILLET" => "FILLET: выберите первую линию",
                 "LAYERNEW" => "Создание нового слоя",
+                "LAYERVISIBLE" => "Скрыть/показать текущий слой",
+                "LAYERFREEZE" => "Заморозить/разморозить текущий слой",
+                "LAYERLOCK" => "Заблокировать/разблокировать текущий слой",
                 "ZOOMIN" => "Увеличение масштаба",
                 "ZOOMOUT" => "Уменьшение масштаба",
                 "PAN" => "Панорама: перетаскивайте вид",
@@ -2306,13 +2399,21 @@ namespace KengaCAD
 
         private void InitializeComboBoxes()
         {
-            // Слои
-            LayerComboBox.Items.Add("0");
-            LayerComboBox.Items.Add("Dimensions");
-            LayerComboBox.Items.Add("Text");
-            LayerComboBox.Items.Add("Hidden");
-            LayerComboBox.SelectedIndex = 0;
-            LayerComboBox.SelectionChanged += (s, e) => _currentLayer = LayerComboBox.SelectedItem?.ToString() ?? "0";
+            // Слои: источник истины — менеджер слоёв документа.
+            _document.Layers.Add("Dimensions");
+            _document.Layers.Add("Text");
+            _document.Layers.Add("Hidden");
+            _document.Layers.Changed += SyncLayersToCombo;
+            SyncLayersToCombo();
+            LayerComboBox.SelectionChanged += (s, e) =>
+            {
+                // Синхронизация из кода не должна запускать обратный вызов.
+                if (_syncingLayers) return;
+                var name = LayerComboBox.SelectedItem?.ToString() ?? "0";
+                _currentLayer = name;
+                if (_document.Layers.Exists(name)) _document.Layers.SetCurrent(name);
+                CurrentLayerText.Text = name;
+            };
 
             // Цвета
             ColorComboBox.Items.Add("White");
@@ -2622,7 +2723,8 @@ namespace KengaCAD
                 DrawGrid(canvas);
 
             foreach (var entity in _entities)
-                CadRenderer.Draw(entity, canvas);
+                if (_document.Layers.IsVisible(entity))
+                    CadRenderer.Draw(entity, canvas);
 
             bool needPreview = _isDrawing && !string.IsNullOrEmpty(_currentCommand)
                 || (_activeCommand != null && _activeCommand.Points.Count > 0);
@@ -2960,16 +3062,20 @@ namespace KengaCAD
         private CadEntity? HitEntity(Point2D point)
         {
             for (int i = _entities.Count - 1; i >= 0; i--)
-                if (CadRenderer.IsHit(_entities[i], CadRenderer.ToSk(point)))
+                if (_document.Layers.IsVisible(_entities[i])
+                    && _document.Layers.IsEditable(_entities[i])
+                    && CadRenderer.IsHit(_entities[i], CadRenderer.ToSk(point)))
                     return _entities[i];
             return null;
         }
 
         private void SelectObject(Point2D point)
         {
-            // Выделение объектов мышью
+            // Выделение объектов мышью: скрытые и заблокированные не выбираются
             foreach (var entity in _entities)
             {
+                if (!_document.Layers.IsVisible(entity) || !_document.Layers.IsEditable(entity))
+                    continue;
                 if (CadRenderer.IsHit(entity, CadRenderer.ToSk(point)))
                 {
                     entity.IsSelected = !entity.IsSelected;
@@ -3887,11 +3993,26 @@ namespace KengaCAD
         private void NewCommand_Executed(object sender, ExecutedRoutedEventArgs e)
         {
             _document.Clear();
+            ResetLayerStates();
             _history.Clear();
             _currentDrawingPath = null;
             DrawingCanvas.InvalidateVisual();
             SyncScene3D();
             StatusText.Text = "Новый чертёж создан";
+        }
+
+        /// <summary>Новый чертёж: имена слоёв остаются, свойства сбрасываются.</summary>
+        private void ResetLayerStates()
+        {
+            foreach (var layer in _document.Layers.All)
+            {
+                layer.Visible = true;
+                layer.Frozen = false;
+                layer.Locked = false;
+            }
+            _document.Layers.SetCurrent("0");
+            _currentLayer = "0";
+            SyncLayersToCombo();
         }
 
         private void OpenCommand_Executed(object sender, ExecutedRoutedEventArgs e)
@@ -3928,6 +4049,7 @@ namespace KengaCAD
                 _entities.Restore(doc.Entities.ToList());
                 _blocks.Clear();
                 _blocks.AddRange(doc.Blocks);
+                TransferLayers(doc);
                 _history.Clear();
                 _currentDrawingPath = dlg.FileName;
                 _document.FilePath = dlg.FileName;

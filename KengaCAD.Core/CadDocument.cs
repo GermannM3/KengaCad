@@ -160,6 +160,9 @@ public class CadDocument
 
     public List<CadBlockDefinition> Blocks { get; } = new();
 
+    /// <summary>Слои документа: видимость, заморозка, блокировка, стиль.</summary>
+    public LayerManager Layers { get; } = new();
+
     public string Name { get; set; } = "";
 
     public string FilePath { get; set; } = "";

@@ -115,6 +115,15 @@
                                       Background="{StaticResource SecondaryDarkBackground}"
                                       Foreground="White"
                                       Margin="8,0"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}" 
+                                    Click="RibbonCommand_Click" Tag="LAYERVISIBLE" Content="Скрыть/Показать"
+                                    ToolTip="Показать или скрыть текущий слой"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}" 
+                                    Click="RibbonCommand_Click" Tag="LAYERFREEZE" Content="Заморозить"
+                                    ToolTip="Заморозить или разморозить текущий слой"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}" 
+                                    Click="RibbonCommand_Click" Tag="LAYERLOCK" Content="Блок"
+                                    ToolTip="Заблокировать или разблокировать текущий слой"/>
                         </StackPanel>
                     </Border>
                     

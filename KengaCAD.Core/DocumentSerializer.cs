@@ -43,6 +43,18 @@ public class CadBlockDto
     public List<CadEntityDto> Entities { get; set; } = new();
 }
 
+/// <summary>Слой в файле документа (появился в версии 3.1.0).</summary>
+public class CadLayerDto
+{
+    public string Name { get; set; } = "0";
+    public bool Visible { get; set; } = true;
+    public bool Frozen { get; set; }
+    public bool Locked { get; set; }
+    public string Color { get; set; } = "White";
+    public string Linetype { get; set; } = "Continuous";
+    public double Lineweight { get; set; } = 0.25;
+}
+
 /// <summary>Файл документа целиком.</summary>
 public class CadDocumentDto
 {
@@ -50,6 +62,8 @@ public class CadDocumentDto
     public string Name { get; set; } = "";
     public List<CadEntityDto> Entities { get; set; } = new();
     public List<CadBlockDto> Blocks { get; set; } = new();
+    public List<CadLayerDto> Layers { get; set; } = new();
+    public string CurrentLayer { get; set; } = "0";
 }
 
 /// <summary>
@@ -58,7 +72,7 @@ public class CadDocumentDto
 /// </summary>
 public static class DocumentSerializer
 {
-    public const string CurrentVersion = "3.0.0";
+    public const string CurrentVersion = "3.1.0";
 
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -73,7 +87,18 @@ public static class DocumentSerializer
             Version = CurrentVersion,
             Name = document.Name,
             Entities = document.Entities.Select(ToDto).ToList(),
-            Blocks = document.Blocks.Select(ToBlockDto).ToList()
+            Blocks = document.Blocks.Select(ToBlockDto).ToList(),
+            Layers = document.Layers.Select(l => new CadLayerDto
+            {
+                Name = l.Name,
+                Visible = l.Visible,
+                Frozen = l.Frozen,
+                Locked = l.Locked,
+                Color = l.Color.NameOrHex(),
+                Linetype = l.Linetype,
+                Lineweight = l.Lineweight
+            }).ToList(),
+            CurrentLayer = document.Layers.Current
         };
         return JsonSerializer.Serialize(dto, Options);
     }
@@ -101,6 +126,30 @@ public static class DocumentSerializer
                 Entities = b.Entities.Select(FromDto).Where(e => e != null).Cast<CadEntity>().ToList()
             });
         }
+
+        // Слои: из файла 3.1.0, а для старых файлов — по именам, встреченным
+        // у сущностей (иначе сущности на несуществующих слоях пропали бы с экрана).
+        if (dto.Layers.Count > 0)
+        {
+            foreach (var l in dto.Layers)
+            {
+                var layer = doc.Layers.Add(l.Name);
+                if (layer == null) continue;
+                layer.Visible = l.Visible;
+                layer.Frozen = l.Frozen;
+                layer.Locked = l.Locked;
+                layer.Color = CadColor.Parse(l.Color);
+                layer.Linetype = string.IsNullOrWhiteSpace(l.Linetype) ? "Continuous" : l.Linetype;
+                layer.Lineweight = l.Lineweight;
+            }
+        }
+        else
+        {
+            foreach (var name in doc.Entities.Select(e => e.Layer).Distinct(StringComparer.OrdinalIgnoreCase))
+                doc.Layers.Add(name);
+        }
+        if (doc.Layers.Exists(dto.CurrentLayer))
+            doc.Layers.SetCurrent(dto.CurrentLayer);
         return doc;
     }
 
