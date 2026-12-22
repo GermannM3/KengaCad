@@ -89,7 +89,8 @@ jobs:
       # сборка упадёт на NETSDK1202 (workload out of support). Пиним 9.0.x.
       - name: Pin .NET SDK for MAUI
         shell: pwsh
-        run: '{"sdk":{"version":"9.0.100","rollForward":"latestFeature"}}' | Set-Content global.json
+        run: |
+          '{"sdk":{"version":"9.0.100","rollForward":"latestFeature"}}' | Set-Content global.json
       - name: Install Android workload
         shell: pwsh
         run: dotnet workload install android maui-android --skip-manifest-update
