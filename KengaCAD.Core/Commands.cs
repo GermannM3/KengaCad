@@ -420,7 +420,74 @@ public class MirrorCommand : InteractiveCommand
     }
 }
 
-/// <summary>Обрезка линии границей: граница, затем обрезаемая линия.</summary>
+/// <summary>
+/// Смещение (OFFSET): сущность выбирается первой точкой, расстояние — второй
+/// (расстояние до сущности, сторона — по положению точки).
+/// </summary>
+public class OffsetCommand : InteractiveCommand
+{
+    private CadEntity? _source;
+
+    public OffsetCommand(CommandContext ctx) : base(ctx, "OFFSET") { }
+
+    public override string Prompt => _source == null
+        ? "OFFSET: выберите объект"
+        : "OFFSET: укажите сторону и расстояние";
+
+    public override bool OnPoint(Point2D point)
+    {
+        if (_source == null)
+        {
+            _source = Context.HitTest?.Invoke(point);
+            if (_source == null) { LastMessage = "OFFSET: объект не найден"; return false; }
+            return true;
+        }
+
+        double distance = DistanceTo(_source, point);
+        var offset = CadGeometry.OffsetEntity(_source, distance, point);
+        if (offset == null)
+        {
+            LastMessage = "OFFSET: смещение невозможно";
+            return false;
+        }
+
+        offset.Id = EntityId.NewId();
+        Context.AddEntity(offset, "Смещение");
+        LastMessage = "Смещение выполнено";
+        _source = null;
+        IsFinished = true;
+        return true;
+    }
+
+    public override void OnCancel()
+    {
+        _source = null;
+        base.OnCancel();
+    }
+
+    /// <summary>Расстояние от точки до сущности (для линии — до отрезка).</summary>
+    private static double DistanceTo(CadEntity entity, Point2D point) => entity switch
+    {
+        LineEntity l => CadGeometry.DistancePointToSegment(point, l.Start, l.End),
+        CircleEntity c => Math.Abs(point.DistanceTo(c.Center) - c.Radius),
+        ArcEntity a => Math.Abs(point.DistanceTo(a.Center) - a.Radius),
+        PolylineEntity pl => MinDistanceToPolyline(pl, point),
+        _ => 0
+    };
+
+    private static double MinDistanceToPolyline(PolylineEntity pl, Point2D point)
+    {
+        double best = double.MaxValue;
+        int n = pl.Points.Count;
+        int segs = pl.IsClosed ? n : n - 1;
+        for (int i = 0; i < segs; i++)
+            best = Math.Min(best, CadGeometry.DistancePointToSegment(point,
+                pl.Points[i], pl.Points[(i + 1) % n]));
+        return best;
+    }
+}
+
+/// <summary>Удаление границ: граница через HitTest, затем цель.</summary>
 public class TrimCommand : InteractiveCommand
 {
     private CadEntity? _boundary;

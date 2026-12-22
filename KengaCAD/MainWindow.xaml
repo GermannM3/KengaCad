@@ -102,6 +102,9 @@
                             <Button Style="{StaticResource RibbonButtonStyle}" 
                                     Click="RibbonCommand_Click" Tag="FILLET" Content="Скругление"
                                     ToolTip="FILLET - Скругление углов (F)"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}" 
+                                    Click="RibbonCommand_Click" Tag="OFFSET" Content="Смещение"
+                                    ToolTip="OFFSET - Смещение объекта на расстояние (O)"/>
                         </StackPanel>
                     </Border>
                     

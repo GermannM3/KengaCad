@@ -380,6 +380,136 @@ public static class CadGeometry
         return block.Entities.Select(e => CloneEntity(e, delta)!).ToList();
     }
 
+    /// <summary>
+    /// Смещение сущности (OFFSET) на <paramref name="distance"/> в сторону точки
+    /// <paramref name="side"/>. Поддерживаются линия, окружность, дуга,
+    /// прямоугольник и полилиния; null — если смещение невозможно.
+    /// </summary>
+    public static CadEntity? OffsetEntity(CadEntity entity, double distance, Point2D side)
+    {
+        if (distance < 1e-6) return null;
+
+        switch (entity)
+        {
+            case LineEntity l:
+            {
+                double dx = l.End.X - l.Start.X, dy = l.End.Y - l.Start.Y;
+                double len = Math.Sqrt(dx * dx + dy * dy);
+                if (len < 1e-9) return null;
+                double nx = -dy / len, ny = dx / len;   // нормаль слева
+                double sign = (side.X - l.Start.X) * nx + (side.Y - l.Start.Y) * ny >= 0 ? 1 : -1;
+                double ox = nx * distance * sign, oy = ny * distance * sign;
+                return new LineEntity(new Point2D(l.Start.X + ox, l.Start.Y + oy),
+                    new Point2D(l.End.X + ox, l.End.Y + oy), l.Color, l.Layer);
+            }
+            case CircleEntity c:
+            {
+                bool inward = side.DistanceTo(c.Center) < c.Radius;
+                double r = inward ? c.Radius - distance : c.Radius + distance;
+                return r < 1e-6 ? null : new CircleEntity(c.Center, r, c.Color, c.Layer);
+            }
+            case ArcEntity a:
+            {
+                bool inward = side.DistanceTo(a.Center) < a.Radius;
+                double r = inward ? a.Radius - distance : a.Radius + distance;
+                return r < 1e-6 ? null : new ArcEntity(a.Center, r, a.StartAngle, a.SweepAngle, a.Color, a.Layer);
+            }
+            case RectangleEntity r:
+            {
+                bool inside = side.X > r.X0 && side.X < r.X1 && side.Y > r.Y0 && side.Y < r.Y1;
+                if (inside)
+                {
+                    double nx0 = r.X0 + distance, ny0 = r.Y0 + distance;
+                    double nx1 = r.X1 - distance, ny1 = r.Y1 - distance;
+                    if (nx1 - nx0 < 1e-6 || ny1 - ny0 < 1e-6) return null;
+                    return new RectangleEntity(new Point2D(nx0, ny0), new Point2D(nx1, ny1), r.Color, r.Layer);
+                }
+                return new RectangleEntity(new Point2D(r.X0 - distance, r.Y0 - distance),
+                    new Point2D(r.X1 + distance, r.Y1 + distance), r.Color, r.Layer);
+            }
+            case PolylineEntity pl:
+                return OffsetPolyline(pl, distance, side);
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// Смещение полилинии: смещённые сегменты, вершины — пересечения смежных
+    /// смещённых линий; если они параллельны, берётся сдвиг вершины по нормали.
+    /// </summary>
+    private static PolylineEntity? OffsetPolyline(PolylineEntity pl, double distance, Point2D side)
+    {
+        var pts = pl.Points;
+        int n = pts.Count;
+        if (n < 2) return null;
+
+        int segCount = pl.IsClosed ? n : n - 1;
+        var dirs = new Vector2D[segCount];
+        var normals = new Vector2D[segCount];
+        for (int i = 0; i < segCount; i++)
+        {
+            var a = pts[i];
+            var b = pts[(i + 1) % n];
+            double dx = b.X - a.X, dy = b.Y - a.Y;
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            if (len < 1e-9) return null;
+            dirs[i] = new Vector2D(dx / len, dy / len);
+            normals[i] = new Vector2D(-dy / len, dx / len);
+        }
+
+        // Сторона — по ближайшему к точке сегменту.
+        double sign = 1;
+        double best = double.MaxValue;
+        for (int i = 0; i < segCount; i++)
+        {
+            double d = DistancePointToSegment(side, pts[i], pts[(i + 1) % n]);
+            if (d < best)
+            {
+                best = d;
+                sign = (side.X - pts[i].X) * normals[i].X + (side.Y - pts[i].Y) * normals[i].Y >= 0 ? 1 : -1;
+            }
+        }
+
+        double d0 = distance * sign;
+        Point2D OffsetPoint(int seg) =>
+            new(pts[seg].X + normals[seg].X * d0, pts[seg].Y + normals[seg].Y * d0);
+
+        Point2D Corner(int prevSeg, int nextSeg)
+        {
+            var o1 = OffsetPoint(prevSeg);
+            var o2 = OffsetPoint(nextSeg);
+            // Пересечение бесконечных прямых: смещённые линии могут не
+            // пересекаться внутри отрезков, а вершина всё равно нужна.
+            double denom = dirs[prevSeg].X * dirs[nextSeg].Y - dirs[prevSeg].Y * dirs[nextSeg].X;
+            if (Math.Abs(denom) > 1e-9)
+            {
+                double t = ((o2.X - o1.X) * dirs[nextSeg].Y - (o2.Y - o1.Y) * dirs[nextSeg].X) / denom;
+                return new Point2D(o1.X + dirs[prevSeg].X * t, o1.Y + dirs[prevSeg].Y * t);
+            }
+            return OffsetPoint(nextSeg);
+        }
+
+        var result = new List<Point2D>(n);
+        if (pl.IsClosed)
+        {
+            for (int i = 0; i < n; i++)
+                result.Add(Corner((i - 1 + segCount) % segCount, i));
+        }
+        else
+        {
+            result.Add(OffsetPoint(0));
+            for (int i = 1; i < n - 1; i++)
+                result.Add(Corner(i - 1, i));
+            // Конечная вершина сдвигается по нормали последнего сегмента.
+            var last = pts[n - 1];
+            result.Add(new Point2D(
+                last.X + normals[segCount - 1].X * d0,
+                last.Y + normals[segCount - 1].Y * d0));
+        }
+        return new PolylineEntity(result, pl.Color, pl.Layer, pl.IsClosed);
+    }
+
     public static CadBounds GetBounds(IEnumerable<CadEntity> entities)
     {
         var b = CadBounds.Empty;
