@@ -867,6 +867,85 @@ public class ArrayCommand : InteractiveCommand
 }
 
 /// <summary>
+/// Редактирование полилинии (PEDIT/PE): собрать отрезки в одну ломаную.
+/// Объекты выбираются кликом или берутся из выделения; Enter объединяет их
+/// в полилинию одним шагом отмены.
+/// </summary>
+public class PeditCommand : InteractiveCommand
+{
+    private readonly List<LineEntity> _lines = new();
+    private double _tolerance = 1e-6;
+
+    public PeditCommand(CommandContext ctx) : base(ctx, "PEDIT") { }
+
+    public override string Prompt => _lines.Count == 0
+        ? "PEDIT: выберите отрезки (Enter — объединить)"
+        : $"PEDIT: отрезков {_lines.Count}, Enter — объединить";
+
+    /// <summary>Допуск совпадения концов отрезков.</summary>
+    public double Tolerance
+    {
+        get => _tolerance;
+        set => _tolerance = value > 0 ? value : 1e-6;
+    }
+
+    public override bool OnPoint(Point2D point)
+    {
+        // Точка попадает и в Points — по ним UI решает, что команда идёт.
+        _points.Add(point);
+        var hit = Context.HitTest?.Invoke(point);
+        if (hit is not LineEntity line)
+        {
+            LastMessage = "PEDIT: нужен отрезок";
+            return true;   // команда продолжается
+        }
+        if (_lines.Contains(line)) return true;
+        _lines.Add(line);
+        LastMessage = $"PEDIT: отрезков {_lines.Count}";
+        return true;
+    }
+
+    public override bool OnEnter()
+    {
+        // Если ничего не выбирали кликом — берём выделенные отрезки.
+        if (_lines.Count == 0)
+            foreach (var entity in Context.Selected)
+                if (entity is LineEntity line) _lines.Add(line);
+
+        if (_lines.Count < 2)
+        {
+            LastMessage = "PEDIT: выберите минимум два отрезка";
+            IsFinished = true;
+            return false;
+        }
+
+        if (!CadGeometry.TryJoinLines(_lines, _tolerance, out var polyline) || polyline == null)
+        {
+            LastMessage = "PEDIT: отрезки не образуют одну ломаную";
+            IsFinished = true;
+            return false;
+        }
+
+        var batch = new CompositeCommand(Context.Document, "Объединить в полилинию");
+        foreach (var line in _lines)
+            batch.Add(new RemoveEntityCommand(Context.Document, line, "PEDIT: убрать отрезок"));
+        batch.Add(new AddEntityCommand(Context.Document, polyline, "PEDIT: полилиния"));
+        Context.Execute(batch);
+        _points.Clear();
+
+        LastMessage = $"Полилиния: точек {polyline.Points.Count}" + (polyline.IsClosed ? ", замкнута" : "");
+        IsFinished = true;
+        return true;
+    }
+
+    public override void OnCancel()
+    {
+        _lines.Clear();
+        base.OnCancel();
+    }
+}
+
+/// <summary>
 /// Фаска (CHAMFER): первая линия, вторая линия, точка отступа от угла.
 /// Обе линии укорачиваются, между ними появляется отрезок фаски.
 /// </summary>

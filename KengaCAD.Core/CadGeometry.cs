@@ -526,6 +526,97 @@ public static class CadGeometry
         return result;
     }
 
+    /// <summary>
+    /// Собрать одну ломаную из отрезков (PEDIT/JOIN). Концы, совпадающие в пределах
+    /// <paramref name="tolerance"/>, считаются одной вершиной. Разветвления
+    /// (вершина с более чем двумя сегментами) и несвязанные группы отрезков —
+    /// не ломаная: результат false.
+    /// </summary>
+    public static bool TryJoinLines(IEnumerable<LineEntity> lines, double tolerance, out PolylineEntity? result)
+    {
+        result = null;
+        if (tolerance <= 0) tolerance = 1e-6;
+
+        var source = lines?.ToList() ?? new List<LineEntity>();
+        var segments = source
+            .Where(l => l.Start.DistanceTo(l.End) > 1e-9)
+            .Select(l => (A: l.Start, B: l.End))
+            .ToList();
+        if (segments.Count < 2) return false;
+
+        // Узлы: совпадающие (в пределах tolerance) концы объединяем в одну вершину.
+        var nodes = new List<Point2D>();
+        int NodeIndex(Point2D p)
+        {
+            for (int i = 0; i < nodes.Count; i++)
+                if (nodes[i].DistanceTo(p) <= tolerance) return i;
+            nodes.Add(p);
+            return nodes.Count - 1;
+        }
+
+        var ends = new int[segments.Count * 2];
+        for (int i = 0; i < segments.Count; i++)
+        {
+            ends[i * 2] = NodeIndex(segments[i].A);
+            ends[i * 2 + 1] = NodeIndex(segments[i].B);
+        }
+
+        int Degree(int node)
+        {
+            int count = 0;
+            foreach (var end in ends) if (end == node) count++;
+            return count;
+        }
+
+        foreach (var node in ends.Distinct())
+            if (Degree(node) > 2) return false;   // разветвление — ломаную не собрать
+
+        // Старт: открытая вершина (степень 1). Если их нет — все узлы по паре
+        // сегментов, значит контур замкнут.
+        int start = -1;
+        bool closed = true;
+        foreach (var node in ends.Distinct())
+        {
+            if (Degree(node) != 2) { start = node; closed = false; break; }
+        }
+        if (start < 0) start = ends[0];
+
+        var used = new bool[segments.Count];
+        var points = new List<Point2D> { nodes[start] };
+        int current = start;
+        while (true)
+        {
+            int seg = -1, next = -1;
+            for (int i = 0; i < segments.Count; i++)
+            {
+                if (used[i]) continue;
+                if (ends[i * 2] == current) { seg = i; next = ends[i * 2 + 1]; break; }
+                if (ends[i * 2 + 1] == current) { seg = i; next = ends[i * 2]; break; }
+            }
+            if (seg < 0) break;
+            used[seg] = true;
+            points.Add(nodes[next]);
+            current = next;
+            if (closed && current == start) break;
+        }
+
+        // Часть отрезков осталась — это несколько разных контуров, а не одна ломаная.
+        foreach (var u in used) if (!u) return false;
+        if (points.Count < 2) return false;
+        for (int i = 1; i < points.Count; i++)
+            if (points[i].DistanceTo(points[i - 1]) <= 1e-9) return false;
+
+        // Замкнутая ломаная: последняя точка совпадает с первой, дубль убираем.
+        if (points.Count > 1 && points[0].DistanceTo(points[points.Count - 1]) <= tolerance)
+        {
+            points.RemoveAt(points.Count - 1);
+            closed = true;
+        }
+
+        result = new PolylineEntity(points, source[0].Color, source[0].Layer, closed);
+        return true;
+    }
+
     public static List<CadEntity> InstantiateBlock(CadBlockDefinition block, Point2D insertPoint)
     {
         var delta = new Point2D(insertPoint.X - block.BasePoint.X, insertPoint.Y - block.BasePoint.Y);

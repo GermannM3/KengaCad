@@ -114,6 +114,9 @@
                             <Button Style="{StaticResource RibbonButtonStyle}" 
                                     Click="RibbonCommand_Click" Tag="ARRAY" Content="Массив"
                                     ToolTip="ARRAY - Прямоугольный массив: строки столбцы шагX шагY (AR)"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}" 
+                                    Click="RibbonCommand_Click" Tag="PEDIT" Content="Объединить"
+                                    ToolTip="PEDIT - Собрать отрезки в одну полилинию (PE)"/>
                         </StackPanel>
                     </Border>
                     
