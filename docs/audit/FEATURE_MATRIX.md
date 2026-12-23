@@ -56,7 +56,7 @@
 | TCP-JOG | ✅ | |
 | Траектория по контуру | ✅ | `ContourToolpath`, `WorkplaneToolpath` |
 | CAM (контурная резка/сварка) | ✅ | ~80% |
-| 3D-обработка по модели | 🟡 | `MeshSlicer`: послойные срезы mesh (отрезки, контуры, слои Z); CAM-траектории по срезам нет |
+| 3D-обработка по модели | 🟡 | `MeshSlicer` (срезы, контуры, слои) + `LayerCamToolpath` (обход контуров фрезой: подвод/врезание/отвод); нет коррекции на радиус фрезы, в UI не подключено |
 | Постпроцессоры (5 брендов) | 🟡 | экспорт есть, импорт нет |
 | Зоны сглаживания | ✅ | CNT (Yaskawa/Fanuc), C_DIS (KUKA), zN/fine (ABB), r-радиус (UR); правило PathBlending |
 | MOVC / MOVS | ✅ | экспорт INFORM: 3-точечная дуга `MOVC`, сплайн `MOVS` (`TrajectoryPoint.ArcKind`); импорт `MoveC`/`MoveS` в `ControllerProgramImporter`; round-trip тесты |
