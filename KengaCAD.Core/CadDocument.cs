@@ -163,6 +163,9 @@ public class CadDocument
     /// <summary>Слои документа: видимость, заморозка, блокировка, стиль.</summary>
     public LayerManager Layers { get; } = new();
 
+    /// <summary>Геометрические ограничения для параметрического эскиза.</summary>
+    public ConstraintCollection Constraints { get; } = new();
+
     public string Name { get; set; } = "";
 
     public string FilePath { get; set; } = "";
@@ -176,6 +179,7 @@ public class CadDocument
     {
         Entities.Clear();
         Blocks.Clear();
+        Constraints.Clear();
         IsDirty = true;
     }
 }
