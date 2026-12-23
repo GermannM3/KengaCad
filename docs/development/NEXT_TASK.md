@@ -3,7 +3,7 @@
 Критерий готовности этапа: B-Rep или OCCT для 3D-моделей, 3D-обработка по модели,
 сборки — всё с тестами и без заглушек.
 
-## Контекст
+## Контекст (что уже сделано)
 
 - Параметрика 2D-эскизов готова: `Constraint`, `ConstraintSolver`, интеграция
   в `CadDocument`, 20 тестов (включая Tangent: линия/окружность, две
@@ -15,22 +15,31 @@
   пишет DI3 в ПЛК (`UpdateSensorSignals`), время идёт через `SimulationClock`
   ядра (`_simClock`), показывается время симуляции (`SimTimeText`).
   10 UI-тестов интеграции.
+- 3D-срезы модели готовы: `MeshSlicer` (ядро, `KengaCAD.Core`):
+  `Slice` (отрезки), `SliceContours` (замкнутые контуры), `LayerContours`
+  (слои Z с шагом). 9 тестов ядра.
 - 3D-графика сейчас: `SkiaSharp` для 2D, `MeshGeometryHelper` для 3D-мешей,
   `ObjLoader`/`StlLoader`/`GltfLoader` для загрузки моделей.
 - `docs/MASTER_ROADMAP.md`, этап 8: «B-Rep или OCCT, 3D-обработка, сборки».
 
+## Решения (зафиксировано)
+
+- **`MultiRobotWorkcell` в UI не подключать**: `RunCollisionCheck` уже проверяет
+  robot↔robot через `CoreCollision.CheckRobotVsRobot` по `LinkPositions`
+  (точнее AABB из `RobotCollisionChecker.CheckAllCollisions`). Подключение
+  `MultiRobotWorkcell` было бы дублированием с худшей точностью.
+
 ## Задачи
 
-1. **B-Rep или OCCT**: интеграция библиотеки для solid-моделирования (OpenCASCADE
+1. **CAM по 3D-срезам**: траектория фрезы по контурам слоёв `MeshSlicer`
+   (обход контура, глубина за проход, подвод/отвод) → `TrajectoryPoint`.
+   Пока есть только геометрия срезов, не траектория.
+2. **B-Rep или OCCT**: интеграция библиотеки для solid-моделирования (OpenCASCADE
    через P/Invoke или свой B-Rep). Альтернатива: честный отказ с документацией.
-2. **3D-обработка по модели**: фрезеровка/сверление по 3D-модели (контур по
-   поверхности, карманы, отверстия).
 3. **Сборки**: сборка из компонентов, ограничения взаимного расположения.
-4. **Доконнект симуляции**: `MultiRobotWorkcell` (колизии нескольких роботов
-   в сцене).
-5. **Тесты**: на каждый подпункт — ядро (`KengaCAD.Tests`) или UI
+4. **Тесты**: на каждый подпункт — ядро (`KengaCAD.Tests`) или UI
    (`KengaCAD.Cad.Tests`, STA-поток).
-6. **Документация**: версия 4.5.0, `SESSION_HANDOFF`, `CURRENT_SPRINT`,
+5. **Документация**: версия 4.5.0, `SESSION_HANDOFF`, `CURRENT_SPRINT`,
    `NEXT_TASK`, `FEATURE_MATRIX`, `CURRENT_STATE`, `KNOWN_ISSUES`, `ROADMAP`.
 
 ## Ограничения

@@ -56,13 +56,13 @@
 | TCP-JOG | ✅ | |
 | Траектория по контуру | ✅ | `ContourToolpath`, `WorkplaneToolpath` |
 | CAM (контурная резка/сварка) | ✅ | ~80% |
-| 3D-обработка по модели | ❌ | |
+| 3D-обработка по модели | 🟡 | `MeshSlicer`: послойные срезы mesh (отрезки, контуры, слои Z); CAM-траектории по срезам нет |
 | Постпроцессоры (5 брендов) | 🟡 | экспорт есть, импорт нет |
 | Зоны сглаживания | ✅ | CNT (Yaskawa/Fanuc), C_DIS (KUKA), zN/fine (ABB), r-радиус (UR); правило PathBlending |
 | MOVC / MOVS | ✅ | экспорт INFORM: 3-точечная дуга `MOVC`, сплайн `MOVS` (`TrajectoryPoint.ArcKind`); импорт `MoveC`/`MoveS` в `ControllerProgramImporter`; round-trip тесты |
 | Оценка цикла | ✅ | |
 | Симуляция | ✅ | Кадры по реальному времени (`MotionTimeline`, `ExecutionFrame.TimeMs`); `SimulationClock` с привязкой к Stopwatch и ускорением; виртуальный ПЛК (`VirtualPlc`); конвейеры (`Conveyor`); датчики (`Sensor`) |
-| Производственная линия | 🟡 | Конвейеры и датчики готовы в ядре, не интегрированы в UI |
+| Производственная линия | ✅ | Конвейер анимируется в 3D (`InitConveyorSimulation`/`UpdateConveyorVisuals`), датчик S1 пишет DI3 в ПЛК (`UpdateSensorSignals`); IO-события дублируются в `VirtualPlc` |
 | Виртуальный ПЛК | ✅ | `VirtualPlc`: дискретные входы-выходы, регистры |
 | Импорт программ контроллера | ✅ | Точки + операции (MoveJ/MoveL/IO/WAIT) + зоны всех 5 брендов (`ControllerProgramImporter`, кнопка «PRG→»); старый формат .jbi — через `InformImporter` (fallback) |
 | Калибровка инструмента (TCP) | 🟡 | 4-точечный метод по касаниям (`ToolCalibration`, кнопка «TCP⚙»); Z-калибровки и калибровки базы нет |

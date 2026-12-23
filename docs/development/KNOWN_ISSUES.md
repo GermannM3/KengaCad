@@ -84,4 +84,12 @@
     (workload out of support) и `NU1015` (нет `MauiVersion`). В `ci.yml`
     добавлен шаг «Pin .NET SDK for MAUI» (global.json 9.0.100, rollForward
     latestFeature). Проверено: прогон CI от 22.12.2026 — все 7 джобов
-    success. Проект на MAUI 10/11 не переводился — это отдельная задача.
+    success.     Проект на MAUI 10/11 не переводился — это отдельная задача.
+18. **3D-обработка по модели** — есть только геометрия: `MeshSlicer` режет
+    треугольный mesh плоскостью Z=const (отрезки, контуры, слои). CAM-траекторий
+    по срезам (обход контура фрезой, глубина за проход, подводы/отводы) нет;
+    B-Rep/OCCT нет (собственной B-Rep-кинематики нет — см. п. 2).
+19. **`MultiRobotWorkcell` в UI не подключён** — осознанно: `RunCollisionCheck`
+    уже проверяет robot↔robot через `CoreCollision.CheckRobotVsRobot` по
+    `LinkPositions`, что точнее AABB из `RobotCollisionChecker.CheckAllCollisions`.
+    Подключение `MultiRobotWorkcell` было бы дублированием с худшей точностью.
