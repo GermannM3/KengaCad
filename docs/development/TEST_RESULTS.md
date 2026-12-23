@@ -1,10 +1,10 @@
 # Результаты тестов
 
-Дата: декабрь 2026 (Sprint 05, версия 3.0.0).
+Дата: декабрь 2026 (Sprint 06, версия 3.5.0).
 
 ## KengaCAD.Tests (net8.0, xUnit)
 
-**494 пройдено / 0 провалено** (`KengaCAD.Tests`) + **89 / 0** (`KengaCAD.Cad.Tests`).
+**497 пройдено / 0 провалено** (`KengaCAD.Tests`) + **89 / 0** (`KengaCAD.Cad.Tests`).
 
 Добавлено в Sprint 04: `LayerManagerTests.cs` (13), `OffsetTests.cs` (11),
 `ChamferTests.cs` (7), `StretchTests.cs` (7), `ArrayTests.cs` (9),
@@ -15,6 +15,12 @@ CHAMFER, STRETCH, ARRAY (числа из строки), PEDIT (JOIN, замкн�
 Добавлено в Sprint 05: `ControllerProgramImporterTests.cs` (+2: старый .jbi
 через `TryParseInform`, отсутствующий файл) — импорт `//POS`+`//INST` в точки
 и операции MoveJ/MoveL/Io/Wait с зонами CNT/FINE.
+
+Добавлено в Sprint 06: `ControllerProgramImporterTests.cs` (+2:
+`ArcRoundTrip_MovcMovsExportThenImport` — экспорт→импорт дуги MOVC/сплайна
+MOVS с теми же точками; `OldFormatJbi_MovcMovsParsed`), `JointLimitCycleTimeTests.cs`
+(+1: `RobotsJson_ParsesRepeatabilityAndMass`; `RobotsJson_ParsesAxisSpeeds`
+обновлён под официальные скорости GP25/GP7).
 
 | Файл | Область |
 |---|---|

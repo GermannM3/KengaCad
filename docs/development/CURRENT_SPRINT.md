@@ -1,30 +1,31 @@
-# Текущий спринт — Sprint 05 (завершён)
+# Текущий спринт — Sprint 06 (завершён)
 
-Версия: **3.0.0**. Отчёт — в `SESSION_HANDOFF.md`.
+Версия: **3.5.0**. Отчёт — в `SESSION_HANDOFF.md`.
 
 ## Задачи
 
 | # | Задача | Статус |
 |---|---|---|
-| 1 | DXF-полировки: экспорт слоёв (цвет/видимость/заморозка/блокировка/linetype/толщина), `ImportDocument` со слоями, UI: открытие/сохранение `.dxf` со слоями | ✅ |
-| 2 | Round-trip тест: слой с цветом/видимостью/заморозкой/блокировкой, 0.5 мм → 0.50 мм, экспорт без LayerManager | ✅ |
-| 3 | DWG: честный отказ без ODA (null + понятное сообщение в UI), тесты `ExternalCadConverterTests` | ✅ |
-| 4 | STEP/IGES: честный отказ без FreeCAD (`CadImportHints.StepHint`), тесты | ✅ |
-| 5 | Импорт программ: старый .jbi (`//POS`+`//INST`) через `TryParseInform`, fallback в UI «PRG→» | ✅ |
-| 6 | Тесты: ядро +2 (494 всего), UI +6 (89 всего); build 0 ошибок; 4 smoke exit=0 | ✅ |
-| 7 | Версия 3.0.0, документация Sprint 05 | ✅ |
+| 1 | MOVC/MOVS: `TrajectoryArcKind` (Circular/Spline), экспорт INFORM (3-точечная дуга `MOVC`, сплайн `MOVS`), импорт в `ControllerProgramImporter` + `TryParseInform`, round-trip тесты | ✅ |
+| 2 | Зоны всех брендов: CNT (Yaskawa), C_DIS (KUKA), zone/zN (ABB), CNT (Fanuc), blending (UR) — единая модель `PathBlending`, тесты `ProgramExporterBlendTests` (было сделано ранее, подтверждено) | ✅ |
+| 3 | Паспортные параметры GP-серии: GP7/GP25/GP50/GP180 — скорости осей °/с, повторяемость ISO 9283, масса; официальные даташиты Yaskawa (`spec_source` в `robots.json`); исправлены устаревшие скорости GP25 | ✅ |
+| 4 | Поля `RobotDefinition.RepeatabilityMm`/`MassKg` + парсинг `repeatability_mm`/`mass_kg`; тесты `RobotsJson_ParsesRepeatabilityAndMass` | ✅ |
+| 5 | Тесты: ядро +3 (497 всего), UI 89; build 0 ошибок; smoke + exe | ✅ |
+| 6 | Версия 3.5.0, документация Sprint 06 | ✅ |
 
 ## Что осталось долгом
 
+- Паспортные скорости осей KUKA/ABB/Fanuc — UNKNOWN: публичные даташиты не
+  нормизируют их в °/с, сторонние агрегаторы дают расхождения. `HasJointSpeedLimits=false`
+  → оценка времени по пути TCP (честно). См. `KNOWN_ISSUES` п.6.
 - `DocumentTransaction` — роль играет `CompositeCommand`.
 - `INSERTBLOCK` — обработчик окна, не команда ядра.
 - Панель свойств слоя (стиль/цвет/тип линии) не сделана.
 - PEDIT — только JOIN.
-- `ExternalCadConverter` end-to-end с реальным ODA/FreeCAD не проверен
-  (инструментов нет на машине разработки) — проверен только честный отказ.
+- `ExternalCadConverter` end-to-end с реальным ODA/FreeCAD не проверен.
 - Реальный YRC1000 не проверялся.
 
 ## Следующий спринт
 
-Sprint 06 — этап 6 (3.5.0): робототехника (паспортные параметры всех моделей,
-зоны всех брендов, MOVC/MOVS). См. `NEXT_TASK.md`.
+Sprint 07 — этап 7 (4.0.0): симуляция (реальное время, ПЛК, конвейеры, датчики,
+многороботность). См. `NEXT_TASK.md`.
