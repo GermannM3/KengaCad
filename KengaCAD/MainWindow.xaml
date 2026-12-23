@@ -491,6 +491,9 @@
                             <Button Style="{StaticResource RibbonButtonStyle}"
                                     Click="RibbonCommand_Click" Tag="SHOWPLC" Content="ПЛК"
                                     ToolTip="Состояние виртуального ПЛК: входы, выходы, регистры"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}"
+                                    Click="RibbonCommand_Click" Tag="CAMLAYERS" Content="CAM слои"
+                                    ToolTip="Траектория фрезы по слоям 3D-модели (MeshSlicer + LayerCamToolpath)"/>
                         </StackPanel>
                     </Border>
                 </Grid>
@@ -788,6 +791,7 @@
                             <ModelVisual3D x:Name="RobotModel"/>
                             <ModelVisual3D x:Name="DrawingOverlay3D"/>
                             <ModelVisual3D x:Name="TrajectoryContainer"/>
+                            <ModelVisual3D x:Name="CamOverlay3D"/>
                         </Viewport3D>
                     </Border>
                     <Border Grid.Row="2" Background="#30343B" Padding="6" Margin="0,4,0,0">

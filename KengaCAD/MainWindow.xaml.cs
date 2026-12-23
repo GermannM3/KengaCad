@@ -1314,6 +1314,7 @@ namespace KengaCAD
             if (cmd == "CONSTRAINT_EQUAL") { AddConstraintToTwoSelected(ConstraintType.Equal); return; }
             if (cmd == "SOLVE_CONSTRAINTS") { SolveConstraints(); return; }
             if (cmd == "SHOWPLC") { ShowPlcState(); return; }
+            if (cmd == "CAMLAYERS") { BuildLayerCam(); return; }
             SetCurrentCommand(cmd);
         }
 
@@ -4849,6 +4850,72 @@ namespace KengaCAD
             AppendOutput(string.Join("\n", lines));
         }
 
+        /// <summary>
+        /// CAM по слоям: траектория фрезы по 3D-модели ячейки
+        /// (MeshSlicer + LayerCamToolpath). Параметры по умолчанию:
+        /// шаг по Z 2 мм, шаг контура 2 мм, безопасная высота 10 мм, радиус 0.
+        /// </summary>
+        private void BuildLayerCam()
+        {
+            var model = _workcellObjects.FirstOrDefault(o =>
+                o.Type == WorkcellType.ImportedMesh && o.CollisionMesh != null);
+            if (model == null)
+            {
+                StatusText.Text = "CAM: нет загруженной 3D-модели (импортируйте STL/OBJ/glTF)";
+                AppendOutput(StatusText.Text);
+                return;
+            }
+
+            // Тот же сдвиг в мировые координаты, что и при импорте визуала модели.
+            var b = MeshGeometryHelper.ComputeBounds(model.CollisionMesh);
+            double dx = model.X - (b.MinX + b.MaxX) * 0.5;
+            double dy = -(model.Y + (b.MinY + b.MaxY) * 0.5);
+            double dz = model.Z - b.MinZ;
+
+            var meshData = MeshDataConverter.FromMeshGeometry3D(model.CollisionMesh);
+            var worldPos = new float[meshData.Positions.Length];
+            for (int i = 0; i + 2 < meshData.Positions.Length; i += 3)
+            {
+                worldPos[i] = meshData.Positions[i] + (float)dx;
+                worldPos[i + 1] = meshData.Positions[i + 1] + (float)dy;
+                worldPos[i + 2] = meshData.Positions[i + 2] + (float)dz;
+            }
+            var worldMesh = new MeshData { Positions = worldPos, Indices = meshData.Indices };
+
+            double stepZ = 2.0, contourStep = 2.0, safeZ = 10.0, toolRadius = 0.0;
+            worldMesh.GetBounds(out _, out _, out float minZ, out _, out _, out float maxZ);
+            var traj = LayerCamToolpath.Build(worldMesh, minZ, maxZ, stepZ, contourStep, safeZ, toolRadius);
+
+            if (traj.Count == 0)
+            {
+                StatusText.Text = "CAM: пустая траектория (проверьте модель)";
+                AppendOutput(StatusText.Text);
+                return;
+            }
+
+            // Отрисовка траектории трубками в 3D-сцене (Y инвертируется, как и для модели).
+            CamOverlay3D.Children.Clear();
+            var mat = new DiffuseMaterial(new SolidColorBrush(Color.FromRgb(255, 150, 40)));
+            for (int i = 1; i < traj.Count; i++)
+            {
+                var a = traj[i - 1];
+                var c = traj[i];
+                AddTube(CamOverlay3D,
+                    CadToScene3D(a.X, a.Y, a.Z),
+                    CadToScene3D(c.X, c.Y, c.Z),
+                    1.5, 4, mat);
+            }
+
+            StatusText.Text = $"CAM: {traj.Count} точек, слои {minZ:F0}…{maxZ:F0} мм (шаг {stepZ} мм)";
+            AppendOutput(StatusText.Text);
+        }
+
+        /// <summary>Убрать CAM-визуал из 3D-сцены.</summary>
+        private void RemoveCamVisual()
+        {
+            CamOverlay3D.Children.Clear();
+        }
+
         private void AddLibraryWorkcell(string kind)
         {
             double bx = _robotBaseCad.X + 500;
@@ -4891,6 +4958,7 @@ namespace KengaCAD
         {
             _workcellObjects.Clear();
             WorkcellModel3D.Children.Clear();
+            RemoveCamVisual();
             RefreshProjectTree();
             AppendOutput("Workcell очищен.");
         }

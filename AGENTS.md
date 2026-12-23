@@ -21,7 +21,7 @@ KengaCAD.slnx                 — решение (.NET 8, а установле�
 ├── KengaCAD/                 — WPF-клиент, net8.0-windows (~4900 строк, UI-адаптер)
 ├── KengaCAD.Core/            — ядро без WPF, net8.0 (~7800 строк, модель документа + команды)
 ├── KengaCAD.Tests/           — xUnit, net8.0 (610 тестов)
-├── KengaCAD.Cad.Tests/       — xUnit, net8.0-windows (99 тестов, идут последовательно)
+├── KengaCAD.Cad.Tests/       — xUnit, net8.0-windows (102 теста)
 └── KengaCAD.Mobile/          — .NET MAUI, Android
 tools/                        — 4 smoke-консоли (YaskawaSmoke, OemSmoke, UxSmoke, MenuSmoke)
 docs/                         — документация; docs/audit/ — аудит
