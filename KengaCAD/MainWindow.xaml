@@ -485,6 +485,12 @@
                                 <ComboBoxItem Content="2×"/>
                                 <ComboBoxItem Content="4×"/>
                             </ComboBox>
+                            <TextBlock x:Name="SimTimeText" Text="0.0 с" VerticalAlignment="Center"
+                                       Margin="14,0,4,0" Foreground="#80FF80" FontFamily="Consolas" FontWeight="SemiBold"
+                                       ToolTip="Время симуляции от старта программы"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}"
+                                    Click="RibbonCommand_Click" Tag="SHOWPLC" Content="ПЛК"
+                                    ToolTip="Состояние виртуального ПЛК: входы, выходы, регистры"/>
                         </StackPanel>
                     </Border>
                 </Grid>

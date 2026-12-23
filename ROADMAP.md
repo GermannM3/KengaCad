@@ -18,4 +18,7 @@
 ## Текущий фокус
 
 Sprint 08 — 3D/CAM/параметрика (4.5.0): B-Rep или OCCT, 3D-обработка, сборки.
+Готово в спринте: параметрика 2D-эскизов (Constraint/ConstraintSolver),
+интеграция параметрики в UI (6 кнопок), интеграция симуляции в UI
+(VirtualPlc + анимация конвейера + индикатор времени, 7 тестов).
 См. `docs/development/CURRENT_SPRINT.md` и `docs/development/NEXT_TASK.md`.

@@ -23,8 +23,12 @@ ROBOGUIDE/MotoSim, Fusion 360 — в офлайн-контуре без подк
 **Статус:** этапы 0–7 завершены (версия 4.0.0, декабрь 2026). Этап 7 закрыт:
 виртуальный ПЛК (`VirtualPlc`), конвейеры (`Conveyor`), датчики (`Sensor`),
 часы симуляции (`SimulationClock`), многороботность (`MultiRobotWorkcell`,
-`RobotCollisionChecker`). Интеграция в UI — следующий шаг. Следующий — этап 8
-(4.5.0, 3D/CAM/параметрика); см. `docs/development/NEXT_TASK.md`.
+`RobotCollisionChecker`); интеграция в UI выполнена — IO-события дублируются
+в ПЛК, конвейер анимируется в 3D, показывается время симуляции.
+Этап 8 (4.5.0, 3D/CAM/параметрика) — в работе: параметрика 2D-эскизов
+(`Constraint`/`ConstraintSolver`) готова и подключена к UI (6 кнопок);
+остались 3D/CAM (B-Rep или OCCT), сборки, Tangent-ограничение;
+см. `docs/development/NEXT_TASK.md`.
 
 ## Правила
 

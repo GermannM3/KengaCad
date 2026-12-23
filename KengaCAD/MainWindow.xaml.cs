@@ -151,6 +151,13 @@ namespace KengaCAD
         private DispatcherTimer? _opcPollTimer;
         private string? _lastExportPath;
 
+        /// <summary>Виртуальный ПЛК: состояние входов/выходов/регистров для симуляции.</summary>
+        private readonly VirtualPlc _plc = new();
+
+        /// <summary>Конвейер с движущимися объектами (связан с WorkcellObject типа Conveyor).</summary>
+        private Conveyor? _simConveyor;
+        private readonly Dictionary<string, ModelVisual3D> _conveyorItemVisuals = new();
+
         /// <summary>2D: Y вниз (Skia). 3D: Z вверх, для робота инвертируем Y оси CAD.</summary>
         private static Point3D CadToScene3D(double cadX, double cadY, double z = 0)
             => new(cadX, -cadY, z);
@@ -1299,6 +1306,7 @@ namespace KengaCAD
             if (cmd == "CONSTRAINT_PERPENDICULAR") { AddConstraintToTwoSelected(ConstraintType.Perpendicular); return; }
             if (cmd == "CONSTRAINT_EQUAL") { AddConstraintToTwoSelected(ConstraintType.Equal); return; }
             if (cmd == "SOLVE_CONSTRAINTS") { SolveConstraints(); return; }
+            if (cmd == "SHOWPLC") { ShowPlcState(); return; }
             SetCurrentCommand(cmd);
         }
 
@@ -3632,6 +3640,7 @@ namespace KengaCAD
                 return;
             }
             BuildTrajectory3D();
+            InitConveyorSimulation();
             _simIndex = 0;
             _execIndex = 0;
             _simElapsedMs = 0;
@@ -3645,6 +3654,68 @@ namespace KengaCAD
             UpdateTrajectoryBlink();
             StatusText.Text = "Симуляция: воспроизведение в 3D";
             AppendOutput(StatusText.Text);
+        }
+
+        /// <summary>
+        /// Инициализация симуляции конвейера из ядра: создаёт Conveyor с объектами
+        /// для каждого WorkcellObject типа Conveyor в ячейке.
+        /// </summary>
+        private void InitConveyorSimulation()
+        {
+            _simConveyor = null;
+            CleanupConveyorVisuals();
+
+            var conveyorObj = _workcellObjects.FirstOrDefault(o => o.Type == WorkcellType.Conveyor && o.Visible);
+            if (conveyorObj == null) return;
+
+            _simConveyor = new Conveyor
+            {
+                StartX = conveyorObj.X - conveyorObj.SizeX * 0.5,
+                EndX = conveyorObj.X + conveyorObj.SizeX * 0.5,
+                CenterY = conveyorObj.Y,
+                Z = conveyorObj.Z + conveyorObj.SizeZ,
+                SpeedMmS = 100.0
+            };
+
+            // Добавляем демо-объекты на конвейер
+            for (int i = 0; i < 3; i++)
+            {
+                var item = _simConveyor.AddItem($"Деталь {i + 1}", 50.0);
+                item.X = _simConveyor.StartX + i * 300; // Размещаем с шагом 300 мм
+                AddConveyorItemVisual(item);
+            }
+        }
+
+        /// <summary>Добавить 3D-визуал для объекта конвейера.</summary>
+        private void AddConveyorItemVisual(ConveyorItem item)
+        {
+            var mesh = CreateBoxMesh(item.SizeMm, item.SizeMm, item.SizeMm);
+            var mat = new DiffuseMaterial(new SolidColorBrush(Color.FromRgb(200, 150, 50)));
+            var model = new GeometryModel3D(mesh, mat) { BackMaterial = mat };
+            var visual = new ModelVisual3D { Content = model };
+            WorkcellModel3D.Children.Add(visual);
+            _conveyorItemVisuals[item.Name] = visual;
+        }
+
+        /// <summary>Обновить позиции 3D-визуалов объектов конвейера.</summary>
+        private void UpdateConveyorVisuals()
+        {
+            if (_simConveyor == null) return;
+            foreach (var (name, visual) in _conveyorItemVisuals)
+            {
+                var item = _simConveyor.FindItem(name);
+                if (item == null)
+                {
+                    // Объект удалён (выехал за конец) — скрываем визуал
+                    visual.Content = null;
+                    continue;
+                }
+                // Позиция: X — вдоль конвейера, Y — поперёк (инвертируем для scene), Z — высота
+                visual.Transform = new TranslateTransform3D(
+                    item.X,
+                    -item.Y,
+                    item.Z);
+            }
         }
 
         private void BuildExecutionFrames()
@@ -3873,6 +3944,7 @@ namespace KengaCAD
             _simTimer = null;
             _execFrames.Clear();
             _execIndex = 0;
+            CleanupConveyorVisuals();
             StatusText.Text = "Симуляция остановлена";
             AppendOutput(StatusText.Text);
         }
@@ -3883,8 +3955,19 @@ namespace KengaCAD
             TrajectoryContainer.Children.Clear();
             _trajectoryVisuals.Clear();
             _simTrajectory.Clear();
+            _simConveyor = null;
+            if (SimTimeText != null)
+                SimTimeText.Text = "0.0 с";
             StatusText.Text = "3D симуляция сброшена";
             AppendOutput(StatusText.Text);
+        }
+
+        /// <summary>Удалить 3D-визуалы объектов конвейера из сцены.</summary>
+        private void CleanupConveyorVisuals()
+        {
+            foreach (var visual in _conveyorItemVisuals.Values)
+                WorkcellModel3D.Children.Remove(visual);
+            _conveyorItemVisuals.Clear();
         }
 
         private void SimTimer_Tick(object? sender, EventArgs e)
@@ -3905,10 +3988,21 @@ namespace KengaCAD
             // кадр показывается, когда наступил его TimeMs. Раньше кадр листался
             // раз в тик, и цикл на экране не совпадал с заданными скоростями.
             long now = System.Diagnostics.Stopwatch.GetTimestamp();
-            _simElapsedMs += (now - _simLastTick) * 1000.0
-                / System.Diagnostics.Stopwatch.Frequency * _simSpeedFactor;
+            double deltaMs = (now - _simLastTick) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            _simElapsedMs += deltaMs * _simSpeedFactor;
             _simLastTick = now;
             double elapsedMs = _simElapsedMs;
+
+            // Индикатор времени симуляции в панели «Симуляция»
+            if (SimTimeText != null)
+                SimTimeText.Text = $"{elapsedMs / 1000.0:F1} с";
+
+            // Движение конвейера: объекты едут вдоль X, выехавшие за конец удаляются
+            if (_simConveyor != null)
+            {
+                _simConveyor.Advance(deltaMs * _simSpeedFactor);
+                UpdateConveyorVisuals();
+            }
 
             int last = _execFrames.Count - 1;
             int target = Math.Clamp(_execIndex, 0, last);
@@ -3951,6 +4045,9 @@ namespace KengaCAD
                     _execIndex = 0;
                     _simElapsedMs = 0;
                     _simLastTick = System.Diagnostics.Stopwatch.GetTimestamp();
+                    // Цикл: конвейер перезапускается с начальными позициями объектов
+                    if (_simConveyor != null)
+                        InitConveyorSimulation();
                 }
                 else
                 {
@@ -4647,6 +4744,38 @@ namespace KengaCAD
                 if (_opcUaClient.IsConnected && !string.IsNullOrWhiteSpace(sig.OpcNodeId) && sig.Type is "DO" or "AO")
                     _opcUaClient.WriteBool(sig.OpcNodeId, val);
             }
+
+            // Состояние IO дублируется в виртуальный ПЛК: логику программ можно
+            // проверять без контроллера — DOUT пишется, WAIT IN читается оттуда же.
+            if (channel.StartsWith("DO", StringComparison.OrdinalIgnoreCase))
+                _plc.SetOutput(channel, val);
+            else if (channel.StartsWith("DI", StringComparison.OrdinalIgnoreCase))
+                _plc.SetInput(channel, val);
+        }
+
+        /// <summary>Показать состояние виртуального ПЛК: выходы, входы, регистры.</summary>
+        private void ShowPlcState()
+        {
+            var lines = new List<string>();
+            lines.Add("=== ВИРТУАЛЬНЫЙ ПЛК ===");
+
+            var outputs = _plc.OutputNames.ToList();
+            lines.Add(outputs.Count > 0
+                ? "Выходы: " + string.Join(", ", outputs.Select(n => $"{n}={(_plc.GetOutput(n) ? 1 : 0)}"))
+                : "Выходы: (пусто)");
+
+            var inputs = _plc.InputNames.ToList();
+            lines.Add(inputs.Count > 0
+                ? "Входы: " + string.Join(", ", inputs.Select(n => $"{n}={(_plc.GetInput(n) ? 1 : 0)}"))
+                : "Входы: (пусто)");
+
+            var regs = _plc.RegisterNames.ToList();
+            lines.Add(regs.Count > 0
+                ? "Регистры: " + string.Join(", ", regs.Select(n => $"{n}={_plc.GetRegister(n)}"))
+                : "Регистры: (пусто)");
+
+            StatusText.Text = "ПЛК: " + (outputs.Count + inputs.Count + regs.Count) + " сигналов";
+            AppendOutput(string.Join("\n", lines));
         }
 
         private void AddLibraryWorkcell(string kind)
