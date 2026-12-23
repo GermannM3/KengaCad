@@ -23,6 +23,13 @@ public class SimulationClock
         {
             if (value <= 0)
                 throw new ArgumentOutOfRangeException(nameof(value), "TimeScale должен быть положительным");
+            // Смена темпа на лету: фиксируем накопленное время, чтобы уже
+            // прошедшее время не пересчитывалось по новому масштабу.
+            if (_stopwatch.IsRunning)
+            {
+                _accumulatedMs += _stopwatch.Elapsed.TotalMilliseconds * _timeScale;
+                _stopwatch.Restart();
+            }
             _timeScale = value;
         }
     }

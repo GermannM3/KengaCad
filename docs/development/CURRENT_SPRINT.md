@@ -14,7 +14,8 @@
 | 6 | Интеграция симуляции Sprint 07 в UI: VirtualPlc + анимация конвейера + индикатор времени | ✅ |
 | 7 | Tangent-ограничение: касание линии/окружности, двух окружностей (5 тестов) | ✅ |
 | 8 | Sensor → ПЛК: датчик в конце конвейера, передний/спад фронты в DI3 (3 теста) | ✅ |
-| 9 | Документация: обновить VERSION, ROADMAP, FEATURE_MATRIX | ⏳ |
+| 9 | SimulationClock в UI: часы ядра вместо внутренних `_simElapsedMs` (+1 тест ядра) | ✅ |
+| 10 | Документация: обновить VERSION, ROADMAP, FEATURE_MATRIX | ⏳ |
 
 ## Что сделано в этой итерации (интеграция симуляции в UI)
 
@@ -47,6 +48,12 @@
   Очистка — в `CleanupConveyorVisuals`. 3 новых UI-теста:
   SensorTriggerWritesPlcInput, SensorReleaseClearsPlcInput,
   SensorNotTriggeredWhenNoConveyor.
+- **SimulationClock в UI**: внутренние часы (`_simElapsedMs`, `_simLastTick`)
+  заменены на `SimulationClock` из ядра (`_simClock`). Смена темпа на лету
+  идёт через `_simClock.TimeScale` (в ядре сеттер `TimeScale` теперь
+  фиксирует накопленное время — прошедшее не пересчитывается). Пауза —
+  `_simClock.Pause()`, цикл — `Reset` + `TimeScale` + `Start`.
+  +1 тест ядра: `ChangingTimeScaleMidRunDoesNotRewindOrJump`.
 
 ## Что осталось долгом
 
@@ -56,10 +63,8 @@
 - PEDIT — только JOIN.
 - `ExternalCadConverter` end-to-end с реальным ODA/FreeCAD не проверен.
 - Реальный YRC1000 не проверялся.
-- Сенсор подключён: датчик S1 в конце конвейера пишет DI3 в ПЛК
-  (передний/спад фронты). SimulationClock и MultiRobotWorkcell пока не
-  подключены к UI отдельно — время дублируется внутренними часами симуляции,
-  многороботность ждёт сцены с несколькими роботами.
+- MultiRobotWorkcell пока не подключён к UI — многороботность ждёт сцены
+  с несколькими роботами.
 
 ## Следующий спринт
 

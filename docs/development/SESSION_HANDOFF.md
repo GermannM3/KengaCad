@@ -1,6 +1,30 @@
 # Передача сессии
 
-## Последняя завершённая работа (Sprint 08 — Sensor → ПЛК, 4.0.0)
+## Последняя завершённая работа (Sprint 08 — SimulationClock в UI, 4.0.0)
+
+Внутренние часы симуляции (`_simElapsedMs`, `_simLastTick`) заменены на
+`SimulationClock` из ядра:
+
+- **MainWindow**: поле `_simClock` (SimulationClock) + `_simClockLastMs`
+  (предыдущее показание для шага конвейера). Старые поля удалены.
+- **StartSimulation**: `_simClock.Reset(); _simClock.TimeScale = _simSpeedFactor;
+  _simClock.Start(); _simClockLastMs = 0;`
+- **SimTimer_Tick**: `elapsedMs = _simClock.ElapsedMs;`
+  `deltaMs = elapsedMs - _simClockLastMs;` — конвейер получает `Advance(deltaMs)`
+  без умножения на темп (темп уже учтён часами).
+- **SimSpeedComboBox_SelectionChanged**: `_simClock.TimeScale = _simSpeedFactor;`
+  (темп меняется на лету).
+- **PauseSimulation**: `_simClock.Pause()`. **StopSimulation**: `_simClock.Reset()`.
+  Цикл: `Reset` + `TimeScale` + `Start`.
+- **Ядро, SimulationClock**: сеттер `TimeScale` теперь фиксирует накопленное
+  время при работающих часах (`_accumulatedMs += elapsed * _timeScale;
+  _stopwatch.Restart();`) — смена темпа на лету не пересчитывает прошедшее.
+  +1 тест ядра: `ChangingTimeScaleMidRunDoesNotRewindOrJump`.
+
+Проверки: ядро **584/584**, UI **99/99**, 4 smoke exit=0, build 0 ошибок.
+exe — Responding=True.
+
+## Предыдущая завершённая работа (Sprint 08 — Sensor → ПЛК, 4.0.0)
 
 Датчик производственной линии подключён к симуляции:
 
@@ -88,8 +112,8 @@ MultiRobotWorkcell) подключены к интерфейсу MainWindow:
 build 0 ошибок. exe запускался — Responding=True (после проверки остановлен).
 
 Честно: анимация конвейера — демо (3 фиксированных объекта, скорость 100 мм/с
-захардкожена в `InitConveyorSimulation`); Sensor и SimulationClock в UI
-отдельно не подключены (время дублируется внутренними часами симуляции).
+захардкожена в `InitConveyorSimulation`); Sensor и SimulationClock были
+подключены позже (см. выше).
 
 ## Предыдущая завершённая работа (Sprint 08 — Параметрика 2D-эскизов)
 
@@ -132,7 +156,7 @@ build 0 ошибок. exe запускался — Responding=True (после �
 ## Проверки пройдены (заход 23.12.2026)
 
 - build `KengaCAD.slnx -c Release`: 0 ошибок
-- `KengaCAD.Tests`: **583/583**
+- `KengaCAD.Tests`: **584/584**
 - `KengaCAD.Cad.Tests`: **99/99**
 - 4 smoke (Yaskawa, Oem, Menu, Ux): exit=0
 - exe: `Responding=True`
@@ -141,8 +165,8 @@ build 0 ошибок. exe запускался — Responding=True (после �
 
 - Sprint 08 продолжение — 3D/CAM: B-Rep или OCCT, 3D-обработка по модели.
 - Или сборки: из компонентов, ограничения взаимного расположения.
-- Или доконнект симуляции: SimulationClock, MultiRobotWorkcell (колизии
-  нескольких роботов в сцене).
+- Или доконнект симуляции: MultiRobotWorkcell (колизии нескольких роботов
+  в сцене).
 
 ## Что НЕ сделано (честно)
 
@@ -150,8 +174,6 @@ build 0 ошибок. exe запускался — Responding=True (после �
 - Внутреннее касание окружностей (|r1−r2|) не отделено от внешнего.
 - Датчик один (S1 → DI3), геометрия и канал захардкожены; динамического
   добавления датчиков из UI нет.
-- SimulationClock в UI не подключён отдельно (время дублируется внутренними
-  часами `_simElapsedMs`).
 - MultiRobotWorkcell в UI не подключён (колизии нескольких роботов).
 - Скорость конвейера (100 мм/с) и число демо-объектов (3) захардкожены.
 - Паспортные скорости осей KUKA/ABB/Fanuc — UNKNOWN (см. `KNOWN_ISSUES` п.6).

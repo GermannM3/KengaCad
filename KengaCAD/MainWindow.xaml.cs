@@ -129,8 +129,10 @@ namespace KengaCAD
         /// а не по одному за тик таймера, иначе скорость воспроизведения не соответствует
         /// заданным скоростям программы.
         /// </summary>
-        private long _simLastTick;
-        private double _simElapsedMs;
+        /// <summary>Часы симуляции (ядро): время с учётом темпа воспроизведения.</summary>
+        private readonly SimulationClock _simClock = new();
+        /// <summary>Предыдущее показание часов для расчёта шага конвейера.</summary>
+        private double _simClockLastMs;
 
         /// <summary>
         /// Темп воспроизведения (0.25×…4×). Накапливаем время инкрементом, а не
@@ -3648,8 +3650,10 @@ namespace KengaCAD
             InitConveyorSimulation();
             _simIndex = 0;
             _execIndex = 0;
-            _simElapsedMs = 0;
-            _simLastTick = System.Diagnostics.Stopwatch.GetTimestamp();
+            _simClock.Reset();
+            _simClock.TimeScale = _simSpeedFactor;
+            _simClock.Start();
+            _simClockLastMs = 0;
             _simTimer = new DispatcherTimer(DispatcherPriority.Normal)
             {
                 Interval = TimeSpan.FromMilliseconds(15)
@@ -3975,6 +3979,7 @@ namespace KengaCAD
         private void PauseSimulation()
         {
             _simTimer?.Stop();
+            _simClock.Pause();
             StatusText.Text = "Симуляция на паузе";
             AppendOutput(StatusText.Text);
         }
@@ -3992,12 +3997,16 @@ namespace KengaCAD
         private void SimSpeedComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             _simSpeedFactor = SimSpeedComboBox == null ? 1.0 : SimSpeedFactorFromIndex(SimSpeedComboBox.SelectedIndex);
+            // Часы симуляции: темп меняется на лету, прошедшее время не пересчитывается
+            _simClock.TimeScale = _simSpeedFactor;
         }
 
         private void StopSimulation()
         {
             _simTimer?.Stop();
             _simTimer = null;
+            _simClock.Reset();
+            _simClockLastMs = 0;
             _execFrames.Clear();
             _execIndex = 0;
             CleanupConveyorVisuals();
@@ -4042,23 +4051,22 @@ namespace KengaCAD
                 return;
             }
 
-            // Время с начала воспроизведения по монотонным часам с учётом темпа:
-            // кадр показывается, когда наступил его TimeMs. Раньше кадр листался
+            // Время с начала воспроизведения по часам симуляции (ядро): кадр
+            // показывается, когда наступил его TimeMs. Раньше кадр листался
             // раз в тик, и цикл на экране не совпадал с заданными скоростями.
-            long now = System.Diagnostics.Stopwatch.GetTimestamp();
-            double deltaMs = (now - _simLastTick) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
-            _simElapsedMs += deltaMs * _simSpeedFactor;
-            _simLastTick = now;
-            double elapsedMs = _simElapsedMs;
+            double elapsedMs = _simClock.ElapsedMs;
+            double deltaMs = elapsedMs - _simClockLastMs;
+            _simClockLastMs = elapsedMs;
 
             // Индикатор времени симуляции в панели «Симуляция»
             if (SimTimeText != null)
                 SimTimeText.Text = $"{elapsedMs / 1000.0:F1} с";
 
             // Движение конвейера: объекты едут вдоль X, выехавшие за конец удаляются
+            // (deltaMs уже в симуляционном времени — темп учтён часами)
             if (_simConveyor != null)
             {
-                _simConveyor.Advance(deltaMs * _simSpeedFactor);
+                _simConveyor.Advance(deltaMs);
                 UpdateConveyorVisuals();
                 // Датчики линии: срабатывание на объектах → сигнал в ПЛК
                 UpdateSensorSignals();
@@ -4103,8 +4111,11 @@ namespace KengaCAD
                 if (cyclicMode)
                 {
                     _execIndex = 0;
-                    _simElapsedMs = 0;
-                    _simLastTick = System.Diagnostics.Stopwatch.GetTimestamp();
+                    // Перезапуск часов: время цикла с нуля, темп сохраняется
+                    _simClock.Reset();
+                    _simClock.TimeScale = _simSpeedFactor;
+                    _simClock.Start();
+                    _simClockLastMs = 0;
                     // Цикл: конвейер перезапускается с начальными позициями объектов
                     if (_simConveyor != null)
                         InitConveyorSimulation();

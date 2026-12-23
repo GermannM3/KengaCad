@@ -93,6 +93,23 @@ public class SimulationClockTests
     }
 
     [Fact]
+    public void ChangingTimeScaleMidRunDoesNotRewindOrJump()
+    {
+        var clock = new SimulationClock();
+        clock.Start();
+        Thread.Sleep(60); // Реальные 60 мс, TimeScale=1.0
+        double before = clock.ElapsedMs;
+
+        clock.TimeScale = 4.0; // Смена темпа на лету
+
+        double after = clock.ElapsedMs;
+        // Прошедшее время не должно ни откатиться, ни прыгнуть:
+        // накопленное фиксируется, новое время идёт уже с масштабом 4.0.
+        Assert.True(after >= before - 5, $"смена темпа откатила время: {before} -> {after}");
+        Assert.True(after < before + 100, $"скачок времени при смене темпа: {before} -> {after}");
+    }
+
+    [Fact]
     public void InvalidTimeScaleThrows()
     {
         var clock = new SimulationClock();

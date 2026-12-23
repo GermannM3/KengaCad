@@ -185,8 +185,9 @@ public class MainWindowSimulationIntegrationTests
             var w = new MainWindow();
             try
             {
-                // Устанавливаем состояние «как после симуляции»
-                Field(w, "_simElapsedMs"); // поле существует
+                // Часы симуляции (ядро) существуют и сбрасываются вместе с симуляцией
+                var clock = Field(w, "_simClock") as SimulationClock;
+                Assert.NotNull(clock);
                 var timeText = Field(w, "SimTimeText") as TextBlock;
                 Assert.NotNull(timeText);
 
@@ -194,6 +195,7 @@ public class MainWindowSimulationIntegrationTests
 
                 Assert.Null(Field(w, "_simConveyor"));
                 Assert.Equal("0.0 с", timeText!.Text);
+                Assert.Equal(0, clock!.ElapsedMs, 3);
                 return 0;
             }
             finally { w.Close(); }
