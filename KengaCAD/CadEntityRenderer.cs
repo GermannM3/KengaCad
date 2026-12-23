@@ -72,6 +72,15 @@ namespace KengaCAD
                 case DimRadiusEntity dimRadius:
                     DrawDimRadius(dimRadius, canvas);
                     break;
+                case EllipseEntity ellipse:
+                    DrawEllipse(ellipse, canvas);
+                    break;
+                case SplineEntity spline:
+                    DrawSpline(spline, canvas);
+                    break;
+                case BlockReferenceEntity blockRef:
+                    DrawBlockReference(blockRef, canvas);
+                    break;
             }
         }
 
@@ -142,6 +151,31 @@ namespace KengaCAD
 
                 case DimRadiusEntity dimRadius:
                     return CadGeometry.DistancePointToSegment(ToCore(point), dimRadius.Center, dimRadius.Edge) < tolerance;
+
+                case EllipseEntity ellipse:
+                {
+                    // Приблизительный hit-test: расстояние до ближайшей точки аппроксимации
+                    var core = ToCore(point);
+                    foreach (var p in ellipse.GetPoints(32))
+                        if (core.DistanceTo(p) < tolerance * 2)
+                            return true;
+                    return false;
+                }
+
+                case SplineEntity spline:
+                {
+                    var core = ToCore(point);
+                    foreach (var p in spline.Sample(8))
+                        if (core.DistanceTo(p) < tolerance * 2)
+                            return true;
+                    return false;
+                }
+
+                case BlockReferenceEntity blockRef:
+                {
+                    var core = ToCore(point);
+                    return core.DistanceTo(blockRef.InsertPoint) < 50 * blockRef.Scale + tolerance;
+                }
 
                 default:
                     return false;
@@ -255,6 +289,42 @@ namespace KengaCAD
             canvas.DrawLine(ToSk(dim.Center), ToSk(dim.Edge), paint);
             canvas.DrawLine(ToSk(dim.Edge), ToSk(dim.LabelPoint), paint);
             canvas.DrawText($"R{dim.Radius:F1}", (float)dim.LabelPoint.X, (float)(dim.LabelPoint.Y - 4), textPaint);
+        }
+
+        private static void DrawEllipse(EllipseEntity ellipse, SKCanvas canvas)
+        {
+            using var paint = StrokePaint(ellipse, ellipse.IsSelected ? 2f : 1f);
+            var points = ellipse.GetPoints(64);
+            if (points.Count < 2) return;
+            using var path = new SKPath();
+            path.MoveTo(ToSk(points[0]));
+            for (int i = 1; i < points.Count; i++)
+                path.LineTo(ToSk(points[i]));
+            path.Close();
+            canvas.DrawPath(path, paint);
+        }
+
+        private static void DrawSpline(SplineEntity spline, SKCanvas canvas)
+        {
+            using var paint = StrokePaint(spline, spline.IsSelected ? 2f : 1f);
+            var points = spline.Sample(16);
+            if (points.Count < 2) return;
+            using var path = new SKPath();
+            path.MoveTo(ToSk(points[0]));
+            for (int i = 1; i < points.Count; i++)
+                path.LineTo(ToSk(points[i]));
+            canvas.DrawPath(path, paint);
+        }
+
+        private static void DrawBlockReference(BlockReferenceEntity blockRef, SKCanvas canvas)
+        {
+            // Блок рисуется как крест в точке вставки (реальные сущности — после резолва)
+            using var paint = StrokePaint(blockRef, blockRef.IsSelected ? 2f : 1f);
+            double r = 10 * blockRef.Scale;
+            canvas.DrawLine(ToSk(new Point2D(blockRef.InsertPoint.X - r, blockRef.InsertPoint.Y)),
+                ToSk(new Point2D(blockRef.InsertPoint.X + r, blockRef.InsertPoint.Y)), paint);
+            canvas.DrawLine(ToSk(new Point2D(blockRef.InsertPoint.X, blockRef.InsertPoint.Y - r)),
+                ToSk(new Point2D(blockRef.InsertPoint.X, blockRef.InsertPoint.Y + r)), paint);
         }
     }
 }

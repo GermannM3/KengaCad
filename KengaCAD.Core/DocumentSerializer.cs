@@ -205,6 +205,24 @@ public static class DocumentSerializer
                 dto.X0 = dr.Center.X; dto.Y0 = dr.Center.Y; dto.Radius = dr.Radius;
                 dto.X1 = dr.LabelPoint.X; dto.Y1 = dr.LabelPoint.Y;
                 break;
+            case EllipseEntity el:
+                dto.Type = "ELLIPSE";
+                dto.X0 = el.Center.X; dto.Y0 = el.Center.Y;
+                dto.Radius = el.MajorRadius; dto.StartAngle = el.MinorRadius;
+                dto.TextHeight = el.RotationRad;
+                break;
+            case SplineEntity sp:
+                dto.Type = "SPLINE";
+                dto.Points = sp.ControlPoints.Select(p => new[] { p.X, p.Y }).ToList();
+                dto.IsClosed = sp.IsClosed;
+                dto.TextHeight = sp.Degree;
+                break;
+            case BlockReferenceEntity br:
+                dto.Type = "BLOCKREF";
+                dto.X0 = br.InsertPoint.X; dto.Y0 = br.InsertPoint.Y;
+                dto.Text = br.BlockName; dto.StartAngle = br.RotationRad;
+                dto.TextHeight = br.Scale;
+                break;
         }
         return dto;
     }
@@ -227,6 +245,13 @@ public static class DocumentSerializer
                 new Point2D(dto.Radius, dto.StartAngle), color, layer),
             "DIMRADIUS" => new DimRadiusEntity(new Point2D(dto.X0, dto.Y0), dto.Radius,
                 new Point2D(dto.X1, dto.Y1), color, layer),
+            "ELLIPSE" => new EllipseEntity(new Point2D(dto.X0, dto.Y0), dto.Radius, dto.StartAngle,
+                dto.TextHeight, color, layer),
+            "SPLINE" => new SplineEntity(
+                (dto.Points ?? new()).Select(p => new Point2D(p[0], p[1])).ToList(),
+                color, layer, dto.IsClosed, (int)dto.TextHeight),
+            "BLOCKREF" => new BlockReferenceEntity(dto.Text ?? "", new Point2D(dto.X0, dto.Y0),
+                dto.StartAngle, dto.TextHeight, color, layer),
             _ => null
         };
         if (entity == null) return null;

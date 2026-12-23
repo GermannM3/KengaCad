@@ -300,7 +300,7 @@ public class DocumentModelTests
     public void UnknownEntityTypeIsSkippedNotThrown()
     {
         var json = """
-        {"Version":"3.0.0","Name":"x","Entities":[{"Type":"SPLINE","Layer":"0","Color":"White"}],"Blocks":[]}
+        {"Version":"3.0.0","Name":"x","Entities":[{"Type":"UNKNOWN_ENTITY","Layer":"0","Color":"White"}],"Blocks":[]}
         """;
         var doc = DocumentSerializer.Deserialize(json);
         Assert.Empty(doc.Entities);

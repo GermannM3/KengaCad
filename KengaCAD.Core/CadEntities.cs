@@ -612,3 +612,40 @@ public class SplineEntity : CadEntity
             b0 * p0.Y + b1 * p1.Y + b2 * p2.Y + b3 * p3.Y);
     }
 }
+
+/// <summary>Вставленный блок: имя блока, точка вставки, поворот, масштаб.</summary>
+public class BlockReferenceEntity : CadEntity
+{
+    public string BlockName { get; set; }
+    public Point2D InsertPoint { get; set; }
+    public double RotationRad { get; set; }
+    public double Scale { get; set; } = 1.0;
+
+    public BlockReferenceEntity(string blockName, Point2D insertPoint,
+        double rotationRad = 0, double scale = 1.0, CadColor? color = null, string layer = "0")
+    {
+        BlockName = blockName;
+        InsertPoint = insertPoint;
+        RotationRad = rotationRad;
+        Scale = scale;
+        if (color.HasValue) Color = color.Value;
+        Layer = layer;
+    }
+
+    public override CadEntity CloneCore() =>
+        new BlockReferenceEntity(BlockName, InsertPoint, RotationRad, Scale, Color, Layer);
+
+    public override CadBounds GetBounds()
+    {
+        // Приблизительный габарит: квадрат вокруг точки вставки (реальный — после резолва блока)
+        double r = 50 * Scale; // условный радиус, уточняется при резолве
+        return new CadBounds(InsertPoint.X - r, InsertPoint.Y - r, InsertPoint.X + r, InsertPoint.Y + r);
+    }
+
+    public override bool HitTest(Point2D point, double tol)
+    {
+        double r = 50 * Scale;
+        return Math.Abs(point.X - InsertPoint.X) <= r + tol &&
+               Math.Abs(point.Y - InsertPoint.Y) <= r + tol;
+    }
+}
