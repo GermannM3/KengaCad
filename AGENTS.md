@@ -12,7 +12,7 @@ KengaCAD Professional — офлайн-платформа программиро
 
 - Репозиторий: https://github.com/GermannM3/KengaCad
 - Ветка по умолчанию: `main`
-- Текущая версия: **4.0.0** (см. `KengaCAD/KengaCAD.csproj`)
+- Текущая версия: **4.5.0** (см. `KengaCAD/KengaCAD.csproj`)
 
 ## 2. Структура решения (фактическая)
 

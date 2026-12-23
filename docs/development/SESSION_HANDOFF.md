@@ -1,6 +1,25 @@
 # Передача сессии
 
-## Последняя завершённая работа (Sprint 08 — полигональный B-Rep, 4.0.0)
+## Последняя завершённая работа (Sprint 08 — закрытие этапа 8, версия 4.5.0)
+
+Этап 8 (4.5.0, 3D/CAM/параметрика) **закрыт**:
+
+- Версия поднята: `KengaCAD.csproj` → **4.5.0** (Version/AssemblyVersion/
+  FileVersion/InformationalVersion), заголовок окна → «v4.5.0» (был v2.5.0).
+- Документация: `ROADMAP.md` (4.5.0 ✅, фокус → Sprint 09), `MASTER_ROADMAP.md`
+  (этапы 0–8 завершены), `CURRENT_STATE.md` (статусы 3D/CAM/сборок/параметрики,
+  728 тестов, разрывы), `FEATURE_MATRIX.md`, `KNOWN_ISSUES.md` (п. 2 — OCCT
+  отказ, п. 19 — сборки), `AGENTS.md` (версия, 626 тестов).
+- Итог этапа: параметрика 2D (Constraint/ConstraintSolver + 6 кнопок UI),
+  3D-срезы (MeshSlicer), CAM по слоям (LayerCamToolpath + кнопка «CAM слои»,
+  коррекция на радиус, even-odd), сборки (Assembly/AssemblySolver),
+  полигональный B-Rep (PolygonalBrep); OCCT — честный отказ.
+- Проверки: ядро **626/626**, UI **102/102**, 4 smoke exit=0, exe Responding=True.
+
+Следующий этап — 9 (5.0.0 Enterprise): плагины, SDK, Python API,
+корпоративная лицензия. См. `NEXT_TASK.md`.
+
+## Предыдущая завершённая работа (Sprint 08 — полигональный B-Rep, 4.0.0)
 
 Модуль **`PolygonalBrep`** (`KengaCAD.Core/PolygonalBrep.cs`, namespace `KengaCAD.Core`):
 

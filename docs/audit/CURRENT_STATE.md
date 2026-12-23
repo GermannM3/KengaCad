@@ -1,6 +1,6 @@
 # Аудит KengaCAD Professional 2.6.0 — исходное состояние
 
-Дата аудита: декабрь 2026 (обновлено в Sprint 07, версия 4.0.0). Основано на чтении кода репозитория
+Дата аудита: декабрь 2026 (обновлено в Sprint 08, версия 4.5.0). Основано на чтении кода репозитория
 (`main`), а не на README.
 
 Статусы: `VERIFIED` — есть тесты и они проходят; `IMPLEMENTED` — есть код,
@@ -22,9 +22,10 @@
 | Печать/PDF | `PARTIAL` | `PdfExporter.ExportDrawing` — растр 1200×800, не лист и не масштаб. |
 | DXF | `VERIFIED` | `NetDxfIO` (netDxf), round-trip тест `DxfRoundTripTests`; слои (цвет/видимость/заморозка/блокировка/linetype/толщина) round-trip через `ImportDocument`. |
 | DWG | `PARTIAL` | Только через внешний ODA File Converter (может отсутствовать); без него честный отказ (null + сообщение), тесты `ExternalCadConverterTests`. |
-| STEP/IGES | **`PARTIAL`** | Только через внешний FreeCAD → STL → **сетка**. B-Rep, топологии, CAD-сущностей нет. |
+| STEP/IGES | **`PARTIAL`** | Только через внешний FreeCAD → STL → **сетка**. Полигональный B-Rep (`PolygonalBrep`: вершины/рёбра/грани поверх mesh, `IsClosed`/`IsManifold`, `Volume`/`SurfaceArea`, `Merge`); solid B-Rep/OCCT нет — честный отказ. |
 | STL/OBJ/glTF | `VERIFIED` | Свои загрузчики, импорт как `WorkcellObject` (mesh). |
-| 3D-моделирование | `PARTIAL` | Профиль → выдавлено (Extrude), объекты ячейки — примитивы mesh. Нет B-Rep, булевых, параметрики. |
+| 3D-моделирование | `PARTIAL` | Профиль → выдавлено (Extrude), объекты ячейки — примитивы mesh. Полигональный B-Rep (`PolygonalBrep`), сборки (`Assembly`/`AssemblySolver`: Coincident/Distance/Parallel/Perpendicular). Нет solid B-Rep, булевых операций. |
+| 3D-обработка по модели (CAM) | `PARTIAL` | `MeshSlicer` (срезы, контуры, слои), `LayerCamToolpath` (подвод/врезание/обход/отвод), коррекция на радиус (`toolRadiusMm` → `ContourOffset`), внешние/внутренние контуры (even-odd). В UI — кнопка «CAM слои». Нет выбора направления обхода и диалога параметров. |
 | FK | `VERIFIED` | `RobotKinematics.FkFull`, `KinematicsFkTests`. |
 | IK | `VERIFIED` | `SolveIkPosition`, `SolveIkPositionWithRetries`, `SolveIkFull` (LM, DLS, мульти-старт), `IkRobustnessTests`. |
 | Reach / сингулярности | `VERIFIED` | `CheckReach`, `CheckSingularity`; `ReachAndSingularityTests`. |
@@ -35,8 +36,10 @@
 | Контурная обработка (CAM) | `VERIFIED` | `ContourToolpath`, `ContourOffset`, `WorkplaneToolpath`, `ContourReport`; 60+ тестов. |
 | Постпроцессоры | `PARTIAL` | 5 брендов (Yaskawa INFORM, KUKA KRL, ABB RAPID, Fanuc TP, UR Script) через Scriban-шаблоны + fallback. Зоны сглаживания — все бренды. Импорт точек: все 5 брендов (`ControllerProgramImporter`). MOVC/MOVS (круговые/сплайн-движения) — экспорт и импорт INFORM. |
 | Teach-пульт | `IMPLEMENTED` | `PendantState` (SERVO, E-Stop, MANUAL/PLAY, deadman, JOG %), JOG по осям и TCP; тесты ядра и UI. |
-| Симуляция | `VERIFIED` | Кадры по реальному времени (`MotionTimeline`, `ExecutionFrame.TimeMs`); `SimulationClock` с привязкой к Stopwatch; виртуальный ПЛК (`VirtualPlc`); конвейеры (`Conveyor`); датчики (`Sensor`); многороботность (`MultiRobotWorkcell`, `RobotCollisionChecker`). Интеграция в UI — следующий шаг. |
-| Производственная линия | `MISSING` | Конвейеров, датчиков, виртуального ПЛК нет (есть только объекты ячейки как меши). |
+| Симуляция | `VERIFIED` | Кадры по реальному времени (`MotionTimeline`, `ExecutionFrame.TimeMs`); `SimulationClock` с привязкой к Stopwatch; виртуальный ПЛК (`VirtualPlc`); конвейеры (`Conveyor`); датчики (`Sensor`); многороботность (`MultiRobotWorkcell`, `RobotCollisionChecker`). Интеграция в UI: IO→ПЛК, анимация конвейера, датчик S1→DI3, время симуляции. |
+| Производственная линия | `VERIFIED` | Конвейер анимируется в 3D (`InitConveyorSimulation`/`UpdateConveyorVisuals`), датчик S1 пишет DI3 в ПЛК (`UpdateSensorSignals`), IO-события дублируются в `VirtualPlc`. |
+| Параметрика 2D-эскизов | `VERIFIED` | `Constraint`/`ConstraintSolver` (включая Tangent: линия/окружность, две окружности), интеграция в `CadDocument`, 6 кнопок в ленте «Ограничения»; 20+ тестов. |
+| Сборки | `PARTIAL` | `Assembly`/`AssemblySolver`: компоненты с позицией/ориентацией, ограничения Coincident/Distance/Parallel/Perpendicular, проекционный решатель (9 тестов). В UI не подключено; закреплений и проверок коллизий компонентов нет. |
 | AI | `PARTIAL` | `OpenAiCompatClient`, `AiCadWindow`, шаблоны OpenSCAD; зависит от внешней модели. |
 | Плагины/SDK/Python API | `MISSING` | Нет. |
 | Кроссплатформенность | `PARTIAL` | Ядро — кроссплатформенное. Linux-клиент — только `_legacy` (Python) и staging-копии. |
@@ -45,21 +48,22 @@
 
 ## Ключевые числа
 
-- Тестов: **652** (`KengaCAD.Tests` 563 + `KengaCAD.Cad.Tests` 89), все зелёные.
+- Тестов: **728** (`KengaCAD.Tests` 626 + `KengaCAD.Cad.Tests` 102), все зелёные.
 - TODO/FIXME/NotImplementedException/Stub: **0** (по grep).
 - Версии: .NET 8 в проектах; SDK на машине — 10.0.301.
 
 ## Главные разрывы с целевой платформой
 
-1. Нет параметрики, сборок, ограничений эскиза.
-2. Нет импорта управляющих программ и валидации под контроллер.
-3. Нет производственной линии/виртуального ПЛК.
-4. Нет плагинов/SDK/Python API.
-5. STEP/IGES — через FreeCAD → сетка; нет собственного ядра (OCCT не подключён).
-6. `MainWindow` — ~5200 строк UI-адаптера; команды уже в ядре, но часть
+1. Нет плагинов/SDK/Python API и корпоративной лицензии (этап 9, 5.0.0).
+2. Нет solid B-Rep/OCCT (только полигональный B-Rep); STEP/IGES — через
+   FreeCAD → сетка.
+3. Сборки и CAM-параметры — в ядре, без диалогов настроек в UI (выбор
+   направления обхода, параметры слоёв, выбор модели).
+4. `MainWindow` — ~5400 строк UI-адаптера; команды уже в ядре, но часть
    обработчиков (блоки) всё ещё в окне.
-7. Нет панели свойств слоя и стиля (цвет/тип линии/толщина по слою).
-8. PEDIT — только JOIN; ARRAY — только прямоугольный.
+5. Нет панели свойств слоя и стиля (цвет/тип линии/толщина по слою).
+6. PEDIT — только JOIN; ARRAY — только прямоугольный.
+7. Нет Ellipse, Spline, Hatch, Block как сущности 2D-черчения.
 
 ## Что не проверено (честно)
 
