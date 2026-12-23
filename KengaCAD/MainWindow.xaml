@@ -117,6 +117,24 @@
                             <Button Style="{StaticResource RibbonButtonStyle}" 
                                     Click="RibbonCommand_Click" Tag="PEDIT" Content="Объединить"
                                     ToolTip="PEDIT - Собрать отрезки в одну полилинию (PE)"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}" 
+                                    Click="RibbonCommand_Click" Tag="CONSTRAINT_HORIZONTAL" Content="Горизонт"
+                                    ToolTip="Ограничение: линия горизонтальна"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}" 
+                                    Click="RibbonCommand_Click" Tag="CONSTRAINT_VERTICAL" Content="Вертик"
+                                    ToolTip="Ограничение: линия вертикальна"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}" 
+                                    Click="RibbonCommand_Click" Tag="CONSTRAINT_PARALLEL" Content="Паралл"
+                                    ToolTip="Ограничение: две линии параллельны (выберите 2 линии)"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}" 
+                                    Click="RibbonCommand_Click" Tag="CONSTRAINT_PERPENDICULAR" Content="Перпенд"
+                                    ToolTip="Ограничение: две линии перпендикулярны (выберите 2 линии)"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}" 
+                                    Click="RibbonCommand_Click" Tag="CONSTRAINT_EQUAL" Content="Равно"
+                                    ToolTip="Ограничение: две сущности равны (выберите 2 сущности)"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}" 
+                                    Click="RibbonCommand_Click" Tag="SOLVE_CONSTRAINTS" Content="Решить"
+                                    ToolTip="Запустить solver ограничений (выберите сущности с ограничениями)"/>
                         </StackPanel>
                     </Border>
                     

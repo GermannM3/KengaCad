@@ -1293,6 +1293,12 @@ namespace KengaCAD
             if (cmd == "INSERTBLOCK") { BeginInsertBlock(); return; }
             if (cmd == "TEXT" || cmd == "DIMLINEAR" || cmd == "DIMRADIUS") { SetCurrentCommand(cmd); return; }
             if (cmd == "ROTATE" || cmd == "SCALE" || cmd == "MIRROR" || cmd == "TRIM" || cmd == "EXTEND" || cmd == "FILLET" || cmd == "OFFSET" || cmd == "CHAMFER" || cmd == "STRETCH" || cmd == "ARRAY" || cmd == "PEDIT") { SetCurrentCommand(cmd); return; }
+            if (cmd == "CONSTRAINT_HORIZONTAL") { AddConstraintToSelected(ConstraintType.Horizontal); return; }
+            if (cmd == "CONSTRAINT_VERTICAL") { AddConstraintToSelected(ConstraintType.Vertical); return; }
+            if (cmd == "CONSTRAINT_PARALLEL") { AddConstraintToTwoSelected(ConstraintType.Parallel); return; }
+            if (cmd == "CONSTRAINT_PERPENDICULAR") { AddConstraintToTwoSelected(ConstraintType.Perpendicular); return; }
+            if (cmd == "CONSTRAINT_EQUAL") { AddConstraintToTwoSelected(ConstraintType.Equal); return; }
+            if (cmd == "SOLVE_CONSTRAINTS") { SolveConstraints(); return; }
             SetCurrentCommand(cmd);
         }
 
@@ -5178,4 +5184,14 @@ namespace KengaCAD
         /// <summary>Момент показа кадра от старта программы, мс (реальное время симуляции).</summary>
         public double TimeMs { get; set; }
     }
+}
+
+// ===================== ПАРАМЕТРИЧЕСКИЕ ОГРАНИЧЕНИЯ =====================
+
+/// <summary>
+/// Расширения MainWindow для работы с параметрическими ограничениями.
+/// </summary>
+public static class MainWindowConstraintExtensions
+{
+    // Методы будут добавлены в partial class MainWindow
 }
