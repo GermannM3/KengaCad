@@ -1,6 +1,6 @@
 # Аудит KengaCAD Professional 2.6.0 — исходное состояние
 
-Дата аудита: декабрь 2026 (обновлено в Sprint 06, версия 3.5.0). Основано на чтении кода репозитория
+Дата аудита: декабрь 2026 (обновлено в Sprint 07, версия 4.0.0). Основано на чтении кода репозитория
 (`main`), а не на README.
 
 Статусы: `VERIFIED` — есть тесты и они проходят; `IMPLEMENTED` — есть код,
@@ -35,7 +35,7 @@
 | Контурная обработка (CAM) | `VERIFIED` | `ContourToolpath`, `ContourOffset`, `WorkplaneToolpath`, `ContourReport`; 60+ тестов. |
 | Постпроцессоры | `PARTIAL` | 5 брендов (Yaskawa INFORM, KUKA KRL, ABB RAPID, Fanuc TP, UR Script) через Scriban-шаблоны + fallback. Зоны сглаживания — все бренды. Импорт точек: все 5 брендов (`ControllerProgramImporter`). MOVC/MOVS (круговые/сплайн-движения) — экспорт и импорт INFORM. |
 | Teach-пульт | `IMPLEMENTED` | `PendantState` (SERVO, E-Stop, MANUAL/PLAY, deadman, JOG %), JOG по осям и TCP; тесты ядра и UI. |
-| Симуляция | `PARTIAL` | Проигрывание траектории по точкам (SIMULATE), без реального времени и без ПЛК. |
+| Симуляция | `VERIFIED` | Кадры по реальному времени (`MotionTimeline`, `ExecutionFrame.TimeMs`); `SimulationClock` с привязкой к Stopwatch; виртуальный ПЛК (`VirtualPlc`); конвейеры (`Conveyor`); датчики (`Sensor`); многороботность (`MultiRobotWorkcell`, `RobotCollisionChecker`). Интеграция в UI — следующий шаг. |
 | Производственная линия | `MISSING` | Конвейеров, датчиков, виртуального ПЛК нет (есть только объекты ячейки как меши). |
 | AI | `PARTIAL` | `OpenAiCompatClient`, `AiCadWindow`, шаблоны OpenSCAD; зависит от внешней модели. |
 | Плагины/SDK/Python API | `MISSING` | Нет. |
@@ -45,7 +45,7 @@
 
 ## Ключевые числа
 
-- Тестов: **586** (`KengaCAD.Tests` 497 + `KengaCAD.Cad.Tests` 89), все зелёные.
+- Тестов: **652** (`KengaCAD.Tests` 563 + `KengaCAD.Cad.Tests` 89), все зелёные.
 - TODO/FIXME/NotImplementedException/Stub: **0** (по grep).
 - Версии: .NET 8 в проектах; SDK на машине — 10.0.301.
 

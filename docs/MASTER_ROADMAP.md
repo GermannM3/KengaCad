@@ -20,12 +20,11 @@ ROBOGUIDE/MotoSim, Fusion 360 — в офлайн-контуре без подк
 | 8 | 4.5.0 | 3D/CAM/параметрика | B-Rep или OCCT, 3D-обработка, сборки |
 | 9 | 5.0.0 | Enterprise | Плагины, SDK, Python API, корпоративная лицензия |
 
-**Статус:** этапы 0–6 завершены (версия 3.5.0, декабрь 2026). Этап 6 закрыт:
-MOVC/MOVS (экспорт/импорт INFORM, round-trip), зоны всех брендов (тесты
-`ProgramExporterBlendTests`), паспортные параметры эталонной GP-серии
-(GP7/GP25/GP50/GP180 — официальные даташиты Yaskawa; у KUKA/ABB/Fanuc скорости
-осей UNKNOWN, публичные даташиты не нормизируют их в °/с — см. `KNOWN_ISSUES` п.6).
-Следующий — этап 7 (4.0.0, симуляция); см. `docs/development/NEXT_TASK.md`.
+**Статус:** этапы 0–7 завершены (версия 4.0.0, декабрь 2026). Этап 7 закрыт:
+виртуальный ПЛК (`VirtualPlc`), конвейеры (`Conveyor`), датчики (`Sensor`),
+часы симуляции (`SimulationClock`), многороботность (`MultiRobotWorkcell`,
+`RobotCollisionChecker`). Интеграция в UI — следующий шаг. Следующий — этап 8
+(4.5.0, 3D/CAM/параметрика); см. `docs/development/NEXT_TASK.md`.
 
 ## Правила
 

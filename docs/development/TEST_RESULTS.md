@@ -1,10 +1,10 @@
 # Результаты тестов
 
-Дата: декабрь 2026 (Sprint 06, версия 3.5.0).
+Дата: декабрь 2026 (Sprint 07, версия 4.0.0).
 
 ## KengaCAD.Tests (net8.0, xUnit)
 
-**497 пройдено / 0 провалено** (`KengaCAD.Tests`) + **89 / 0** (`KengaCAD.Cad.Tests`).
+**563 пройдено / 0 провалено** (`KengaCAD.Tests`) + **89 / 0** (`KengaCAD.Cad.Tests`).
 
 Добавлено в Sprint 04: `LayerManagerTests.cs` (13), `OffsetTests.cs` (11),
 `ChamferTests.cs` (7), `StretchTests.cs` (7), `ArrayTests.cs` (9),
@@ -21,6 +21,11 @@ CHAMFER, STRETCH, ARRAY (числа из строки), PEDIT (JOIN, замкн�
 MOVS с теми же точками; `OldFormatJbi_MovcMovsParsed`), `JointLimitCycleTimeTests.cs`
 (+1: `RobotsJson_ParsesRepeatabilityAndMass`; `RobotsJson_ParsesAxisSpeeds`
 обновлён под официальные скорости GP25/GP7).
+
+Добавлено в Sprint 07: `VirtualPlcTests.cs` (10), `ConveyorTests.cs` (9),
+`SensorTests.cs` (10), `SimulationClockTests.cs` (12), `MultiRobotWorkcellTests.cs`
+(13), `RobotCollisionCheckerTests.cs` (12) — виртуальный ПЛК, конвейеры,
+датчики, часы симуляции, многороботность, AABB-коллизии.
 
 | Файл | Область |
 |---|---|

@@ -61,12 +61,12 @@
 | Зоны сглаживания | ✅ | CNT (Yaskawa/Fanuc), C_DIS (KUKA), zN/fine (ABB), r-радиус (UR); правило PathBlending |
 | MOVC / MOVS | ✅ | экспорт INFORM: 3-точечная дуга `MOVC`, сплайн `MOVS` (`TrajectoryPoint.ArcKind`); импорт `MoveC`/`MoveS` в `ControllerProgramImporter`; round-trip тесты |
 | Оценка цикла | ✅ | |
-| Симуляция | 🟡 | кадры по реальному времени (`MotionTimeline`, `ExecutionFrame.TimeMs`): WAIT = заданные мс, MoveL = профиль скорости/ускорения, MoveJ = паспортные скорости осей; темп 0.25×…4×; ПЛК/конвейер нет |
-| Производственная линия | ❌ | |
-| Виртуальный ПЛК | ❌ | |
-| ╨Ш╨╝╨┐╨╛╤А╤В ╨┐╤А╨╛╨│╤А╨░╨╝╨╝ ╨║╨╛╨╜╤В╤А╨╛╨╗╨╗╨╡╤А╨░ | тЬЕ | ╤В╨╛╤З╨║╨╕ + ╨╛╨┐╨╡╤А╨░╤Ж╨╕╨╕ (MoveJ/MoveL/IO/WAIT) + ╨╖╨╛╨╜╤Л ╨▓╤Б╨╡╤Е 5 ╨▒╤А╨╡╨╜╨┤╨╛╨▓ (`ControllerProgramImporter`, ╨║╨╜╨╛╨┐╨║╨░ ┬лPRGтЖТ┬╗); ╤Б╤В╨░╤А╤Л╨╣ ╤Д╨╛╤А╨╝╨░╤В .jbi тАФ ╤З╨╡╤А╨╡╨╖ `InformImporter` (fallback) |
+| Симуляция | ✅ | Кадры по реальному времени (`MotionTimeline`, `ExecutionFrame.TimeMs`); `SimulationClock` с привязкой к Stopwatch и ускорением; виртуальный ПЛК (`VirtualPlc`); конвейеры (`Conveyor`); датчики (`Sensor`) |
+| Производственная линия | 🟡 | Конвейеры и датчики готовы в ядре, не интегрированы в UI |
+| Виртуальный ПЛК | ✅ | `VirtualPlc`: дискретные входы-выходы, регистры |
+| Импорт программ контроллера | ✅ | Точки + операции (MoveJ/MoveL/IO/WAIT) + зоны всех 5 брендов (`ControllerProgramImporter`, кнопка «PRG→»); старый формат .jbi — через `InformImporter` (fallback) |
 | Калибровка инструмента (TCP) | 🟡 | 4-точечный метод по касаниям (`ToolCalibration`, кнопка «TCP⚙»); Z-калибровки и калибровки базы нет |
-| Многороботная симуляция | ❌ | |
+| Многороботная симуляция | ✅ | `MultiRobotWorkcell`: управление несколькими роботами; `RobotCollisionChecker`: AABB-коллизии между роботами |
 ## Итоговая оценка
 
 ## Итоговая оценка

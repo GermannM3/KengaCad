@@ -1,80 +1,78 @@
 # Передача сессии
 
-## Последняя завершённая работа (Sprint 06 — Робототехника, 3.5.0)
+## Последняя завершённая работа (Sprint 07 — Симуляция, 4.0.0)
 
 Коммиты:
-- `5bd6fec` — MOVC/MOVS (круговые и сплайн-движения в INFORM):
-  - `TrajectoryPoint.ArcKind` (`TrajectoryArcKind`: None/Circular/Spline);
-  - `PostprocessorEngine.BuildPointList` отдаёт шаблону поле `arc`
-    ("circular"/"spline"/"none");
-  - `config/templates/yaskawa_inform.sbn`: `MOVC`/`MOVS` для дуг, `MOVL`
-    иначе (Scriban 7: сравнение через `==`, не `eq`);
-  - `Postprocessors.FormatYaskawaMotion(..., arcKind)` — `MOVC`/`MOVS` без
-    зоны CNT (по DX100 у дуг `PL=`/`FINE=`);
-  - `InformImporter.MotionRegex` + `ControllerProgramImporter` (ParseYaskawa
-    и TryParseInform): `MOVC`→`MoveC`, `MOVS`→`MoveS`;
-  - тесты `ControllerProgramImporterTests`: `ArcRoundTrip_MovcMovsExportThenImport`
-    (экспорт→импорт→те же точки, зоны у дуг -1), `OldFormatJbi_MovcMovsParsed`.
-- `42f4c09` — паспортные параметры GP-серии:
-  - `RobotDefinition.RepeatabilityMm`/`MassKg` + парсинг `repeatability_mm`/
-    `mass_kg` в `RobotLibrary`;
-  - `robots.json`: GP7/GP25/GP50/GP180 — скорости осей °/с (S,L,U,R,B,T),
-    повторяемость ISO 9283, масса, `spec_source` (официальные даташиты
-    yaskawa.co.th); исправлены устаревшие скорости GP25 (было
-    `[210,210,265,420,700,0]` с перепутанными B/T → официальные
-    `[210,210,265,420,420,885]`);
-  - тесты `JointLimitCycleTimeTests`: `RobotsJson_ParsesAxisSpeeds` (обновлён
-    под официальные данные), `RobotsJson_ParsesRepeatabilityAndMass`.
-- Версия **3.5.0** (`KengaCAD.csproj`), документация обновлена.
+- `5cc90d7` — Виртуальный ПЛК, конвейеры, датчики:
+  - `VirtualPlc`: дискретные входы-выходы (`SetOutput`/`GetOutput`,
+    `SetInput`/`GetInput`) и регистры (`SetRegister`/`GetRegister`, 0..65535);
+  - `Conveyor`: движущаяся поверхность с объектами (`ConveyorItem`),
+    `Advance(deltaMs)` двигает объекты вдоль X, удаляет за концом;
+  - `Sensor`: проверка срабатывания по расстоянию (3D), `IsTriggeredBy`
+    для объектов конвейера и TCP робота;
+  - тесты: `VirtualPlcTests` (10), `ConveyorTests` (9), `SensorTests` (10).
+- `c93a9ea` — Часы симуляции:
+  - `SimulationClock`: привязка к реальному времени через `Stopwatch`,
+    `TimeScale` для ускорения/замедления, пауза/возобновление,
+    детерминированный режим `SetTimeMs` для тестов;
+  - тесты: `SimulationClockTests` (12).
+- `085cca7` — Многороботность:
+  - `RobotInstanceCore`: упрощённое представление робота для ядра (без WPF);
+  - `MultiRobotWorkcell`: управление несколькими роботами, проверка коллизий;
+  - `RobotCollisionChecker`: AABB-коллизии между роботами, `ComputeAabb`,
+    `HasCollision`, `CheckAllCollisions`;
+  - тесты: `MultiRobotWorkcellTests` (13), `RobotCollisionCheckerTests` (12).
+- Версия **4.0.0** (`KengaCAD.csproj`), документация обновлена.
 
-Проверки: ядро **497/497**, UI **89/89**, 4 smoke exit=0, build 0 ошибок,
+Проверки: ядро **563/563**, UI **89/89**, 4 smoke exit=0, build 0 ошибок,
 CI (7 джобов) success. exe запускался — Responding=True (после проверки
 остановлен).
 
-Честно: паспортные скорости осей KUKA/ABB/Fanuc — UNKNOWN (публичные даташиты
-не нормизируют их в °/с; сторонние агрегаторы расходятся). `HasJointSpeedLimits=false`
-→ оценка времени по пути TCP. См. `KNOWN_ISSUES` п.6.
+Честно: интеграция новых классов в MainWindow (UI) не сделана — классы готовы
+в ядре и протестированы, но не подключены к интерфейсу. Это следующий шаг.
 
 ## Что делать дальше
 
-Sprint 07 — этап 7 (4.0.0): симуляция (реальное время, ПЛК, конвейеры,
-датчики, многороботность). См. `NEXT_TASK.md`.
+Sprint 08 — этап 8 (4.5.0): 3D/CAM/параметрика. См. `NEXT_TASK.md`.
 
-## Предыдущая завершённая работа (Sprint 05 — Импорт/экспорт, 3.0.0)
+Или интеграция Sprint 07 в UI: подключить `VirtualPlc`/`Conveyor`/`Sensor`/
+`SimulationClock`/`MultiRobotWorkcell` к MainWindow.
 
-- `5c504df` — DXF-полировки: экспорт слоёв (`NetDxfIO.Export(..., LayerManager?)`),
-  `ImportDocument` со слоями, UI открытие/сохранение `.dxf` со слоями.
-- `5389c30` — импорт старого .jbi (`TryParseInform`), честные отказы DWG/STEP
-  (`ExternalCadConverterTests`).
-- Версия 3.0.0.
+## Предыдущая завершённая работа (Sprint 06 — Робототехника, 3.5.0)
+
+- `5bd6fec` — MOVC/MOVS: экспорт/импорт INFORM, round-trip тесты.
+- `42f4c09` — Паспортные параметры GP-серии (GP7/25/50/180).
+- Версия 3.5.0.
 
 ## Что на диске (проверено)
 
-- `KengaCAD.Core/`: `TrajectoryPoint.cs` (ArcKind), `Postprocessors.cs`,
-  `PostprocessorEngine.cs`, `ControllerProgramImporter.cs`, `InformImporter.cs`,
-  `RobotLibrary.cs` (RepeatabilityMm/MassKg), `PathBlending.cs`
-- `KengaCAD/config/robots.json` — GP7/GP25/GP50/GP180 с паспортными данными
-- `KengaCAD/config/templates/yaskawa_inform.sbn` — MOVC/MOVS
-- `KengaCAD.Tests/`: `ControllerProgramImporterTests.cs`, `JointLimitCycleTimeTests.cs`
-- `KengaCAD/KengaCAD.csproj` — 3.5.0
+- `KengaCAD.Core/`: `VirtualPlc.cs`, `Conveyor.cs`, `Sensor.cs`,
+  `SimulationClock.cs`, `MultiRobotWorkcell.cs`, `RobotCollisionChecker.cs`,
+  `RobotInstanceCore.cs`
+- `KengaCAD.Tests/`: `VirtualPlcTests.cs`, `ConveyorTests.cs`, `SensorTests.cs`,
+  `SimulationClockTests.cs`, `MultiRobotWorkcellTests.cs`,
+  `RobotCollisionCheckerTests.cs`
+- `KengaCAD/KengaCAD.csproj` — 4.0.0
 
 ## Проверки пройдены (заход 23.12.2026)
 
 - build `KengaCAD.slnx -c Release`: 0 ошибок
-- `KengaCAD.Tests`: **497/497**
+- `KengaCAD.Tests`: **563/563**
 - `KengaCAD.Cad.Tests`: **89/89**
 - 4 smoke (Yaskawa, Oem, Menu, Ux): exit=0
 - exe: `Responding=True`
 
 ## С чего продолжать
 
-- Sprint 07 — этап 7 (4.0.0): симуляция — реальное время, ПЛК, конвейеры,
-  датчики, многороботность.
-- Или RoboCAD-линия: автоповтор JOG, виртуальный ПЛК, MOVC в UI-редакторе
-  траекторий (сейчас MOVC/MOVS только в экспорте/импорте INFORM).
+- Sprint 08 — этап 8 (4.5.0): 3D/CAM/параметрика — B-Rep или OCCT,
+  3D-обработка, сборки.
+- Или интеграция Sprint 07 в UI: подключить ПЛК/конвейеры/датчики/часы
+  к MainWindow.
 
 ## Что НЕ сделано (честно)
 
+- Интеграция `VirtualPlc`/`Conveyor`/`Sensor`/`SimulationClock`/
+  `MultiRobotWorkcell` в MainWindow — классы готовы, но не подключены к UI.
 - Паспортные скорости осей KUKA/ABB/Fanuc — UNKNOWN (см. `KNOWN_ISSUES` п.6).
 - `DocumentTransaction` (мультишаговая транзакция) — роль играет `CompositeCommand`.
 - `INSERTBLOCK` остался обработчиком окна, а не командой ядра.
