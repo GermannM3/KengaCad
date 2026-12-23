@@ -53,24 +53,66 @@ public static class LayerCamToolpath
         var layers = MeshSlicer.LayerContours(mesh, zStart, zEnd, stepZ);
         foreach (var layer in layers)
         {
-            foreach (var contour in layer.Contours)
+            // Вложенность контуров внутри слоя (even-odd rule): чётное число
+            // вложений — внешний контур (граница детали), нечётное — отверстие.
+            // Смещение всегда в пустоту: внешний — наружу, отверстие — внутрь.
+            var contours = layer.Contours;
+            foreach (var contour in contours)
             {
                 if (contour.Points.Count < 2) continue;
-                AppendContour(result, contour, layer.Z, contourStepMm, safeZMm, toolRadiusMm);
+                bool outward = toolRadiusMm <= 1e-12 || IsOuterContour(contours, contour);
+                AppendContour(result, contour, layer.Z, contourStepMm, safeZMm,
+                    toolRadiusMm, outward);
             }
         }
 
         return result;
     }
 
-    /// <summary>Один контур: (коррекция на радиус) → подвод → врезание → обход → отвод.</summary>
+    /// <summary>
+    /// Внешний ли контур (чётное число вложений других контуров слоя).
+    /// Точка-представитель — первая точка контура; вложенность считается
+    /// ray-casting'ом (point-in-polygon).
+    /// </summary>
+    public static bool IsOuterContour(List<MeshSlicer.SliceContour> contours, MeshSlicer.SliceContour contour)
+    {
+        var probe = contour.Points[0];
+        int containing = 0;
+        foreach (var other in contours)
+        {
+            if (ReferenceEquals(other, contour)) continue;
+            if (other.Points.Count < 3) continue;
+            if (PointInContour(probe, other.Points)) containing++;
+        }
+        return containing % 2 == 0;
+    }
+
+    /// <summary>Point-in-polygon (ray casting): точка внутри замкнутого контура.</summary>
+    public static bool PointInContour(Point2D p, List<Point2D> contour)
+    {
+        bool inside = false;
+        int n = contour.Count;
+        for (int i = 0, j = n - 1; i < n; j = i++)
+        {
+            var pi = contour[i];
+            var pj = contour[j];
+            // Пересечение горизонтального луча из p с ребром pi→pj
+            if ((pi.Y > p.Y) != (pj.Y > p.Y) &&
+                p.X < (pj.X - pi.X) * (p.Y - pi.Y) / (pj.Y - pi.Y) + pi.X)
+                inside = !inside;
+        }
+        return inside;
+    }
+
+    /// <summary>Один контур: (коррекция на радиус в пустоту) → подвод → врезание → обход → отвод.</summary>
     private static void AppendContour(
         List<TrajectoryPoint> pts,
         MeshSlicer.SliceContour contour,
         double z,
         double stepMm,
         double safeZMm,
-        double toolRadiusMm)
+        double toolRadiusMm,
+        bool outward)
     {
         // Ориентация фрезы: сверху вниз (Z инструмента = -Z мира).
         const double rx = 180.0, ry = 0.0, rz = 0.0;
@@ -78,11 +120,13 @@ public static class LayerCamToolpath
         var c = contour.Points;
         if (toolRadiusMm > 1e-12)
         {
-            // Коррекция на радиус: смещаем контур наружу (для замкнутого —
-            // по знаку площади, для открытого — по правой нормали обхода).
+            // Коррекция на радиус в пустоту: внешний контур — наружу (+R),
+            // отверстие — внутрь (−R). ContourOffset определяет «наружу»
+            // по знаку площади, поэтому для отверстия берём отрицательный радиус.
             var flat = new List<TrajectoryPoint>(c.Count);
             foreach (var p in c) flat.Add(TrajectoryPoint.FromXyz(p.X, p.Y, z));
-            var shifted = ContourOffset.Offset(flat, toolRadiusMm, contour.IsClosed);
+            double radius = outward ? toolRadiusMm : -toolRadiusMm;
+            var shifted = ContourOffset.Offset(flat, radius, contour.IsClosed);
             c = shifted.Select(t => new Point2D(t.X, t.Y)).ToList();
         }
 

@@ -209,4 +209,86 @@ public class LayerCamToolpathTests
         }
         return len;
     }
+
+    /// <summary>Куб 0..s со сдвигом (dx,dy,dz) — для построения трубы.</summary>
+    private static MeshData CubeAt(double s, double dx, double dy, double dz)
+    {
+        var baseCube = Cube(s);
+        var shifted = new float[baseCube.Positions.Length];
+        for (int i = 0; i + 2 < baseCube.Positions.Length; i += 3)
+        {
+            shifted[i] = baseCube.Positions[i] + (float)dx;
+            shifted[i + 1] = baseCube.Positions[i + 1] + (float)dy;
+            shifted[i + 2] = baseCube.Positions[i + 2] + (float)dz;
+        }
+        return new MeshData
+        {
+            Positions = shifted,
+            Indices = baseCube.Indices
+        };
+    }
+
+    /// <summary>Труба: внешний куб 10 и внутренний куб 6 со сдвигом (2,2,2).</summary>
+    private static MeshData TubeMesh()
+    {
+        var outer = Cube(10);
+        var inner = CubeAt(6, 2, 2, 2);
+        return new MeshData
+        {
+            Positions = outer.Positions.Concat(inner.Positions).ToArray(),
+            Indices = outer.Indices.Concat(inner.Indices.Select(i => i + 8)).ToArray()
+        };
+    }
+
+    [Fact]
+    public void PointInContourDetectsInside()
+    {
+        var square = new List<Point2D>
+        {
+            new(0, 0), new(10, 0), new(10, 10), new(0, 10)
+        };
+
+        Assert.True(LayerCamToolpath.PointInContour(new Point2D(5, 5), square));
+        Assert.False(LayerCamToolpath.PointInContour(new Point2D(15, 5), square));
+        Assert.False(LayerCamToolpath.PointInContour(new Point2D(-1, -1), square));
+        Assert.False(LayerCamToolpath.PointInContour(new Point2D(5, 12), square));
+    }
+
+    [Fact]
+    public void IsOuterContourEvenOddRule()
+    {
+        // Два контура одного слоя: внешний (0,0)-(10,10) и внутренний (2,2)-(8,8).
+        var outer = new MeshSlicer.SliceContour { IsClosed = true };
+        outer.Points.AddRange(new[] { new Point2D(0, 0), new Point2D(10, 0), new Point2D(10, 10), new Point2D(0, 10) });
+        var inner = new MeshSlicer.SliceContour { IsClosed = true };
+        inner.Points.AddRange(new[] { new Point2D(2, 2), new Point2D(8, 2), new Point2D(8, 8), new Point2D(2, 8) });
+
+        var contours = new List<MeshSlicer.SliceContour> { outer, inner };
+
+        Assert.True(LayerCamToolpath.IsOuterContour(contours, outer));
+        Assert.False(LayerCamToolpath.IsOuterContour(contours, inner));
+    }
+
+    [Fact]
+    public void ToolRadiusOffsetsHoleInward()
+    {
+        // Труба: срез даёт внешний квадрат (0,0)-(10,10) и отверстие (2,2)-(8,8).
+        // Радиус 1 мм: отверстие смещается ВНУТРЬ (в пустоту) → (3,3)-(7,7).
+        var mesh = TubeMesh();
+
+        var withoutRadius = LayerCamToolpath.Build(mesh, 5, 5, 1, contourStepMm: 2, toolRadiusMm: 0);
+        var withRadius = LayerCamToolpath.Build(mesh, 5, 5, 1, contourStepMm: 2, toolRadiusMm: 1);
+
+        // Без радиуса все точки на границе квадратов (0/10 или 2/8).
+        Assert.All(withoutRadius, p =>
+        {
+            bool onBorder = new[] { 0.0, 10.0, 2.0, 8.0 }.Any(v => Math.Abs(p.X - v) < 1e-6)
+                || new[] { 0.0, 10.0, 2.0, 8.0 }.Any(v => Math.Abs(p.Y - v) < 1e-6);
+            Assert.True(onBorder, $"точка ({p.X:F3},{p.Y:F3}) не на границе");
+        });
+
+        // С радиусом есть точка строго внутри (2.5,7.5)×(2.5,7.5) — смещённое отверстие.
+        Assert.Contains(withRadius, p =>
+            p.X > 2.5 && p.X < 7.5 && p.Y > 2.5 && p.Y < 7.5);
+    }
 }
