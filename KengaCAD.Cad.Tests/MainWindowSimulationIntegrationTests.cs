@@ -218,4 +218,100 @@ public class MainWindowSimulationIntegrationTests
             finally { w.Close(); }
         });
     }
+
+    [Fact]
+    public void SensorTriggerWritesPlcInput()
+    {
+        Run(() =>
+        {
+            WpfTestApp.Ensure();
+            var w = new MainWindow();
+            try
+            {
+                var objects = Field(w, "_workcellObjects") as IList;
+                Assert.NotNull(objects);
+                // Конвейер: X=500, длина 2000 → EndX=1500; датчик S1 на X=1400
+                objects!.Add(WorkcellObject.CreateConveyor(500, -400));
+
+                Invoke(w, "InitConveyorSimulation");
+
+                var simConveyor = Field(w, "_simConveyor") as Conveyor;
+                var plc = Field(w, "_plc") as VirtualPlc;
+                Assert.NotNull(simConveyor);
+                Assert.NotNull(plc);
+
+                // Изначально датчик не сработал: детали далеко (X ≤ 100)
+                Assert.False(plc!.GetInput("DI3"));
+
+                // Деталь подъезжает к датчику
+                var item = simConveyor!.FindItem("Деталь 3");
+                Assert.NotNull(item);
+                item!.X = 1400;
+
+                Invoke(w, "UpdateSensorSignals");
+
+                // Передний фронт: DI3=1 в ПЛК
+                Assert.True(plc.GetInput("DI3"));
+                return 0;
+            }
+            finally { w.Close(); }
+        });
+    }
+
+    [Fact]
+    public void SensorReleaseClearsPlcInput()
+    {
+        Run(() =>
+        {
+            WpfTestApp.Ensure();
+            var w = new MainWindow();
+            try
+            {
+                var objects = Field(w, "_workcellObjects") as IList;
+                objects!.Add(WorkcellObject.CreateConveyor(500, -400));
+
+                Invoke(w, "InitConveyorSimulation");
+
+                var simConveyor = Field(w, "_simConveyor") as Conveyor;
+                var plc = Field(w, "_plc") as VirtualPlc;
+
+                var item = simConveyor!.FindItem("Деталь 3")!;
+
+                // Срабатывание
+                item.X = 1400;
+                Invoke(w, "UpdateSensorSignals");
+                Assert.True(plc!.GetInput("DI3"));
+
+                // Деталь уехала из зоны датчика
+                item.X = 100;
+                Invoke(w, "UpdateSensorSignals");
+
+                // Спад: DI3=0
+                Assert.False(plc.GetInput("DI3"));
+                return 0;
+            }
+            finally { w.Close(); }
+        });
+    }
+
+    [Fact]
+    public void SensorNotTriggeredWhenNoConveyor()
+    {
+        Run(() =>
+        {
+            WpfTestApp.Ensure();
+            var w = new MainWindow();
+            try
+            {
+                // Без конвейера в ячейке UpdateSensorSignals не падает
+                Invoke(w, "UpdateSensorSignals");
+
+                var sensors = Field(w, "_simSensors") as IList;
+                Assert.NotNull(sensors);
+                Assert.Equal(0, sensors!.Count);
+                return 0;
+            }
+            finally { w.Close(); }
+        });
+    }
 }

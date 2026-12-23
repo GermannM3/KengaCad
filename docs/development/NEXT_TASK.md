@@ -11,8 +11,9 @@
   (`MainWindow.Constraints.cs`).
 - Симуляция Sprint 07 подключена к UI: IO-события дублируются в `VirtualPlc`
   (кнопка «ПЛК» показывает состояние), конвейер ячейки анимируется
-  (`InitConveyorSimulation`/`UpdateConveyorVisuals`), показывается время
-  симуляции (`SimTimeText`). 7 UI-тестов.
+  (`InitConveyorSimulation`/`UpdateConveyorVisuals`), датчик S1 на конвейере
+  пишет DI3 в ПЛК (`UpdateSensorSignals`), показывается время симуляции
+  (`SimTimeText`). 10 UI-тестов интеграции.
 - 3D-графика сейчас: `SkiaSharp` для 2D, `MeshGeometryHelper` для 3D-мешей,
   `ObjLoader`/`StlLoader`/`GltfLoader` для загрузки моделей.
 - `docs/MASTER_ROADMAP.md`, этап 8: «B-Rep или OCCT, 3D-обработка, сборки».
@@ -24,9 +25,8 @@
 2. **3D-обработка по модели**: фрезеровка/сверление по 3D-модели (контур по
    поверхности, карманы, отверстия).
 3. **Сборки**: сборка из компонентов, ограничения взаимного расположения.
-4. **Доконнект симуляции**: Sensor → сигнал ПЛК (датчик на конвейере),
-   `SimulationClock` вместо внутренних часов, `MultiRobotWorkcell` (колизии
-   нескольких роботов в сцене).
+4. **Доконнект симуляции**: `SimulationClock` вместо внутренних часов,
+   `MultiRobotWorkcell` (колизии нескольких роботов в сцене).
 5. **Тесты**: на каждый подпункт — ядро (`KengaCAD.Tests`) или UI
    (`KengaCAD.Cad.Tests`, STA-поток).
 6. **Документация**: версия 4.5.0, `SESSION_HANDOFF`, `CURRENT_SPRINT`,

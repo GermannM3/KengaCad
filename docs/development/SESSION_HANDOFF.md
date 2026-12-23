@@ -1,6 +1,35 @@
 # Передача сессии
 
-## Последняя завершённая работа (Sprint 08 — Tangent-ограничение, 4.0.0)
+## Последняя завершённая работа (Sprint 08 — Sensor → ПЛК, 4.0.0)
+
+Датчик производственной линии подключён к симуляции:
+
+- **`_simSensors`** (List<Sensor>) и **`_simSensorStates`** (Dictionary<Sensor, bool>) —
+  поля MainWindow. При старте симуляции `InitConveyorSimulation` создаёт
+  датчик `S1` в конце конвейера: `X = EndX − 100`, `Y = CenterY`,
+  `Z = Z`, `RangeMm = 100`.
+- **`UpdateSensorSignals()`** — вызывается из `SimTimer_Tick` после
+  `Advance` конвейера. Для каждого датчика проверяет объекты конвейера
+  (`Sensor.IsTriggeredBy`). Передний фронт (было false → стало true):
+  `ApplyIoEvent("IO DI3=1")` + запись в лог `Датчик S1: Деталь N — сигнал DI3=1`.
+  Спад (было true → стало false): `IO DI3=0` + `деталь уехала — сигнал DI3=0`.
+  Состояние датчика хранится в `_simSensorStates`.
+- **Очистка**: `CleanupConveyorVisuals` (вызывается из `StopSimulation`,
+  `ResetSimulation`, `InitConveyorSimulation`) очищает `_simSensors`
+  и `_simSensorStates`.
+- **3 новых UI-теста** (`MainWindowSimulationIntegrationTests.cs`, итого 10):
+  SensorTriggerWritesPlcInput (деталь в зоне → DI3=1),
+  SensorReleaseClearsPlcInput (деталь уехала → DI3=0),
+  SensorNotTriggeredWhenNoConveyor (без конвейера не падает).
+
+Проверки: ядро **583/583**, UI **99/99** (89 + 7 + 3), 4 smoke exit=0,
+build 0 ошибок. exe — Responding=True.
+
+Честно: датчик один и привязан к DI3; номера каналов и геометрия датчика
+захардкожены в `InitConveyorSimulation`. Динамического добавления датчиков
+из UI нет.
+
+## Предыдущая завершённая работа (Sprint 08 — Tangent-ограничение, 4.0.0)
 
 `ApplyTangent` в `ConstraintSolver.cs` реализован (был заглушкой, возвращал 0):
 
@@ -104,7 +133,7 @@ build 0 ошибок. exe запускался — Responding=True (после �
 
 - build `KengaCAD.slnx -c Release`: 0 ошибок
 - `KengaCAD.Tests`: **583/583**
-- `KengaCAD.Cad.Tests`: **96/96**
+- `KengaCAD.Cad.Tests`: **99/99**
 - 4 smoke (Yaskawa, Oem, Menu, Ux): exit=0
 - exe: `Responding=True`
 
@@ -112,13 +141,15 @@ build 0 ошибок. exe запускался — Responding=True (после �
 
 - Sprint 08 продолжение — 3D/CAM: B-Rep или OCCT, 3D-обработка по модели.
 - Или сборки: из компонентов, ограничения взаимного расположения.
-- Или доконнект симуляции: Sensor → ПЛК, SimulationClock, MultiRobotWorkcell.
+- Или доконнект симуляции: SimulationClock, MultiRobotWorkcell (колизии
+  нескольких роботов в сцене).
 
 ## Что НЕ сделано (честно)
 
 - Tangent-кнопки в UI нет — ограничение работает через `Constraint` API.
 - Внутреннее касание окружностей (|r1−r2|) не отделено от внешнего.
-- Sensor в UI не подключён (нужна логика «датчик на конвейере → сигнал ПЛК»).
+- Датчик один (S1 → DI3), геометрия и канал захардкожены; динамического
+  добавления датчиков из UI нет.
 - SimulationClock в UI не подключён отдельно (время дублируется внутренними
   часами `_simElapsedMs`).
 - MultiRobotWorkcell в UI не подключён (колизии нескольких роботов).

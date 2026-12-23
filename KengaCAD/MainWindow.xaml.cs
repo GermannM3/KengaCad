@@ -158,6 +158,11 @@ namespace KengaCAD
         private Conveyor? _simConveyor;
         private readonly Dictionary<string, ModelVisual3D> _conveyorItemVisuals = new();
 
+        /// <summary>Датчики производственной линии: срабатывают на объектах конвейера
+        /// и пишут сигнал в виртуальный ПЛК (вход DI3).</summary>
+        private readonly List<Sensor> _simSensors = new();
+        private readonly Dictionary<Sensor, bool> _simSensorStates = new();
+
         /// <summary>2D: Y вниз (Skia). 3D: Z вверх, для робота инвертируем Y оси CAD.</summary>
         private static Point3D CadToScene3D(double cadX, double cadY, double z = 0)
             => new(cadX, -cadY, z);
@@ -3684,6 +3689,57 @@ namespace KengaCAD
                 item.X = _simConveyor.StartX + i * 300; // Размещаем с шагом 300 мм
                 AddConveyorItemVisual(item);
             }
+
+            // Датчик в конце конвейера: деталь подъезжает — сигнал в ПЛК (DI3)
+            _simSensors.Add(new Sensor
+            {
+                Name = "S1",
+                X = _simConveyor.EndX - 100,
+                Y = _simConveyor.CenterY,
+                Z = _simConveyor.Z,
+                RangeMm = 100.0
+            });
+            foreach (var s in _simSensors)
+                _simSensorStates[s] = false;
+        }
+
+        /// <summary>
+        /// Проверить датчики по объектам конвейера и передать сигнал в ПЛК.
+        /// Передний фронт (датчик сработал) — DI3=1, спад (деталь уехала) — DI3=0.
+        /// </summary>
+        private void UpdateSensorSignals()
+        {
+            if (_simConveyor == null || _simSensors.Count == 0) return;
+
+            foreach (var sensor in _simSensors)
+            {
+                bool wasTriggered = _simSensorStates.GetValueOrDefault(sensor);
+
+                bool triggered = false;
+                string? itemName = null;
+                foreach (var item in _simConveyor.Items)
+                {
+                    if (sensor.IsTriggeredBy(item))
+                    {
+                        triggered = true;
+                        itemName = item.Name;
+                        break;
+                    }
+                }
+
+                if (triggered && !wasTriggered)
+                {
+                    ApplyIoEvent("IO DI3=1");
+                    AppendOutput($"Датчик {sensor.Name}: {itemName} — сигнал DI3=1");
+                }
+                else if (!triggered && wasTriggered)
+                {
+                    ApplyIoEvent("IO DI3=0");
+                    AppendOutput($"Датчик {sensor.Name}: деталь уехала — сигнал DI3=0");
+                }
+
+                _simSensorStates[sensor] = triggered;
+            }
         }
 
         /// <summary>Добавить 3D-визуал для объекта конвейера.</summary>
@@ -3962,12 +4018,14 @@ namespace KengaCAD
             AppendOutput(StatusText.Text);
         }
 
-        /// <summary>Удалить 3D-визуалы объектов конвейера из сцены.</summary>
+        /// <summary>Удалить 3D-визуалы объектов конвейера из сцены и сбросить датчики.</summary>
         private void CleanupConveyorVisuals()
         {
             foreach (var visual in _conveyorItemVisuals.Values)
                 WorkcellModel3D.Children.Remove(visual);
             _conveyorItemVisuals.Clear();
+            _simSensors.Clear();
+            _simSensorStates.Clear();
         }
 
         private void SimTimer_Tick(object? sender, EventArgs e)
@@ -4002,6 +4060,8 @@ namespace KengaCAD
             {
                 _simConveyor.Advance(deltaMs * _simSpeedFactor);
                 UpdateConveyorVisuals();
+                // Датчики линии: срабатывание на объектах → сигнал в ПЛК
+                UpdateSensorSignals();
             }
 
             int last = _execFrames.Count - 1;
