@@ -1,78 +1,72 @@
 # Передача сессии
 
-## Последняя завершённая работа (Sprint 07 — Симуляция, 4.0.0)
+## Последняя завершённая работа (Sprint 08 — Параметрика 2D-эскизов, 4.0.0)
 
 Коммиты:
-- `5cc90d7` — Виртуальный ПЛК, конвейеры, датчики:
-  - `VirtualPlc`: дискретные входы-выходы (`SetOutput`/`GetOutput`,
-    `SetInput`/`GetInput`) и регистры (`SetRegister`/`GetRegister`, 0..65535);
-  - `Conveyor`: движущаяся поверхность с объектами (`ConveyorItem`),
-    `Advance(deltaMs)` двигает объекты вдоль X, удаляет за концом;
-  - `Sensor`: проверка срабатывания по расстоянию (3D), `IsTriggeredBy`
-    для объектов конвейера и TCP робота;
-  - тесты: `VirtualPlcTests` (10), `ConveyorTests` (9), `SensorTests` (10).
-- `c93a9ea` — Часы симуляции:
-  - `SimulationClock`: привязка к реальному времени через `Stopwatch`,
-    `TimeScale` для ускорения/замедления, пауза/возобновление,
-    детерминированный режим `SetTimeMs` для тестов;
-  - тесты: `SimulationClockTests` (12).
-- `085cca7` — Многороботность:
-  - `RobotInstanceCore`: упрощённое представление робота для ядра (без WPF);
-  - `MultiRobotWorkcell`: управление несколькими роботами, проверка коллизий;
-  - `RobotCollisionChecker`: AABB-коллизии между роботами, `ComputeAabb`,
-    `HasCollision`, `CheckAllCollisions`;
-  - тесты: `MultiRobotWorkcellTests` (13), `RobotCollisionCheckerTests` (12).
+- `da3e896` — Параметрические ограничения:
+  - `Constraint.cs`: `ConstraintType` enum (Coincident, Parallel, Perpendicular,
+    Horizontal, Vertical, Distance, Angle, Radius, Equal, Tangent), `Constraint`
+    класс с Id, Type, Entity1Id, Entity2Id, Point1Index, Point2Index, Value,
+    IsEnabled; `ConstraintCollection` для управления ограничениями;
+  - `ConstraintSolver.cs`: итеративный solver (проекторный метод, максимум 100
+    итераций, допуск 1e-6), поддерживает все типы ограничений кроме Tangent
+    (заглушка);
+  - `CadDocument`: интегрирован `ConstraintCollection` property, `Clear()`
+    очищает ограничения;
+  - тесты: `ConstraintSolverTests.cs` (15) — Horizontal, Vertical, Parallel,
+    Perpendicular, Distance, Radius, Equal (линии и окружности), Coincident,
+    Angle, отключение ограничений, удаление, очистка документа.
 - Версия **4.0.0** (`KengaCAD.csproj`), документация обновлена.
 
-Проверки: ядро **563/563**, UI **89/89**, 4 smoke exit=0, build 0 ошибок,
+Проверки: ядро **578/578**, UI **89/89**, 4 smoke exit=0, build 0 ошибок,
 CI (7 джобов) success. exe запускался — Responding=True (после проверки
 остановлен).
 
-Честно: интеграция новых классов в MainWindow (UI) не сделана — классы готовы
-в ядре и протестированы, но не подключены к интерфейсу. Это следующий шаг.
+Честно: Tangent не реализован (заглушка возвращает 0). Solver итеративный,
+сходится для простых эскизов, но не garantирует сходимость для сложных
+переопределённых систем. Интеграция в UI не сделана — классы готовы в ядре.
 
 ## Что делать дальше
 
-Sprint 08 — этап 8 (4.5.0): 3D/CAM/параметрика. См. `NEXT_TASK.md`.
+Sprint 08 продолжение: 3D/CAM (B-Rep или OCCT, 3D-обработка), сборки.
+Или интеграция параметрики в UI (кнопки добавления ограничений, панель
+свойств, визуализация).
 
-Или интеграция Sprint 07 в UI: подключить `VirtualPlc`/`Conveyor`/`Sensor`/
-`SimulationClock`/`MultiRobotWorkcell` к MainWindow.
+## Предыдущая завершённая работа (Sprint 07 — Симуляция, 4.0.0)
 
-## Предыдущая завершённая работа (Sprint 06 — Робототехника, 3.5.0)
-
-- `5bd6fec` — MOVC/MOVS: экспорт/импорт INFORM, round-trip тесты.
-- `42f4c09` — Паспортные параметры GP-серии (GP7/25/50/180).
-- Версия 3.5.0.
+- `5cc90d7` — Виртуальный ПЛК, конвейеры, датчики.
+- `c93a9ea` — Часы симуляции.
+- `085cca7` — Многороботность.
+- Версия 4.0.0.
 
 ## Что на диске (проверено)
 
-- `KengaCAD.Core/`: `VirtualPlc.cs`, `Conveyor.cs`, `Sensor.cs`,
-  `SimulationClock.cs`, `MultiRobotWorkcell.cs`, `RobotCollisionChecker.cs`,
-  `RobotInstanceCore.cs`
-- `KengaCAD.Tests/`: `VirtualPlcTests.cs`, `ConveyorTests.cs`, `SensorTests.cs`,
-  `SimulationClockTests.cs`, `MultiRobotWorkcellTests.cs`,
-  `RobotCollisionCheckerTests.cs`
+- `KengaCAD.Core/`: `Constraint.cs`, `ConstraintSolver.cs`, `CadDocument.cs`
+  (с ConstraintCollection)
+- `KengaCAD.Tests/`: `ConstraintSolverTests.cs` (15)
 - `KengaCAD/KengaCAD.csproj` — 4.0.0
 
 ## Проверки пройдены (заход 23.12.2026)
 
 - build `KengaCAD.slnx -c Release`: 0 ошибок
-- `KengaCAD.Tests`: **563/563**
+- `KengaCAD.Tests`: **578/578**
 - `KengaCAD.Cad.Tests`: **89/89**
 - 4 smoke (Yaskawa, Oem, Menu, Ux): exit=0
 - exe: `Responding=True`
 
 ## С чего продолжать
 
-- Sprint 08 — этап 8 (4.5.0): 3D/CAM/параметрика — B-Rep или OCCT,
-  3D-обработка, сборки.
-- Или интеграция Sprint 07 в UI: подключить ПЛК/конвейеры/датчики/часы
-  к MainWindow.
+- Sprint 08 продолжение — 3D/CAM/параметрика: B-Rep или OCCT, 3D-обработка,
+  сборки.
+- Или интеграция параметрики в UI: кнопки добавления ограничений, панель
+  свойств, визуализация ограничений на холсте.
 
 ## Что НЕ сделано (честно)
 
-- Интеграция `VirtualPlc`/`Conveyor`/`Sensor`/`SimulationClock`/
-  `MultiRobotWorkcell` в MainWindow — классы готовы, но не подключены к UI.
+- Tangent ограничение — заглушка (возвращает 0).
+- Интеграция параметрики в UI — классы готовы, но не подключены к интерфейсу.
+- Интеграция Sprint 07 (VirtualPlc/Conveyor/Sensor/SimulationClock/
+  MultiRobotWorkcell) в UI — классы готовы, но не подключены.
 - Паспортные скорости осей KUKA/ABB/Fanuc — UNKNOWN (см. `KNOWN_ISSUES` п.6).
 - `DocumentTransaction` (мультишаговая транзакция) — роль играет `CompositeCommand`.
 - `INSERTBLOCK` остался обработчиком окна, а не командой ядра.

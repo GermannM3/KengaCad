@@ -1,10 +1,10 @@
 # Результаты тестов
 
-Дата: декабрь 2026 (Sprint 07, версия 4.0.0).
+Дата: декабрь 2026 (Sprint 08, версия 4.0.0).
 
 ## KengaCAD.Tests (net8.0, xUnit)
 
-**563 пройдено / 0 провалено** (`KengaCAD.Tests`) + **89 / 0** (`KengaCAD.Cad.Tests`).
+**578 пройдено / 0 провалено** (`KengaCAD.Tests`) + **89 / 0** (`KengaCAD.Cad.Tests`).
 
 Добавлено в Sprint 04: `LayerManagerTests.cs` (13), `OffsetTests.cs` (11),
 `ChamferTests.cs` (7), `StretchTests.cs` (7), `ArrayTests.cs` (9),
@@ -26,6 +26,11 @@ MOVS с теми же точками; `OldFormatJbi_MovcMovsParsed`), `JointLimi
 `SensorTests.cs` (10), `SimulationClockTests.cs` (12), `MultiRobotWorkcellTests.cs`
 (13), `RobotCollisionCheckerTests.cs` (12) — виртуальный ПЛК, конвейеры,
 датчики, часы симуляции, многороботность, AABB-коллизии.
+
+Добавлено в Sprint 08: `ConstraintSolverTests.cs` (15) — параметрические
+ограничения 2D-эскизов: Horizontal, Vertical, Parallel, Perpendicular,
+Distance, Radius, Equal, Coincident, Angle, отключение ограничений,
+удаление ограничений, очистка документа.
 
 | Файл | Область |
 |---|---|
