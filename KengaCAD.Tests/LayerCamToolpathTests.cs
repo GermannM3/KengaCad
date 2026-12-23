@@ -146,4 +146,67 @@ public class LayerCamToolpathTests
 
         Assert.NotEmpty(pts);
     }
+
+    [Fact]
+    public void ToolRadiusOffsetsContourOutward()
+    {
+        // Куб 0..10, радиус фрезы 2 мм: все точки траектории должны лежать
+        // снаружи квадрата [0,10]×[0,10] (на расстоянии радиуса от контура).
+        var pts = LayerCamToolpath.Build(Cube(), 5, 5, 1, contourStepMm: 2, safeZMm: 10, toolRadiusMm: 2);
+
+        Assert.NotEmpty(pts);
+        Assert.All(pts, p =>
+        {
+            bool outside = p.X < -1e-6 || p.X > 10 + 1e-6 || p.Y < -1e-6 || p.Y > 10 + 1e-6;
+            Assert.True(outside, $"точка ({p.X:F3},{p.Y:F3}) внутри контура при радиусе 2 мм");
+        });
+    }
+
+    [Fact]
+    public void ZeroToolRadiusKeepsContourOnBorder()
+    {
+        var pts = LayerCamToolpath.Build(Cube(), 5, 5, 1, contourStepMm: 2, safeZMm: 10, toolRadiusMm: 0);
+
+        Assert.NotEmpty(pts);
+        Assert.All(pts, p =>
+        {
+            bool onBorder = Math.Abs(p.X) < 1e-6 || Math.Abs(p.X - 10) < 1e-6
+                || Math.Abs(p.Y) < 1e-6 || Math.Abs(p.Y - 10) < 1e-6;
+            Assert.True(onBorder, $"точка ({p.X:F3},{p.Y:F3}) не на границе куба");
+        });
+    }
+
+    [Fact]
+    public void ToolRadiusIncreasesContourLength()
+    {
+        var plain = LayerCamToolpath.Build(Cube(), 5, 5, 1, contourStepMm: 2);
+        var offset = LayerCamToolpath.Build(Cube(), 5, 5, 1, contourStepMm: 2, toolRadiusMm: 2);
+
+        // Периметр обхода с коррекцией больше: квадрат 14×14 против 10×10.
+        double plainLen = PathLength(plain);
+        double offsetLen = PathLength(offset);
+        Assert.True(offsetLen > plainLen, $"длина с коррекцией {offsetLen:F1} должна быть больше {plainLen:F1}");
+    }
+
+    [Fact]
+    public void NegativeToolRadiusTreatedAsZero()
+    {
+        var neg = LayerCamToolpath.Build(Cube(), 5, 5, 1, contourStepMm: 2, toolRadiusMm: -3);
+        var zero = LayerCamToolpath.Build(Cube(), 5, 5, 1, contourStepMm: 2, toolRadiusMm: 0);
+
+        Assert.Equal(zero.Count, neg.Count);
+    }
+
+    private static double PathLength(List<TrajectoryPoint> pts)
+    {
+        double len = 0;
+        for (int i = 0; i + 1 < pts.Count; i++)
+        {
+            double dx = pts[i + 1].X - pts[i].X;
+            double dy = pts[i + 1].Y - pts[i].Y;
+            double dz = pts[i + 1].Z - pts[i].Z;
+            len += Math.Sqrt(dx * dx + dy * dy + dz * dz);
+        }
+        return len;
+    }
 }

@@ -1,6 +1,27 @@
 # Передача сессии
 
-## Последняя завершённая работа (Sprint 08 — CAM-траектория по 3D-срезам, 4.0.0)
+## Последняя завершённая работа (Sprint 08 — коррекция CAM на радиус фрезы, 4.0.0)
+
+`LayerCamToolpath.Build` получил параметр `toolRadiusMm`:
+
+- При `toolRadiusMm > 0` контур слоя смещается **наружу** на радиус через
+  существующий `ContourOffset.Offset` (miter-стыки, авто-направление «наружу»
+  по знаку площади) — траектория центра фрезы идёт снаружи контура модели,
+  чтобы фреза радиуса R резала по контуру.
+- Замечание: `ContourOffset` уже был в ядре (namespace `KengaCAD`, тесты
+  `ContourOffsetTests.cs`) — не дублирован, переиспользован.
+- **4 новых теста ядра** (итого 14 в `LayerCamToolpathTests.cs`):
+  ToolRadiusOffsetsContourOutward (все точки вне куба при R=2),
+  ZeroToolRadiusKeepsContourOnBorder, ToolRadiusIncreasesContourLength
+  (периметр 56 против 40), NegativeToolRadiusTreatedAsZero.
+
+Честно: нет выбора направления обхода (попутное/встречное) и нет различения
+внешних/внутренних контуров (смещение всегда наружу). В UI не подключено.
+
+Проверки: ядро **607/607**, UI **99/99**, 4 smoke exit=0, build 0 ошибок.
+exe — Responding=True.
+
+## Предыдущая завершённая работа (Sprint 08 — CAM-траектория по 3D-срезам, 4.0.0)
 
 Траектория фрезы по слоям среза модели (`KengaCAD.Core/LayerCamToolpath.cs`):
 
