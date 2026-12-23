@@ -160,6 +160,9 @@ public class CadDocument
 
     public List<CadBlockDefinition> Blocks { get; } = new();
 
+    /// <summary>Листы (Layouts): формат бумаги, масштаб, штамп.</summary>
+    public List<Sheet> Sheets { get; } = new();
+
     /// <summary>Слои документа: видимость, заморозка, блокировка, стиль.</summary>
     public LayerManager Layers { get; } = new();
 
@@ -183,3 +186,39 @@ public class CadDocument
         IsDirty = true;
     }
 }
+
+/// <summary>Лист (Layout): формат бумаги, масштаб, рамка, штамп.</summary>
+public class Sheet
+{
+    public string Name { get; set; } = "Лист 1";
+    public SheetFormat Format { get; set; } = SheetFormat.A3;
+    public double Scale { get; set; } = 1.0;
+    public bool ShowFrame { get; set; } = true;
+    public bool ShowTitleBlock { get; set; } = true;
+    public string Title { get; set; } = "";
+    public string Author { get; set; } = "";
+    public string Number { get; set; } = "";
+
+    /// <summary>Ширина бумаги в мм (для масштаба печати).</summary>
+    public double WidthMm => Format switch
+    {
+        SheetFormat.A4 => 297,
+        SheetFormat.A3 => 420,
+        SheetFormat.A2 => 594,
+        SheetFormat.A1 => 841,
+        SheetFormat.A0 => 1189,
+        _ => 420
+    };
+
+    public double HeightMm => Format switch
+    {
+        SheetFormat.A4 => 210,
+        SheetFormat.A3 => 297,
+        SheetFormat.A2 => 420,
+        SheetFormat.A1 => 594,
+        SheetFormat.A0 => 841,
+        _ => 297
+    };
+}
+
+public enum SheetFormat { A4, A3, A2, A1, A0 }

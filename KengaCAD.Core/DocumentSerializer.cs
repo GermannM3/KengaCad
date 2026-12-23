@@ -64,6 +64,19 @@ public class CadDocumentDto
     public List<CadBlockDto> Blocks { get; set; } = new();
     public List<CadLayerDto> Layers { get; set; } = new();
     public string CurrentLayer { get; set; } = "0";
+    public List<SheetDto>? Sheets { get; set; }
+}
+
+public class SheetDto
+{
+    public string Name { get; set; } = "";
+    public string Format { get; set; } = "A3";
+    public double Scale { get; set; } = 1.0;
+    public bool ShowFrame { get; set; } = true;
+    public bool ShowTitleBlock { get; set; } = true;
+    public string Title { get; set; } = "";
+    public string Author { get; set; } = "";
+    public string Number { get; set; } = "";
 }
 
 /// <summary>
@@ -98,7 +111,8 @@ public static class DocumentSerializer
                 Linetype = l.Linetype,
                 Lineweight = l.Lineweight
             }).ToList(),
-            CurrentLayer = document.Layers.Current
+            CurrentLayer = document.Layers.Current,
+            Sheets = document.Sheets.Select(ToSheetDto).ToList()
         };
         return JsonSerializer.Serialize(dto, Options);
     }
@@ -150,8 +164,43 @@ public static class DocumentSerializer
         }
         if (doc.Layers.Exists(dto.CurrentLayer))
             doc.Layers.SetCurrent(dto.CurrentLayer);
+
+        // Листы: из файла 4.1.0; старые файлы без листов получают лист по умолчанию.
+        if (dto.Sheets != null)
+        {
+            foreach (var s in dto.Sheets)
+            {
+                doc.Sheets.Add(new Sheet
+                {
+                    Name = s.Name,
+                    Format = Enum.TryParse<SheetFormat>(s.Format, out var f) ? f : SheetFormat.A3,
+                    Scale = s.Scale,
+                    ShowFrame = s.ShowFrame,
+                    ShowTitleBlock = s.ShowTitleBlock,
+                    Title = s.Title,
+                    Author = s.Author,
+                    Number = s.Number
+                });
+            }
+        }
+        else
+        {
+            doc.Sheets.Add(new Sheet());
+        }
         return doc;
     }
+
+    private static SheetDto ToSheetDto(Sheet s) => new()
+    {
+        Name = s.Name,
+        Format = s.Format.ToString(),
+        Scale = s.Scale,
+        ShowFrame = s.ShowFrame,
+        ShowTitleBlock = s.ShowTitleBlock,
+        Title = s.Title,
+        Author = s.Author,
+        Number = s.Number
+    };
 
     public static void Save(string path, CadDocument document) =>
         File.WriteAllText(path, Serialize(document));
