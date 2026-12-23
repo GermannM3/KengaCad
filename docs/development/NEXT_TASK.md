@@ -32,6 +32,10 @@
 - Сборки готовы в ядре: `Assembly`/`AssemblySolver` (`KengaCAD.Core/Assembly.cs`):
   компоненты с позицией/ориентацией, ограничения Coincident/Distance/Parallel/
   Perpendicular, проекционный решатель. 9 тестов ядра. В UI не подключено.
+- Полигональный B-Rep: `PolygonalBrep` (`KengaCAD.Core/PolygonalBrep.cs`):
+  топология поверх mesh (вершины/рёбра/грани), `IsClosed`/`IsManifold`,
+  `Volume`/`SurfaceArea`, `Merge`. 7 тестов ядра. OCCT — честный отказ
+  (нет нативных бинарников в офлайн-контуре; NuGet под .NET 8 не найден).
 - 3D-графика сейчас: `SkiaSharp` для 2D, `MeshGeometryHelper` для 3D-мешей,
   `ObjLoader`/`StlLoader`/`GltfLoader` для загрузки моделей.
 - `docs/MASTER_ROADMAP.md`, этап 8: «B-Rep или OCCT, 3D-обработка, сборки».
@@ -51,8 +55,8 @@
 2. ~~Сборки: сборка из компонентов, ограничения взаимного расположения~~ ✅
    (`Assembly`/`AssemblySolver` в ядре, 9 тестов). Осталось на потом:
    подключение в UI, закреплённые детали, проверка коллизий компонентов.
-3. **B-Rep или OCCT**: интеграция библиотеки для solid-моделирования (OpenCASCADE
-   через P/Invoke или свой B-Rep). Альтернатива: честный отказ с документацией.
+3. ~~B-Rep или OCCT~~ ✅ (полигональный `PolygonalBrep`; OCCT — честный отказ
+   с документацией: нет нативных бинарников в офлайн-контуре).
 4. **Тесты**: на каждый подпункт — ядро (`KengaCAD.Tests`) или UI
    (`KengaCAD.Cad.Tests`, STA-поток).
 5. **Документация**: версия 4.5.0, `SESSION_HANDOFF`, `CURRENT_SPRINT`,

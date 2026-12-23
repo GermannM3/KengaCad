@@ -20,6 +20,11 @@
 2. **STEP/IGES** — только через FreeCAD → сетка; собственной B-Rep-кинематики нет.
    Без FreeCAD — честный отказ (`CadImportHints.StepHint`), тесты
    `ExternalCadConverterTests` проверяют null без падения.
+   **OCCT/solid B-Rep не интегрирован** — честный отказ: в офлайн-контуре нет
+   нативных бинарников OCCT, NuGet-пакета под .NET 8 не найдено (только
+   C++-примеры Open-Cascade-SAS). Вместо этого — полигональный `PolygonalBrep`
+   (топология поверх mesh: вершины/рёбра/грани, `IsClosed`/`IsManifold`,
+   `Volume`/`SurfaceArea`, `Merge`). Boolean-операций и NURBS нет.
 3. **DWG** — только через внешний ODA File Converter. Без него — честный отказ
    (null + сообщение в UI), тесты `ExternalCadConverterTests`. End-to-end с
    реальным ODA не проверялся (инструментов нет на машине разработки).
