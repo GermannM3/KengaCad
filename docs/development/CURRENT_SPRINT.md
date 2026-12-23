@@ -1,90 +1,45 @@
-# Текущий спринт — Sprint 08 (завершён)
+# Текущий спринт — Sprint 09 (завершён)
 
-Версия: **4.5.0**. Отчёт — в `SESSION_HANDOFF.md`.
+Версия: **5.0.0**. Отчёт — в `SESSION_HANDOFF.md`.
 
 ## Задачи
 
 | # | Задача | Статус |
 |---|---|---|
-| 1 | Параметрика 2D-эскизов: `Constraint`, `ConstraintSolver`, интеграция в `CadDocument` | ✅ |
-| 2 | Тесты параметрики: 20 тестов (`ConstraintSolverTests`, +5 Tangent) | ✅ |
-| 3 | 3D/CAM: B-Rep или OCCT, 3D-обработка по модели: полигональный `PolygonalBrep` (топология, замкнутость, объём; 7 тестов); OCCT — честный отказ (нет нативных бинарников) | ✅ |
-| 4 | Сборки: сборка из компонентов, ограничения взаимного расположения (`Assembly`/`AssemblySolver`, 9 тестов) | ✅ |
-| 5 | Интеграция параметрики в UI: 6 кнопок (Горизонт/Вертик/Паралл/Перпенд/Равно/Решить) | ✅ (83d1715) |
-| 6 | Интеграция симуляции Sprint 07 в UI: VirtualPlc + анимация конвейера + индикатор времени | ✅ |
-| 7 | Tangent-ограничение: касание линии/окружности, двух окружностей (5 тестов) | ✅ |
-| 8 | Sensor → ПЛК: датчик в конце конвейера, передний/спад фронты в DI3 (3 теста) | ✅ |
-| 9 | SimulationClock в UI: часы ядра вместо внутренних `_simElapsedMs` (+1 тест ядра) | ✅ |
-| 10 | 3D-срезы модели: `MeshSlicer` — послойные срезы mesh, контуры, слои (9 тестов) | ✅ |
-| 11 | CAM-траектория по 3D-срезам: `LayerCamToolpath` — подвод/врезание/обход/отвод (10 тестов) | ✅ |
-| 12 | Коррекция CAM на радиус фрезы: `toolRadiusMm` → `ContourOffset` наружу (4 теста) | ✅ |
-| 13 | Различение внешних/внутренних контуров: even-odd rule, отверстия смещаются внутрь (3 теста) | ✅ |
-| 14 | CAM по 3D-срезам в UI: кнопка «CAM слои», `FromMeshGeometry3D`, отрисовка в `CamOverlay3D` (3 UI-теста) | ✅ |
-| 15 | Документация: версия 4.5.0, ROADMAP, FEATURE_MATRIX, CURRENT_STATE, заголовок окна | ✅ |
+| 1 | Плагины: `IPlugin`, `PluginContext`, `PluginHost` — загрузка .dll из каталога, регистрация команд в `CommandRegistry`, ошибка плагина не ломает остальные (`KengaCAD.Core/Plugins.cs`) | ✅ |
+| 2 | SDK: `KengaCadSdk` (Version 5.0.0, PluginApiVersion 1), публичные контракты ядра, пример плагина `tools/ExamplePlugin` (команда `HELLO`) | ✅ |
+| 3 | Python API: `ScriptSession` (документ + история + `CommandProcessor`), `PythonApiGenerator` → модуль `kengacad.py`, консольный раннер `tools/KengaScript` (JSON-протокол, `--plugins`, сохранение документа между вызовами) | ✅ |
+| 4 | Корпоративная лицензия: `LicenseValidator`/`LicenseGenerator`/`LicenseService` — ECDSA P-256 (ES256), base64url, срок действия, редакции Community/Professional/Enterprise, offline-активация (`KengaCAD.Core/Licensing.cs`) | ✅ |
+| 5 | Тесты: `PluginHostTests` (9), `LicensingTests` (10), `PythonApiTests` (9) — всего 28 новых, ядро 654 | ✅ |
+| 6 | Smoke KengaScript вживую: `--script -` + `--plugins` — команды плагина и черчения работают, JSON camelCase | ✅ |
+| 7 | Документация: версия 5.0.0 (csproj, заголовок окна, AGENTS), ROADMAP, MASTER_ROADMAP, CURRENT_STATE, FEATURE_MATRIX, NEXT_TASK | ✅ |
 
-## Что сделано в этой итерации (интеграция симуляции в UI)
+## Итог
 
-- **Индикатор времени симуляции** (`SimTimeText`) в панели «Симуляция» —
-  показывает прошедшее время от старта программы с учётом темпа.
-- **VirtualPlc** (`_plc`): IO-события программы (`ApplyIoEvent`) дублируются
-  в виртуальный ПЛК — DO-каналы в выходы, DI-каналы во входы. Кнопка «ПЛК»
-  в панели «Симуляция» показывает состояние (выходы/входы/регистры).
-- **Конвейер с анимацией**: при старте симуляции `InitConveyorSimulation`
-  создаёт `Conveyor` (ядро) из `WorkcellObject` типа Conveyor в ячейке,
-  добавляет 3 демо-объекта; `SimTimer_Tick` двигает объекты (`Advance`)
-  и обновляет 3D-визуалы (`UpdateConveyorVisuals`). В циклическом режиме
-  конвейер перезапускается. Очистка — в `StopSimulation`/`ResetSimulation`.
-- **7 новых UI-тестов** (`MainWindowSimulationIntegrationTests`):
-  IO→ПЛК, сетка сигналов, ShowPlcState, конвейер (создание/очистка),
-  сброс времени, темп.
-- **Tangent-ограничение реализовано** (было заглушкой):
-  - линия + окружность: расстояние от центра до линии = радиус
-    (двигается центр окружности по нормали);
-  - окружность + линия: то же, двигается линия сдвигом перпендикулярно ей;
-  - окружность + окружность: внешнее касание, расстояние центров = r1 + r2;
-  - линия + линия: касание не определено — ограничение игнорируется;
-  - 5 новых тестов (`ConstraintSolverTests`): касание линии и окружности
-    (в обе стороны), двух окружностей, уже выполнено — без движения,
-    две линии — без ошибок.
-- **Sensor → ПЛК**: при старте симуляции в конце конвейера создаётся датчик S1
-  (X = EndX−100, RangeMm = 100). `UpdateSensorSignals` в `SimTimer_Tick`
-  проверяет датчик по объектам конвейера: передний фронт — `IO DI3=1`,
-  спад (деталь уехала/удалена) — `IO DI3=0`; события пишутся в лог.
-  Очистка — в `CleanupConveyorVisuals`. 3 новых UI-теста:
-  SensorTriggerWritesPlcInput, SensorReleaseClearsPlcInput,
-  SensorNotTriggeredWhenNoConveyor.
-- **SimulationClock в UI**: внутренние часы (`_simElapsedMs`, `_simLastTick`)
-  заменены на `SimulationClock` из ядра (`_simClock`). Смена темпа на лету
-  идёт через `_simClock.TimeScale` (в ядре сеттер `TimeScale` теперь
-  фиксирует накопленное время — прошедшее не пересчитывается). Пауза —
-  `_simClock.Pause()`, цикл — `Reset` + `TimeScale` + `Start`.
-  +1 тест ядра: `ChangingTimeScaleMidRunDoesNotRewindOrJump`.
-- **3D-срезы модели (`MeshSlicer`, ядро)**: пересечение треугольного mesh
-  плоскостью Z=const — `Slice` (отрезки), `SliceContours` (сборка отрезков
-  в замкнутые контуры), `LayerContours` (слои с шагом). База 3D-обработки
-  по модели (CAM по слоям). 9 тестов ядра: квадратный срез куба, два
-  контура (внешний + «отверстие»), срез вне модели, пустой mesh, плоский
-  треугольник в плоскости среза, слои с шагом и пропуском пустых.
-- **CAM-траектория по 3D-срезам (`LayerCamToolpath`, ядро)**: для каждого
-  слоя и контура — подвод на `z + safeZ`, врезание, обход контура с шагом
-  `contourStepMm`, отвод; фреза смотрит вниз (Rx=180°). Коррекция на радиус
-  фрезы: `toolRadiusMm > 0` → смещение контура наружу через `ContourOffset`.
-  Различение контуров по вложенности (even-odd rule, `IsOuterContour` /
-  `PointInContour`): внешний контур смещается наружу, отверстие — внутрь
-  (траектория центра фрезы всегда в пустоте). 17 тестов ядра.
+- **Плагины**: `PluginHost.LoadFromDirectory` / `LoadAssembly` / `Register`;
+  несовместимая версия API отклоняется; исключение в `Initialize` фиксируется
+  в `PluginInfo.Error`, остальные плагины продолжают загружаться.
+- **Python API**: `KengaCAD` в Python вызывает `KengaScript --script -`;
+  документ переносится между вызовами через JSON; методы `line`, `circle`,
+  `rect`, `polyline`, `arc`, `move_all`, `copy_all`, `export_json`,
+  `entity_count`.
+- **Лицензия**: ключ = base64url(payload JSON) + "." + base64url(ES256);
+  приватный ключ у вендора, публичный в приложении; без сети.
+- **Проверки**: ядро 654/654, UI 102/102, 4 smoke exit=0,
+  exe Responding=True.
 
 ## Что осталось долгом
 
-- `DocumentTransaction` — роль играет `CompositeCommand`.
-- `INSERTBLOCK` — обработчик окна, не команда ядра.
-- Панель свойств слоя (стиль/цвет/тип линии) не сделана.
-- PEDIT — только JOIN.
-- `ExternalCadConverter` end-to-end с реальным ODA/FreeCAD не проверен.
+- Плагины и лицензия — только в ядре/KengaScript; в WPF-окне нет загрузки
+  плагинов и диалога активации лицензии.
+- Solid B-Rep/OCCT нет (только полигональный B-Rep).
+- Сборки и CAM-параметры — в ядре, без диалогов в UI.
+- Нет Ellipse, Spline, Hatch, Block как сущности 2D-черчения.
+- PEDIT — только JOIN; ARRAY — только прямоугольный.
 - Реальный YRC1000 не проверялся.
-- MultiRobotWorkcell пока не подключён к UI — многороботность ждёт сцены
-  с несколькими роботами.
 
 ## Следующий спринт
 
-Sprint 09 — Enterprise (5.0.0): плагины, SDK, Python API, корпоративная лицензия.
+Этапы MASTER_ROADMAP 0–9 закрыты (2.6.0 → 5.0.0).
+Дальше — «ещё 10%» по согласованию с владельцем.
 См. `NEXT_TASK.md`.

@@ -1,6 +1,34 @@
 # Передача сессии
 
-## Последняя завершённая работа (Sprint 08 — закрытие этапа 8, версия 4.5.0)
+## Последняя завершённая работа (Sprint 09 — закрытие этапа 9, версия 5.0.0)
+
+Этап 9 (5.0.0, Enterprise) **закрыт**:
+
+- Плагины: `IPlugin`/`PluginContext`/`PluginInfo`/`PluginHost` в
+  `KengaCAD.Core/Plugins.cs` — загрузка .dll из каталога, регистрация команд
+  в `CommandRegistry`, ошибка плагина не ломает остальные.
+- SDK: `KengaCadSdk` (Version 5.0.0, PluginApiVersion 1), пример плагина
+  `tools/ExamplePlugin` (команда `HELLO`).
+- Python API: `ScriptSession` (документ + история + `CommandProcessor`),
+  `PythonApiGenerator` → модуль `kengacad.py`, консольный раннер
+  `tools/KengaScript` (`--script <файл|->`, `--plugins <каталог>`,
+  JSON camelCase, документ сохраняется между вызовами).
+- Корпоративная лицензия: `LicenseValidator`/`LicenseGenerator`/
+  `LicenseService` в `KengaCAD.Core/Licensing.cs` — ECDSA P-256 (ES256),
+  base64url, срок действия, редакции Community/Professional/Enterprise,
+  offline-активация.
+- Версия поднята: `KengaCAD.csproj` → **5.0.0**, заголовок окна → «v5.0.0»,
+  `AGENTS.md` → 5.0.0.
+- Документация: `ROADMAP.md` (5.0.0 ✅, все этапы пройдены), `MASTER_ROADMAP.md`
+  (этапы 0–9 завершены), `CURRENT_STATE.md` (756 тестов, статусы плагинов и
+  лицензии), `FEATURE_MATRIX.md` (итоговая оценка), `CURRENT_SPRINT.md`
+  (Sprint 09 завершён), `NEXT_TASK.md` («ещё 10%»).
+- Проверки: ядро **654/654**, UI **102/102**, 4 smoke exit=0,
+  KengaScript + плагин проверены вживую.
+
+Дальше — «ещё 10%» по согласованию с владельцем. См. `NEXT_TASK.md`.
+
+## Предыдущая завершённая работа (Sprint 08 — закрытие этапа 8, версия 4.5.0)
 
 Этап 8 (4.5.0, 3D/CAM/параметрика) **закрыт**:
 

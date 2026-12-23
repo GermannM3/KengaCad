@@ -20,7 +20,7 @@ ROBOGUIDE/MotoSim, Fusion 360 — в офлайн-контуре без подк
 | 8 | 4.5.0 | 3D/CAM/параметрика | B-Rep или OCCT, 3D-обработка, сборки |
 | 9 | 5.0.0 | Enterprise | Плагины, SDK, Python API, корпоративная лицензия |
 
-**Статус:** этапы 0–8 завершены (версия 4.5.0, декабрь 2026). Этап 7 закрыт:
+**Статус:** этапы 0–9 завершены (версия 5.0.0, декабрь 2026). Этап 7 закрыт:
 виртуальный ПЛК (`VirtualPlc`), конвейеры (`Conveyor`), датчики (`Sensor`),
 часы симуляции (`SimulationClock`), многороботность (`MultiRobotWorkcell`,
 `RobotCollisionChecker`); интеграция в UI выполнена — IO-события дублируются
@@ -30,8 +30,22 @@ ROBOGUIDE/MotoSim, Fusion 360 — в офлайн-контуре без подк
 CAM по слоям (`LayerCamToolpath`, кнопка «CAM слои» в UI, коррекция на радиус,
 even-odd для отверстий); сборки (`Assembly`/`AssemblySolver`, 9 тестов);
 полигональный B-Rep (`PolygonalBrep`, 7 тестов); OCCT — честный отказ (нет
-нативных бинарников в офлайн-контуре). Следующий этап — 9 (5.0.0 Enterprise);
-см. `docs/development/NEXT_TASK.md`.
+нативных бинарников в офлайн-контуре).
+Этап 9 (5.0.0, Enterprise) закрыт: плагины (`IPlugin`/`PluginContext`/
+`PluginHost` в `KengaCAD.Core/Plugins.cs`, загрузка .dll из каталога,
+регистрация команд в `CommandRegistry`, ошибка плагина не ломает остальные);
+SDK (`KengaCadSdk`: Version 5.0.0, PluginApiVersion 1); Python API
+(`ScriptSession` + `PythonApiGenerator` → модуль `kengacad.py`, консольный
+раннер `tools/KengaScript` с JSON-протоколом, `--plugins`, сохранение
+документа между вызовами; пример плагина `tools/ExamplePlugin`); корпоративная
+лицензия (`LicenseValidator`/`LicenseGenerator`/`LicenseService`: ECDSA P-256,
+base64url, срок действия, редакции Community/Professional/Enterprise,
+offline-активация). Тесты: PluginHostTests (9), LicensingTests (10),
+PythonApiTests (9). Итого 654 теста ядра + 102 UI.
+
+Все этапы MASTER_ROADMAP пройдены. Следующий шаг — обсуждение с владельцем
+«ещё 10%» (Ellipse/Spline/Hatch, блоки, листы, нативный DWG, solid B-Rep,
+UI-диалоги CAM и сборок); см. `docs/development/NEXT_TASK.md`.
 
 ## Правила
 

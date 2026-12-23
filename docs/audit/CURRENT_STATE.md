@@ -1,6 +1,6 @@
-# Аудит KengaCAD Professional 2.6.0 — исходное состояние
+# Аудит KengaCAD Professional 5.0.0 — исходное состояние
 
-Дата аудита: декабрь 2026 (обновлено в Sprint 08, версия 4.5.0). Основано на чтении кода репозитория
+Дата аудита: декабрь 2026 (обновлено в Sprint 09, версия 5.0.0). Основано на чтении кода репозитория
 (`main`), а не на README.
 
 Статусы: `VERIFIED` — есть тесты и они проходят; `IMPLEMENTED` — есть код,
@@ -41,29 +41,31 @@
 | Параметрика 2D-эскизов | `VERIFIED` | `Constraint`/`ConstraintSolver` (включая Tangent: линия/окружность, две окружности), интеграция в `CadDocument`, 6 кнопок в ленте «Ограничения»; 20+ тестов. |
 | Сборки | `PARTIAL` | `Assembly`/`AssemblySolver`: компоненты с позицией/ориентацией, ограничения Coincident/Distance/Parallel/Perpendicular, проекционный решатель (9 тестов). В UI не подключено; закреплений и проверок коллизий компонентов нет. |
 | AI | `PARTIAL` | `OpenAiCompatClient`, `AiCadWindow`, шаблоны OpenSCAD; зависит от внешней модели. |
-| Плагины/SDK/Python API | `MISSING` | Нет. |
+| Плагины/SDK/Python API | `VERIFIED` | `IPlugin`/`PluginContext`/`PluginHost` (загрузка .dll, регистрация в `CommandRegistry`), `KengaCadSdk` (5.0.0, API v1), `ScriptSession` + `PythonApiGenerator` (модуль `kengacad.py`), `tools/KengaScript` (JSON-протокол, `--plugins`), `tools/ExamplePlugin`; 27 тестов (`PluginHostTests` 9, `LicensingTests` 10, `PythonApiTests` 9). |
+| Корпоративная лицензия | `VERIFIED` | `LicenseValidator`/`LicenseGenerator`/`LicenseService`: ECDSA P-256 (ES256), base64url, срок действия, редакции Community/Professional/Enterprise, offline-активация; 10 тестов. В UI активации нет. |
 | Кроссплатформенность | `PARTIAL` | Ядро — кроссплатформенное. Linux-клиент — только `_legacy` (Python) и staging-копии. |
 | Мобильное приложение | `PARTIAL` | `KengaCAD.Mobile` (MAUI, Android) — просмотр/подключение, отдельный код. |
 | CI | `VERIFIED` | `.github/workflows/ci.yml`: build + оба test-проекта + 4 smoke + legacy; `build-android` пинит SDK 9 (образ содержит SDK 11). |
 
 ## Ключевые числа
 
-- Тестов: **728** (`KengaCAD.Tests` 626 + `KengaCAD.Cad.Tests` 102), все зелёные.
+- Тестов: **756** (`KengaCAD.Tests` 654 + `KengaCAD.Cad.Tests` 102), все зелёные.
 - TODO/FIXME/NotImplementedException/Stub: **0** (по grep).
 - Версии: .NET 8 в проектах; SDK на машине — 10.0.301.
 
 ## Главные разрывы с целевой платформой
 
-1. Нет плагинов/SDK/Python API и корпоративной лицензии (этап 9, 5.0.0).
-2. Нет solid B-Rep/OCCT (только полигональный B-Rep); STEP/IGES — через
+1. Нет solid B-Rep/OCCT (только полигональный B-Rep); STEP/IGES — через
    FreeCAD → сетка.
-3. Сборки и CAM-параметры — в ядре, без диалогов настроек в UI (выбор
+2. Сборки и CAM-параметры — в ядре, без диалогов настроек в UI (выбор
    направления обхода, параметры слоёв, выбор модели).
-4. `MainWindow` — ~5400 строк UI-адаптера; команды уже в ядре, но часть
+3. `MainWindow` — ~5400 строк UI-адаптера; команды уже в ядре, но часть
    обработчиков (блоки) всё ещё в окне.
-5. Нет панели свойств слоя и стиля (цвет/тип линии/толщина по слою).
-6. PEDIT — только JOIN; ARRAY — только прямоугольный.
-7. Нет Ellipse, Spline, Hatch, Block как сущности 2D-черчения.
+4. Нет панели свойств слоя и стиля (цвет/тип линии/толщина по слою).
+5. PEDIT — только JOIN; ARRAY — только прямоугольный.
+6. Нет Ellipse, Spline, Hatch, Block как сущности 2D-черчения.
+7. Плагины и лицензия — только в ядре/KengaScript; в WPF-окне нет загрузки
+   плагинов и диалога активации лицензии.
 
 ## Что не проверено (честно)
 

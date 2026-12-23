@@ -13,13 +13,16 @@
 | 3.5.0 | Робототехника: параметры моделей, зоны, MOVC/MOVS | ✅ завершён |
 | 4.0.0 | Симуляция реального времени, ПЛК, производственная линия | ✅ завершён |
 | 4.5.0 | 3D/CAM по модели, параметрика, сборки | ✅ завершён |
-| 5.0.0 | Плагины, SDK, Python API, Enterprise | 🚧 следующий |
+| 5.0.0 | Плагины, SDK, Python API, Enterprise | ✅ завершён |
 
 ## Текущий фокус
 
-Sprint 09 — Enterprise (5.0.0): плагины, SDK, Python API, корпоративная лицензия.
-Этап 8 (4.5.0) закрыт: параметрика 2D-эскизов (`Constraint`/`ConstraintSolver`,
-6 кнопок в UI), 3D-срезы (`MeshSlicer`), CAM по слоям (`LayerCamToolpath`,
-кнопка «CAM слои» в UI), сборки (`Assembly`/`AssemblySolver`), полигональный
-B-Rep (`PolygonalBrep`); OCCT — честный отказ (нет нативных бинарников).
+Все 10 этапов MASTER_ROADMAP (2.6.0 → 5.0.0) закрыты.
+Этап 9 (5.0.0) закрыт: плагины (`IPlugin`/`PluginHost` в `KengaCAD.Core/Plugins.cs`),
+SDK (`KengaCadSdk`), Python API (`ScriptSession` + `PythonApiGenerator` +
+консольный раннер `tools/KengaScript` + пример плагина `tools/ExamplePlugin`),
+корпоративная лицензия (`LicenseValidator`/`LicenseGenerator`/`LicenseService`,
+ECDSA P-256, offline-активация).
+Дальше — «ещё 10%» (обсуждение с владельцем): Ellipse/Spline/Hatch, блоки,
+листы, нативный DWG, solid B-Rep, UI-диалоги CAM и сборок.
 См. `docs/development/CURRENT_SPRINT.md` и `docs/development/NEXT_TASK.md`.
