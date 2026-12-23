@@ -649,3 +649,54 @@ public class BlockReferenceEntity : CadEntity
                Math.Abs(point.Y - InsertPoint.Y) <= r + tol;
     }
 }
+
+/// <summary>Штриховка: граница (полилиния) и параметры штриховки.</summary>
+public class HatchEntity : CadEntity
+{
+    public PolylineEntity Boundary { get; set; }
+    public double AngleDeg { get; set; } = 45.0;
+    public double Spacing { get; set; } = 5.0;
+    public HatchPattern Pattern { get; set; } = HatchPattern.Lines;
+
+    public HatchEntity(PolylineEntity boundary, double angleDeg = 45.0, double spacing = 5.0,
+        HatchPattern pattern = HatchPattern.Lines, CadColor? color = null, string layer = "0")
+    {
+        Boundary = boundary;
+        AngleDeg = angleDeg;
+        Spacing = spacing;
+        Pattern = pattern;
+        if (color.HasValue) Color = color.Value;
+        Layer = layer;
+    }
+
+    public override CadEntity CloneCore() =>
+        new HatchEntity((PolylineEntity)Boundary.Clone(), AngleDeg, Spacing, Pattern, Color, Layer);
+
+    public override CadBounds GetBounds() => Boundary.GetBounds();
+
+    public override bool HitTest(Point2D point, double tol) => Boundary.HitTest(point, tol);
+
+    /// <summary>Линии штриховки в глобальных координатах (для рендера).</summary>
+    public List<(Point2D Start, Point2D End)> GetHatchLines()
+    {
+        var lines = new List<(Point2D, Point2D)>();
+        var bounds = Boundary.GetBounds();
+        double rad = AngleDeg * Math.PI / 180.0;
+        double cos = Math.Cos(rad), sin = Math.Sin(rad);
+        double diag = Math.Sqrt((bounds.MaxX - bounds.MinX) * (bounds.MaxX - bounds.MinX) +
+                                (bounds.MaxY - bounds.MinY) * (bounds.MaxY - bounds.MinY));
+        double cx = (bounds.MinX + bounds.MaxX) / 2, cy = (bounds.MinY + bounds.MaxY) / 2;
+        int count = (int)(diag / Spacing) + 2;
+        for (int i = -count; i <= count; i++)
+        {
+            double offset = i * Spacing;
+            // Перпендикулярная линия через (cx + offset*cos, cy + offset*sin)
+            Point2D p1 = new(cx + offset * cos - diag * sin, cy + offset * sin + diag * cos);
+            Point2D p2 = new(cx + offset * cos + diag * sin, cy + offset * sin - diag * cos);
+            lines.Add((p1, p2));
+        }
+        return lines;
+    }
+}
+
+public enum HatchPattern { Lines, Cross, Diagonal }

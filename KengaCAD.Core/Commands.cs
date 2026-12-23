@@ -232,6 +232,60 @@ public class SplineCommand : InteractiveCommand
     }
 }
 
+/// <summary>Штриховка: граница — полилиния, потом угол и шаг.</summary>
+public class HatchCommand : InteractiveCommand
+{
+    private readonly List<double> _numbers = new();
+    private PolylineEntity? _boundary;
+
+    public HatchCommand(CommandContext ctx) : base(ctx, "HATCH") { }
+
+    public override bool AcceptsNumbers => true;
+
+    public override string Prompt => _boundary == null
+        ? "HATCH: укажите точки границы (полилиния), Enter — закончить"
+        : "HATCH: укажите угол (град) и шаг";
+
+    public override bool OnPoint(Point2D point)
+    {
+        if (_boundary != null) return false;
+        _points.Add(point);
+        return true;
+    }
+
+    public override bool OnEnter()
+    {
+        if (_boundary != null) return false;
+        if (_points.Count < 3) { IsFinished = true; return false; }
+        _boundary = new PolylineEntity(_points, Context.Color, Context.Layer, true);
+        _points.Clear();
+        return true;
+    }
+
+    public override bool OnNumber(double value)
+    {
+        // Первый числовой параметр = конец полилинии (как Enter)
+        if (_boundary == null)
+        {
+            if (_points.Count < 3) return false;
+            _boundary = new PolylineEntity(_points, Context.Color, Context.Layer, true);
+            _points.Clear();
+        }
+        _numbers.Add(value);
+        if (_numbers.Count == 2)
+        {
+            var hatch = new HatchEntity(_boundary, _numbers[0], _numbers[1],
+                HatchPattern.Lines, Context.Color, Context.Layer);
+            Context.AddEntity(hatch, "Штриховка");
+            _numbers.Clear();
+            _boundary = null;
+            IsFinished = true;
+            return true;
+        }
+        return true;
+    }
+}
+
 /// <summary>Прямоугольник: два угловых пункта.</summary>
 public class RectangleCommand : InteractiveCommand
 {

@@ -52,6 +52,7 @@ public class CommandRegistry
         Register("LINE", ctx => new LineCommand(ctx), "L");
         Register("CIRCLE", ctx => new CircleCommand(ctx), "C");
         Register("RECTANGLE", ctx => new RectangleCommand(ctx), "REC");
+        Register("HATCH", ctx => new HatchCommand(ctx), "H");
         Register("POLYLINE", ctx => new PolylineCommand(ctx), "PL");
         Register("ARC", ctx => new ArcCommand(ctx), "A");
         Register("ELLIPSE", ctx => new EllipseCommand(ctx), "EL");

@@ -81,6 +81,9 @@ namespace KengaCAD
                 case BlockReferenceEntity blockRef:
                     DrawBlockReference(blockRef, canvas);
                     break;
+                case HatchEntity hatch:
+                    DrawHatch(hatch, canvas);
+                    break;
             }
         }
 
@@ -176,6 +179,9 @@ namespace KengaCAD
                     var core = ToCore(point);
                     return core.DistanceTo(blockRef.InsertPoint) < 50 * blockRef.Scale + tolerance;
                 }
+
+                case HatchEntity hatch:
+                    return hatch.Boundary.HitTest(ToCore(point), tolerance);
 
                 default:
                     return false;
@@ -325,6 +331,40 @@ namespace KengaCAD
                 ToSk(new Point2D(blockRef.InsertPoint.X + r, blockRef.InsertPoint.Y)), paint);
             canvas.DrawLine(ToSk(new Point2D(blockRef.InsertPoint.X, blockRef.InsertPoint.Y - r)),
                 ToSk(new Point2D(blockRef.InsertPoint.X, blockRef.InsertPoint.Y + r)), paint);
+        }
+
+        private static void DrawHatch(HatchEntity hatch, SKCanvas canvas)
+        {
+            // Граница — тонкая, штриховка — основная
+            using var boundaryPaint = StrokePaint(hatch, 1f);
+            var boundary = hatch.Boundary;
+            if (boundary.Points.Count >= 2)
+            {
+                using var path = new SKPath();
+                path.MoveTo(ToSk(boundary.Points[0]));
+                for (int i = 1; i < boundary.Points.Count; i++)
+                    path.LineTo(ToSk(boundary.Points[i]));
+                if (boundary.IsClosed) path.Close();
+                canvas.DrawPath(path, boundaryPaint);
+            }
+
+            // Линии штриховки, обрезанные по границе (упрощённо: рисуем все, клип — границей)
+            using var hatchPaint = StrokePaint(hatch, hatch.IsSelected ? 2f : 1f);
+            canvas.Save();
+            using (var clip = new SKPath())
+            {
+                if (boundary.Points.Count >= 3)
+                {
+                    clip.MoveTo(ToSk(boundary.Points[0]));
+                    for (int i = 1; i < boundary.Points.Count; i++)
+                        clip.LineTo(ToSk(boundary.Points[i]));
+                    clip.Close();
+                    canvas.ClipPath(clip);
+                }
+            }
+            foreach (var (start, end) in hatch.GetHatchLines())
+                canvas.DrawLine(ToSk(start), ToSk(end), hatchPaint);
+            canvas.Restore();
         }
     }
 }

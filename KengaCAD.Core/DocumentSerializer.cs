@@ -223,6 +223,13 @@ public static class DocumentSerializer
                 dto.Text = br.BlockName; dto.StartAngle = br.RotationRad;
                 dto.TextHeight = br.Scale;
                 break;
+            case HatchEntity h:
+                dto.Type = "HATCH";
+                dto.Points = h.Boundary.Points.Select(p => new[] { p.X, p.Y }).ToList();
+                dto.IsClosed = true;
+                dto.StartAngle = h.AngleDeg;
+                dto.Radius = h.Spacing;
+                break;
         }
         return dto;
     }
@@ -252,6 +259,10 @@ public static class DocumentSerializer
                 color, layer, dto.IsClosed, (int)dto.TextHeight),
             "BLOCKREF" => new BlockReferenceEntity(dto.Text ?? "", new Point2D(dto.X0, dto.Y0),
                 dto.StartAngle, dto.TextHeight, color, layer),
+            "HATCH" => new HatchEntity(
+                new PolylineEntity((dto.Points ?? new()).Select(p => new Point2D(p[0], p[1])).ToList(),
+                    color, layer, true),
+                dto.StartAngle, dto.Radius, HatchPattern.Lines, color, layer),
             _ => null
         };
         if (entity == null) return null;
