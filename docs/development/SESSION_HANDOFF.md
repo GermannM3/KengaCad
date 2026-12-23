@@ -1,6 +1,30 @@
 # Передача сессии
 
-## Последняя завершённая работа (Sprint 08 — CAM по слоям в UI, 4.0.0)
+## Последняя завершённая работа (Sprint 08 — сборки в ядре, 4.0.0)
+
+Модуль **`Assembly`/`AssemblySolver`** (`KengaCAD.Core/Assembly.cs`, namespace
+`KengaCAD.Core`, собственные типы `Point3`/`Vector3`/`Quat` — без конфликта с WPF):
+
+- `AssemblyPart`: mesh + `Position` + `Rotation` (Quat) + `Anchor` (локальная точка
+  привязки) + `Axis` (локальный вектор); `WorldPoint`/`WorldAnchor`/`WorldAxis`/
+  `WorldVertices`/`RotateAround`.
+- `AssemblyConstraint`: `Coincident` (совпадение точек), `Distance` (расстояние),
+  `Parallel`/`Perpendicular` (векторы направлений деталей).
+- `AssemblySolver.Solve`: проекционный метод — позиционные ограничения решаются
+  симметричным сдвигом деталей на половину ошибки, ориентационные — вращением
+  вокруг оси (Parallel: угол между векторами; Perpendicular: подбор угла,
+  чтобы dot(a,b)=0; коллинеарные — поворот на 90°).
+- **9 тестов ядра** (`AssemblySolverTests`): пустая сборка, Coincident, Distance,
+  Parallel, Perpendicular, RotateAround (pivot неподвижен), Quat.Rotate,
+  конфликтующие ограничения (не сходится), WorldVertices.
+
+Честно: в UI не подключено; закреплений деталей нет (все двигаются симметрично);
+проверок коллизий/пересечений между компонентами нет.
+
+Проверки: ядро **619/619**, UI **102/102**, 4 smoke exit=0, build 0 ошибок.
+exe — Responding=True.
+
+## Предыдущая завершённая работа (Sprint 08 — CAM по слоям в UI, 4.0.0)
 
 Команда **CAM слои** в ленте (`CAMLAYERS` → `BuildLayerCam`) подключена к 3D-сцене:
 

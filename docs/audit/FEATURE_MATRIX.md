@@ -57,6 +57,7 @@
 | Траектория по контуру | ✅ | `ContourToolpath`, `WorkplaneToolpath` |
 | CAM (контурная резка/сварка) | ✅ | ~80% |
 | 3D-обработка по модели | 🟡 | `MeshSlicer` (срезы, контуры, слои) + `LayerCamToolpath` (обход фрезой: подвод/врезание/отвод) + коррекция на радиус (`toolRadiusMm` → `ContourOffset`) + различение внешних/внутренних контуров (even-odd: отверстия внутрь); в UI — кнопка «CAM слои» (первая ImportedMesh, параметры слоёв по умолчанию); нет выбора направления обхода, диалога параметров и выбора модели |
+| Сборки (компоненты + ограничения) | 🟡 | Ядро `Assembly`/`AssemblySolver`: компоненты с позицией/ориентацией, ограничения Coincident/Distance/Parallel/Perpendicular, проекционный решатель (9 тестов); в UI не подключено, закреплений деталей и проверок коллизий нет |
 | Постпроцессоры (5 брендов) | 🟡 | экспорт есть, импорт нет |
 | Зоны сглаживания | ✅ | CNT (Yaskawa/Fanuc), C_DIS (KUKA), zN/fine (ABB), r-радиус (UR); правило PathBlending |
 | MOVC / MOVS | ✅ | экспорт INFORM: 3-точечная дуга `MOVC`, сплайн `MOVS` (`TrajectoryPoint.ArcKind`); импорт `MoveC`/`MoveS` в `ControllerProgramImporter`; round-trip тесты |
