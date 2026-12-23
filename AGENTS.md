@@ -20,7 +20,7 @@ KengaCAD Professional — офлайн-платформа программиро
 KengaCAD.slnx                 — решение (.NET 8, а установлен SDK 10)
 ├── KengaCAD/                 — WPF-клиент, net8.0-windows (~4900 строк, UI-адаптер)
 ├── KengaCAD.Core/            — ядро без WPF, net8.0 (~7800 строк, модель документа + команды)
-├── KengaCAD.Tests/           — xUnit, net8.0 (563 теста)
+├── KengaCAD.Tests/           — xUnit, net8.0 (583 теста)
 ├── KengaCAD.Cad.Tests/       — xUnit, net8.0-windows (96 тестов, идут последовательно)
 └── KengaCAD.Mobile/          — .NET MAUI, Android
 tools/                        — 4 smoke-консоли (YaskawaSmoke, OemSmoke, UxSmoke, MenuSmoke)

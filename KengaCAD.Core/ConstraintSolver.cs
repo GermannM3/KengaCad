@@ -345,12 +345,116 @@ public class ConstraintSolver
     }
 
     /// <summary>
-    /// Tangent: касание (упрощённо — пока не реализовано).
+    /// Tangent: касание. Поддерживаемые пары:
+    /// - линия + окружность: расстояние от центра до линии = радиус;
+    /// - окружность + линия: то же, подвигаем линию перпендикулярно ей;
+    /// - окружность + окружность: внешнее касание, расстояние центров = r1 + r2.
+    /// Линия + линия: касание не определено (линии либо параллельны, либо пересекаются).
     /// </summary>
     private double ApplyTangent(CadEntity entity1, CadEntity? entity2)
     {
-        // TODO: реализовать касание линии и окружности, двух окружностей
+        if (entity2 == null) return 0;
+
+        // Линия + окружность: двигаем центр окружности к касанию
+        if (entity1 is LineEntity line1 && entity2 is CircleEntity circle)
+        {
+            double dist = DistancePointToLine(circle.Center, line1.Start, line1.End);
+            double error = Math.Abs(dist - circle.Radius);
+            if (error < 1e-12) return error;
+
+            // Нормаль к линии, направленная ОТ линии К центру
+            double dx = line1.End.X - line1.Start.X;
+            double dy = line1.End.Y - line1.Start.Y;
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            if (len < 1e-9) return error;
+
+            // Знаковое расстояние: < 0 — центр слева от направления линии
+            double signedDist = ((circle.Center.X - line1.Start.X) * dy
+                               - (circle.Center.Y - line1.Start.Y) * dx) / len;
+            double nx, ny;
+            if (signedDist >= 0)
+            {
+                nx = dy / len;  ny = -dx / len;
+            }
+            else
+            {
+                nx = -dy / len; ny = dx / len;
+            }
+
+            // Двигаем центр так, чтобы расстояние стало равным радиусу
+            circle.Center = new Point2D(
+                circle.Center.X + nx * (circle.Radius - dist),
+                circle.Center.Y + ny * (circle.Radius - dist));
+
+            return error;
+        }
+
+        // Окружность + линия: двигаем линию перпендикулярно ей
+        if (entity1 is CircleEntity circle1 && entity2 is LineEntity line2)
+        {
+            double dist = DistancePointToLine(circle1.Center, line2.Start, line2.End);
+            double error = Math.Abs(dist - circle1.Radius);
+            if (error < 1e-12) return error;
+
+            double dx = line2.End.X - line2.Start.X;
+            double dy = line2.End.Y - line2.Start.Y;
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            if (len < 1e-9) return error;
+
+            double signedDist = ((circle1.Center.X - line2.Start.X) * dy
+                               - (circle1.Center.Y - line2.Start.Y) * dx) / len;
+            double nx, ny;
+            if (signedDist >= 0)
+            {
+                nx = dy / len;  ny = -dx / len;
+            }
+            else
+            {
+                nx = -dy / len; ny = dx / len;
+            }
+
+            // Сдвигаем обе точки линии к центру на (dist - radius):
+            // нормаль направлена ОТ линии К центру, Movement по нормали
+            // уменьшает расстояние до центра.
+            double shift = dist - circle1.Radius;
+            line2.Start = new Point2D(line2.Start.X + nx * shift, line2.Start.Y + ny * shift);
+            line2.End = new Point2D(line2.End.X + nx * shift, line2.End.Y + ny * shift);
+
+            return error;
+        }
+
+        // Окружность + окружность: внешнее касание, двигаем вторую
+        if (entity1 is CircleEntity c1 && entity2 is CircleEntity c2)
+        {
+            double dx = c2.Center.X - c1.Center.X;
+            double dy = c2.Center.Y - c1.Center.Y;
+            double dist = Math.Sqrt(dx * dx + dy * dy);
+            double targetDist = c1.Radius + c2.Radius;
+            double error = Math.Abs(dist - targetDist);
+            if (dist < 1e-9) return error;
+
+            // Двигаем центр второй окружности на нужное расстояние от первой
+            c2.Center = new Point2D(
+                c1.Center.X + dx / dist * targetDist,
+                c1.Center.Y + dy / dist * targetDist);
+
+            return error;
+        }
+
+        // Линия + линия: касание не определено
         return 0;
+    }
+
+    /// <summary>Расстояние от точки до прямой (бесконечной), проходящей через две точки.</summary>
+    private static double DistancePointToLine(Point2D point, Point2D a, Point2D b)
+    {
+        double dx = b.X - a.X;
+        double dy = b.Y - a.Y;
+        double len = Math.Sqrt(dx * dx + dy * dy);
+        if (len < 1e-9) return point.DistanceTo(a);
+
+        // Площадь параллелограмма / основание
+        return Math.Abs((point.X - a.X) * dy - (point.Y - a.Y) * dx) / len;
     }
 
     /// <summary>
