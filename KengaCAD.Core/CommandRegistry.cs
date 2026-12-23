@@ -54,6 +54,8 @@ public class CommandRegistry
         Register("RECTANGLE", ctx => new RectangleCommand(ctx), "REC");
         Register("POLYLINE", ctx => new PolylineCommand(ctx), "PL");
         Register("ARC", ctx => new ArcCommand(ctx), "A");
+        Register("ELLIPSE", ctx => new EllipseCommand(ctx), "EL");
+        Register("SPLINE", ctx => new SplineCommand(ctx), "SPL");
         Register("TEXT", ctx => new TextCommand(ctx), "T");
         Register("MOVE", ctx => new MoveCommand(ctx), "M");
         Register("COPY", ctx => new CopyCommand(ctx), "CO");

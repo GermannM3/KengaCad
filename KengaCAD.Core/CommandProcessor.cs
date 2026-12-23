@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace KengaCAD.Core;
@@ -80,11 +81,46 @@ public class CommandProcessor
 
                 if (command.AcceptsNumbers)
                 {
-                    var numbers = CommandPoints.ParseNumbers(request.Arguments);
-                    if (numbers == null)
-                        return new CommandResult(CommandOutcome.NoEffect,
-                            $"{request.Name}: не удалось разобрать числа «{request.Arguments}»");
+                    // Смешанный ввод: точки (центр) и числа (параметры) в одной строке.
+                    // Запятая — разделитель координат точки (x,y); пробел — разделитель токенов.
+                    var tokens = request.Arguments
+                        .Split(new[] { ';', '\t', ' ' }, StringSplitOptions.RemoveEmptyEntries)
+                        .Select(t => t.Trim())
+                        .ToList();
 
+                    var points = new List<Point2D>();
+                    var numbers = new List<double>();
+                    int i = 0;
+                    while (i < tokens.Count)
+                    {
+                        // Токен с запятой = точка (x,y)
+                        if (tokens[i].Contains(',') &&
+                            double.TryParse(tokens[i].Split(',')[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double px) &&
+                            double.TryParse(tokens[i].Split(',')[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double py))
+                        {
+                            points.Add(new Point2D(px, py));
+                            i += 1;
+                        }
+                        // Одиночное число = параметр
+                        else if (double.TryParse(tokens[i], NumberStyles.Float, CultureInfo.InvariantCulture, out double v))
+                        {
+                            numbers.Add(v);
+                            i += 1;
+                        }
+                        else
+                        {
+                            return new CommandResult(CommandOutcome.NoEffect,
+                                $"{request.Name}: не удалось разобрать числа «{tokens[i]}»");
+                        }
+                    }
+
+                    foreach (var point in points)
+                    {
+                        if (command.IsFinished) break;
+                        if (!command.OnPoint(point))
+                            return new CommandResult(CommandOutcome.NoEffect,
+                                $"{request.Name}: точка не принята");
+                    }
                     foreach (var number in numbers)
                     {
                         if (command.IsFinished) break;

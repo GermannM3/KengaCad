@@ -468,3 +468,147 @@ public class CadBlockDefinition
     public List<CadEntity> Entities { get; set; } = new();
     public Point2D BasePoint { get; set; }
 }
+
+/// <summary>Эллипс: центр, полуоси, поворот. Поворот — против часовой, радианы.</summary>
+public class EllipseEntity : CadEntity
+{
+    public Point2D Center { get; set; }
+    public double MajorRadius { get; set; }
+    public double MinorRadius { get; set; }
+    public double RotationRad { get; set; }
+
+    public EllipseEntity(Point2D center, double majorRadius, double minorRadius,
+        double rotationRad = 0, CadColor? color = null, string layer = "0")
+    {
+        Center = center;
+        MajorRadius = majorRadius;
+        MinorRadius = minorRadius;
+        RotationRad = rotationRad;
+        if (color.HasValue) Color = color.Value;
+        Layer = layer;
+    }
+
+    public override CadEntity CloneCore() =>
+        new EllipseEntity(Center, MajorRadius, MinorRadius, RotationRad, Color, Layer);
+
+    public override CadBounds GetBounds()
+    {
+        // Габарит повёрнутого эллипса: a²cos²θ + b²sin²θ (макс) и обратное (мин)
+        double c = Math.Cos(RotationRad), s = Math.Sin(RotationRad);
+        double a = MajorRadius, b = MinorRadius;
+        double ex = Math.Sqrt(a * a * c * c + b * b * s * s);
+        double ey = Math.Sqrt(a * a * s * s + b * b * c * c);
+        return new CadBounds(Center.X - ex, Center.Y - ey, Center.X + ex, Center.Y + ey);
+    }
+
+    public override bool HitTest(Point2D point, double tol)
+    {
+        // В локальной системе (без поворота): (x/a)² + (y/b)² = 1
+        double dx = point.X - Center.X, dy = point.Y - Center.Y;
+        double lx = dx * Math.Cos(RotationRad) + dy * Math.Sin(RotationRad);
+        double ly = -dx * Math.Sin(RotationRad) + dy * Math.Cos(RotationRad);
+        double v = (lx / MajorRadius) * (lx / MajorRadius) + (ly / MinorRadius) * (ly / MinorRadius);
+        // Приближение: |v-1| в безразмерных единицах × локальный радиус ≈ расстояние
+        double localR = Math.Min(MajorRadius, MinorRadius);
+        return Math.Abs(v - 1) * localR <= tol;
+    }
+
+    /// <summary>Точки эллипса (n сегментов) — для рендера и DXF.</summary>
+    public List<Point2D> GetPoints(int segments = 64)
+    {
+        var pts = new List<Point2D>(segments);
+        for (int i = 0; i < segments; i++)
+        {
+            double t = 2 * Math.PI * i / segments;
+            double x = MajorRadius * Math.Cos(t);
+            double y = MinorRadius * Math.Sin(t);
+            double rx = x * Math.Cos(RotationRad) - y * Math.Sin(RotationRad);
+            double ry = x * Math.Sin(RotationRad) + y * Math.Cos(RotationRad);
+            pts.Add(new Point2D(Center.X + rx, Center.Y + ry));
+        }
+        return pts;
+    }
+}
+
+/// <summary>Сплайн (кривая Безье по контрольным точкам, кубическая).</summary>
+public class SplineEntity : CadEntity
+{
+    public List<Point2D> ControlPoints { get; }
+    public bool IsClosed { get; set; }
+    public bool IsPolynomial { get; set; }
+
+    /// <summary>Степень: 3 — кубический Безье (по умолчанию), 2 — квадратичный.</summary>
+    public int Degree { get; set; } = 3;
+
+    public SplineEntity(IEnumerable<Point2D> controlPoints, CadColor? color = null,
+        string layer = "0", bool isClosed = false, int degree = 3)
+    {
+        ControlPoints = new List<Point2D>(controlPoints);
+        if (color.HasValue) Color = color.Value;
+        Layer = layer;
+        IsClosed = isClosed;
+        Degree = degree;
+    }
+
+    public override CadEntity CloneCore() =>
+        new SplineEntity(ControlPoints, Color, Layer, IsClosed, Degree);
+
+    public override CadBounds GetBounds()
+    {
+        if (ControlPoints.Count == 0) return new CadBounds(0, 0, 0, 0);
+        var b = CadBounds.Empty;
+        foreach (var p in ControlPoints)
+            b = b.Union(new CadBounds(p.X, p.Y, p.X, p.Y));
+        return b;
+    }
+
+    public override bool HitTest(Point2D point, double tol)
+    {
+        foreach (var p in Sample(16))
+        {
+            if (point.DistanceTo(p) <= tol) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Аппроксимация кривой точками (r ≤ 16 на сегмент).</summary>
+    public List<Point2D> Sample(int perSegment = 16)
+    {
+        var pts = new List<Point2D>();
+        if (ControlPoints.Count == 0) return pts;
+        if (ControlPoints.Count == 1) { pts.Add(ControlPoints[0]); return pts; }
+
+        int segments = IsClosed ? ControlPoints.Count : ControlPoints.Count - 1;
+        for (int s = 0; s < segments; s++)
+        {
+            var p0 = ControlPoints[s];
+            var p1 = ControlPoints[(s + 1) % ControlPoints.Count];
+            // Для кубического Безье нужны 4 точки: берём p0,p1 и соседние для направления
+            var pPrev = ControlPoints[(s - 1 + ControlPoints.Count) % ControlPoints.Count];
+            var pNext = ControlPoints[(s + 2) % ControlPoints.Count];
+            var c0 = s == 0 ? p0 : ControlPoints[s];
+            var c1 = Degree == 3
+                ? new Point2D(p0.X + (p1.X - pPrev.X) / 6.0, p0.Y + (p1.Y - pPrev.Y) / 6.0)
+                : p0;
+            var c2 = Degree == 3
+                ? new Point2D(p1.X - (pNext.X - p0.X) / 6.0, p1.Y - (pNext.Y - p0.Y) / 6.0)
+                : p1;
+            var c3 = p1;
+            for (int i = 0; i <= perSegment; i++)
+            {
+                double t = (double)i / perSegment;
+                pts.Add(BezierPoint(c0, c1, c2, c3, t));
+            }
+        }
+        return pts;
+    }
+
+    private static Point2D BezierPoint(Point2D p0, Point2D p1, Point2D p2, Point2D p3, double t)
+    {
+        double u = 1 - t;
+        double b0 = u * u * u, b1 = 3 * u * u * t, b2 = 3 * u * t * t, b3 = t * t * t;
+        return new Point2D(
+            b0 * p0.X + b1 * p1.X + b2 * p2.X + b3 * p3.X,
+            b0 * p0.Y + b1 * p1.Y + b2 * p2.Y + b3 * p3.Y);
+    }
+}

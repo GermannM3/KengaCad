@@ -146,6 +146,92 @@ public class CircleCommand : InteractiveCommand
     }
 }
 
+/// <summary>Эллипс: центр, полуось X, полуось Y, поворот (радианы).</summary>
+public class EllipseCommand : InteractiveCommand
+{
+    private readonly List<double> _numbers = new();
+    private bool _centerSet;
+
+    public EllipseCommand(CommandContext ctx) : base(ctx, "ELLIPSE") { }
+
+    public override bool AcceptsNumbers => true;
+
+    public override string Prompt => _centerSet
+        ? "ELLIPSE: укажите центр, полуось X, полуось Y и поворот (числа)"
+        : "ELLIPSE: укажите центр";
+
+    public override bool OnPoint(Point2D point)
+    {
+        if (_centerSet) return false;
+        _center = point;
+        _centerSet = true;
+        return true;
+    }
+
+    private Point2D _center;
+
+    public override bool OnNumber(double value)
+    {
+        // Числа: полуось X, полуось Y, поворот (радианы). Центр — первой точкой.
+        if (!_centerSet) return false;
+        _numbers.Add(value);
+        if (_numbers.Count == 1)
+        {
+            if (value <= 1e-9) return false;
+            return true;
+        }
+        if (_numbers.Count == 2)
+        {
+            if (value <= 1e-9) return false;
+            return true;
+        }
+        if (_numbers.Count == 3)
+        {
+            Context.AddEntity(new EllipseEntity(_center, _numbers[0], _numbers[1], value,
+                Context.Color, Context.Layer), "Эллипс");
+            _numbers.Clear();
+            _centerSet = false;
+            IsFinished = true;
+            return true;
+        }
+        return false;
+    }
+}
+
+/// <summary>Сплайн: точки до Enter, замыкание первой точки — замкнутый.</summary>
+public class SplineCommand : InteractiveCommand
+{
+    public SplineCommand(CommandContext ctx) : base(ctx, "SPLINE") { }
+
+    public override string Prompt => _points.Count == 0
+        ? "SPLINE: укажите первую контрольную точку"
+        : $"SPLINE: точек {_points.Count}, Enter — закончить";
+
+    public override bool OnPoint(Point2D point)
+    {
+        if (_points.Count > 2 && _points[0].DistanceTo(point) <= 1e-9)
+        {
+            var closed = new SplineEntity(_points, Context.Color, Context.Layer, true);
+            Context.AddEntity(closed, "Сплайн");
+            _points.Clear();
+            IsFinished = true;
+            return true;
+        }
+        _points.Add(point);
+        return true;
+    }
+
+    public override bool OnEnter()
+    {
+        if (_points.Count < 2) { IsFinished = true; return false; }
+        var spline = new SplineEntity(_points, Context.Color, Context.Layer);
+        Context.AddEntity(spline, "Сплайн");
+        _points.Clear();
+        IsFinished = true;
+        return true;
+    }
+}
+
 /// <summary>Прямоугольник: два угловых пункта.</summary>
 public class RectangleCommand : InteractiveCommand
 {
