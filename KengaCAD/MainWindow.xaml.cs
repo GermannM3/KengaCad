@@ -4318,7 +4318,7 @@ namespace KengaCAD
             {
                 var ext = System.IO.Path.GetExtension(_currentDrawingPath).ToLowerInvariant();
                 if (ext == ".dxf")
-                    CadDocumentIO.ExportDxf(_currentDrawingPath, _entities, _document.Layers);
+                    CadDocumentIO.ExportDxf(_currentDrawingPath, _entities, _document.Layers, _blocks);
                 else
                     CadDocumentIO.SaveDocument(_currentDrawingPath, _document);
                 StatusText.Text = $"Сохранено: {_currentDrawingPath}";

@@ -39,6 +39,19 @@ namespace KengaCAD
                 target.Lineweight = (double)layer.Lineweight / 100.0;
             }
 
+            // Блоки DXF → определения блоков документа (имя + сущности)
+            foreach (var blk in dxf.Blocks)
+            {
+                if (blk == null || string.IsNullOrWhiteSpace(blk.Name)) continue;
+                var def = new CadBlockDefinition { Name = blk.Name };
+                foreach (var be in blk.Entities)
+                {
+                    var ent = ImportEntity(be);
+                    if (ent != null) def.Entities.Add(ent);
+                }
+                doc.Blocks.Add(def);
+            }
+
             doc.Entities.AddRange(Import(dxf));
             return doc;
         }
@@ -111,6 +124,18 @@ namespace KengaCAD
                     result.Add(new SplineEntity(pts, ToCadColor(sp.Color), sp.Layer.Name));
             }
 
+            // Вставки блоков: имя блока, точка вставки, масштаб, поворот
+            foreach (var ins in doc.Entities.Inserts)
+            {
+                if (ins.Block == null) continue;
+                result.Add(new BlockReferenceEntity(
+                    ins.Block.Name,
+                    new Point2D(ins.Position.X, ins.Position.Y),
+                    ins.Rotation * Math.PI / 180.0,
+                    ins.Scale.X,
+                    ToCadColor(ins.Color), ins.Layer.Name));
+            }
+
             // Размеры: раньше экспортировались вообще молча терялись.
             foreach (var dim in doc.Entities.Dimensions)
             {
@@ -134,6 +159,60 @@ namespace KengaCAD
             return result;
         }
 
+        /// <summary>Одна сущность DXF → CadEntity (для содержимого блоков).</summary>
+        private static CadEntity? ImportEntity(EntityObject be)
+        {
+            switch (be)
+            {
+                case Line line:
+                    return new LineEntity(
+                        new Point2D(line.StartPoint.X, line.StartPoint.Y),
+                        new Point2D(line.EndPoint.X, line.EndPoint.Y),
+                        ToCadColor(line.Color), line.Layer.Name);
+                case Circle circle:
+                    return new CircleEntity(
+                        new Point2D(circle.Center.X, circle.Center.Y),
+                        circle.Radius, ToCadColor(circle.Color), circle.Layer.Name);
+                case Arc arc:
+                {
+                    double start = arc.StartAngle;
+                    double end = arc.EndAngle;
+                    double sweep = end - start;
+                    if (sweep < 0) sweep += 360;
+                    return new ArcEntity(
+                        new Point2D(arc.Center.X, arc.Center.Y),
+                        arc.Radius, start, sweep, ToCadColor(arc.Color), arc.Layer.Name);
+                }
+                case Polyline2D pl:
+                {
+                    var pts = pl.Vertexes.Select(v => new Point2D(v.Position.X, v.Position.Y)).ToList();
+                    if (pts.Count < 2) return null;
+                    return new PolylineEntity(pts, ToCadColor(pl.Color), pl.Layer.Name, pl.IsClosed);
+                }
+                case Ellipse el:
+                    return new EllipseEntity(
+                        new Point2D(el.Center.X, el.Center.Y),
+                        el.MajorAxis, el.MinorAxis,
+                        el.Rotation * Math.PI / 180.0,
+                        ToCadColor(el.Color), el.Layer.Name);
+                case netDxf.Entities.Spline sp:
+                {
+                    var cps = sp.ControlPoints.ToList();
+                    var pts = cps.Count > 0
+                        ? cps.Select(p => new Point2D(p.X, p.Y)).ToList()
+                        : sp.FitPoints.Select(p => new Point2D(p.X, p.Y)).ToList();
+                    if (pts.Count < 2) return null;
+                    return new SplineEntity(pts, ToCadColor(sp.Color), sp.Layer.Name);
+                }
+                case Text text:
+                    return new TextEntity(
+                        new Point2D(text.Position.X, text.Position.Y),
+                        text.Value, ToCadColor(text.Color), text.Layer.Name, text.Height);
+                default:
+                    return null;
+            }
+        }
+
         /// <summary>
         /// Позиция линии линейного размера: середина базовой линии + нормаль на offset.
         /// </summary>
@@ -151,7 +230,8 @@ namespace KengaCAD
             return new Point2D(mid.X + nx * off, mid.Y + ny * off);
         }
 
-        public static void Export(string filePath, IEnumerable<CadEntity> entities, LayerManager? layers = null)
+        public static void Export(string filePath, IEnumerable<CadEntity> entities, LayerManager? layers = null,
+            IEnumerable<CadBlockDefinition>? blocks = null)
         {
             var doc = new DxfDocument();
 
@@ -243,9 +323,56 @@ namespace KengaCAD
                                 V2(start.X, start.Y), V2(end.X, end.Y))
                             { Color = color, Layer = LayerOf(doc, ent.Layer) });
                         break;
+                    case BlockReferenceEntity br:
+                        // Вставка блока: имя, точка вставки, масштаб, поворот.
+                        // Содержимое блока — в таблице блоков документа (если передано).
+                        if (blocks != null)
+                        {
+                            var def = blocks.FirstOrDefault(b => b.Name == br.BlockName);
+                            if (def != null)
+                            {
+                                var blk = new netDxf.Blocks.Block(br.BlockName);
+                                foreach (var be in def.Entities)
+                                {
+                                    var dxEnt = ExportEntity(be, color);
+                                    if (dxEnt != null) blk.Entities.Add(dxEnt);
+                                }
+                                doc.Blocks.Add(blk);
+                            }
+                        }
+                        break;
                 }
             }
             doc.Save(filePath);
+        }
+
+        /// <summary>Одна сущность документа → DXF-сущность (для содержимого блока).</summary>
+        private static EntityObject? ExportEntity(CadEntity ent, AciColor color)
+        {
+            switch (ent)
+            {
+                case LineEntity l:
+                    return new DxfLine(V2(l.Start.X, l.Start.Y), V2(l.End.X, l.End.Y)) { Color = color };
+                case CircleEntity c:
+                    return new Circle(V2(c.Center.X, c.Center.Y), (float)c.Radius) { Color = color };
+                case ArcEntity a:
+                {
+                    double s = a.StartAngle, e = a.StartAngle + a.SweepAngle;
+                    double lo = Math.Min(s, e), hi = Math.Max(s, e);
+                    return new Arc(V2(a.Center.X, a.Center.Y), (float)a.Radius, (float)lo, (float)hi) { Color = color };
+                }
+                case PolylineEntity pl when pl.Points.Count >= 2:
+                    return new Polyline2D(pl.Points.Select(p => new Polyline2DVertex((float)p.X, (float)p.Y)).ToList(), pl.IsClosed) { Color = color };
+                case EllipseEntity el:
+                    return new Ellipse(V2(el.Center.X, el.Center.Y), (float)el.MajorRadius, (float)el.MinorRadius) { Color = color };
+                case SplineEntity sp when sp.ControlPoints.Count >= 2:
+                    return new netDxf.Entities.Spline(
+                        sp.ControlPoints.Select(p => new netDxf.Vector3((float)p.X, (float)p.Y, 0)).ToList()) { Color = color };
+                case TextEntity t:
+                    return new Text(t.Text, V2(t.Position.X, t.Position.Y), (float)t.Height) { Color = color };
+                default:
+                    return null;
+            }
         }
 
         private static void AddPolyline(DxfDocument doc, CadEntity ent, List<Point2D> points, bool closed)

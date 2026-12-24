@@ -51,5 +51,10 @@ namespace KengaCAD
         /// <summary>Экспорт DXF вместе со слоями документа (цвет, видимость, заморозка, блокировка).</summary>
         public static void ExportDxf(string path, IEnumerable<CadEntity> entities, LayerManager? layers) =>
             NetDxfIO.Export(path, entities, layers);
+
+        /// <summary>Экспорт DXF вместе со слоями и определениями блоков.</summary>
+        public static void ExportDxf(string path, IEnumerable<CadEntity> entities, LayerManager? layers,
+            IEnumerable<CadBlockDefinition>? blocks) =>
+            NetDxfIO.Export(path, entities, layers, blocks);
     }
 }
