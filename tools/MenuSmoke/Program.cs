@@ -34,7 +34,8 @@ foreach (var draw in new[]
          {
              "LINE", "CIRCLE", "ARC", "POLYLINE", "RECTANGLE", "MOVE", "COPY", "PAN",
              "TEXT", "DIMLINEAR", "DIMRADIUS", "ROTATE", "SCALE", "MIRROR", "TRIM",
-             "EXTEND", "FILLET", "CREATEBLOCK", "INSERTBLOCK"
+             "EXTEND", "FILLET", "CREATEBLOCK", "INSERTBLOCK",
+             "ELLIPSE", "SPLINE", "HATCH"
          })
     handled.Add(draw);
 
