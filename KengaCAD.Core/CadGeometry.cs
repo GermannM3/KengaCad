@@ -149,6 +149,19 @@ public static class CadGeometry
                 dr.Center = new Point2D(dr.Center.X + delta.X, dr.Center.Y + delta.Y);
                 dr.LabelPoint = new Point2D(dr.LabelPoint.X + delta.X, dr.LabelPoint.Y + delta.Y);
                 break;
+            case EllipseEntity e:
+                e.Center = new Point2D(e.Center.X + delta.X, e.Center.Y + delta.Y);
+                break;
+            case SplineEntity s:
+                for (int i = 0; i < s.ControlPoints.Count; i++)
+                    s.ControlPoints[i] = new Point2D(s.ControlPoints[i].X + delta.X, s.ControlPoints[i].Y + delta.Y);
+                break;
+            case HatchEntity h:
+                MoveEntity(h.Boundary, delta);
+                break;
+            case BlockReferenceEntity br:
+                br.InsertPoint = new Point2D(br.InsertPoint.X + delta.X, br.InsertPoint.Y + delta.Y);
+                break;
         }
     }
 
@@ -195,6 +208,23 @@ public static class CadGeometry
                 dr.Center = ScalePt(dr.Center);
                 dr.Radius *= factor;
                 dr.LabelPoint = ScalePt(dr.LabelPoint);
+                break;
+            case EllipseEntity e:
+                e.Center = ScalePt(e.Center);
+                e.MajorRadius *= factor;
+                e.MinorRadius *= factor;
+                break;
+            case SplineEntity s:
+                for (int i = 0; i < s.ControlPoints.Count; i++)
+                    s.ControlPoints[i] = ScalePt(s.ControlPoints[i]);
+                break;
+            case HatchEntity h:
+                ScaleEntity(h.Boundary, center, factor);
+                h.Spacing *= factor;
+                break;
+            case BlockReferenceEntity br:
+                br.InsertPoint = ScalePt(br.InsertPoint);
+                br.Scale *= factor;
                 break;
         }
     }
