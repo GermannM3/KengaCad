@@ -162,6 +162,19 @@ public static class CadGeometry
             case BlockReferenceEntity br:
                 br.InsertPoint = new Point2D(br.InsertPoint.X + delta.X, br.InsertPoint.Y + delta.Y);
                 break;
+            case MTextEntity mt:
+                mt.Position = new Point2D(mt.Position.X + delta.X, mt.Position.Y + delta.Y);
+                break;
+            case DimDiameterEntity dd:
+                dd.Center = new Point2D(dd.Center.X + delta.X, dd.Center.Y + delta.Y);
+                dd.LabelPoint = new Point2D(dd.LabelPoint.X + delta.X, dd.LabelPoint.Y + delta.Y);
+                break;
+            case DimAngularEntity da:
+                da.Vertex = new Point2D(da.Vertex.X + delta.X, da.Vertex.Y + delta.Y);
+                da.P1 = new Point2D(da.P1.X + delta.X, da.P1.Y + delta.Y);
+                da.P2 = new Point2D(da.P2.X + delta.X, da.P2.Y + delta.Y);
+                da.LabelPoint = new Point2D(da.LabelPoint.X + delta.X, da.LabelPoint.Y + delta.Y);
+                break;
         }
     }
 
@@ -225,6 +238,22 @@ public static class CadGeometry
             case BlockReferenceEntity br:
                 br.InsertPoint = ScalePt(br.InsertPoint);
                 br.Scale *= factor;
+                break;
+            case MTextEntity mt:
+                mt.Position = ScalePt(mt.Position);
+                mt.Height *= factor;
+                mt.Width *= factor;
+                break;
+            case DimDiameterEntity dd:
+                dd.Center = ScalePt(dd.Center);
+                dd.Radius *= factor;
+                dd.LabelPoint = ScalePt(dd.LabelPoint);
+                break;
+            case DimAngularEntity da:
+                da.Vertex = ScalePt(da.Vertex);
+                da.P1 = ScalePt(da.P1);
+                da.P2 = ScalePt(da.P2);
+                da.LabelPoint = ScalePt(da.LabelPoint);
                 break;
         }
     }

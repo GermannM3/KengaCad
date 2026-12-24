@@ -42,7 +42,8 @@
 
 Этапы MASTER_ROADMAP 0–9 закрыты (2.6.0 → 5.0.0).
 «Ещё 10%» (Sprint 10): Ellipse/Spline/Hatch ✅, блоки с резолвом ✅,
-листы + PDF ✅, DXF round-trip ✅, EXTRUDE эллипсов/сплайнов ✅.
+листы + PDF ✅, DXF round-trip ✅, EXTRUDE эллипсов/сплайнов ✅,
+MTEXT ✅, DIMDIAMETER ✅, DIMANGULAR ✅ (DIMALIGNED — алиас DIMLINEAR ✅).
 Осталось: нативный DWG, solid B-Rep, UI-диалоги CAM, сборки в UI,
-MTEXT/DIMALIGNED/DIMANGULAR/DIMDIAMETER, панель свойств слоя.
+панель свойств слоя.
 См. `NEXT_TASK.md`.

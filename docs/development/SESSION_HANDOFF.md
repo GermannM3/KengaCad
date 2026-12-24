@@ -1,6 +1,29 @@
 # Передача сессии
 
-## Последняя завершённая работа (Sprint 10 — «ещё 10%», часть 1)
+## Последняя завершённая работа (Sprint 10 — «ещё 10%», часть 2: MTEXT и размеры)
+
+Закрыто (проверки: ядро 692/692, UI 111/111, 4 smoke exit=0, exe Responding=True):
+
+- **MTextEntity**: многострочный текст (Position, Text с `\n`, Height, Width),
+  `Lines`, GetBounds/HitTest; команда `MTEXT`/`MT` (строки через `|`), кнопка «МТекст» в ленте.
+- **DimDiameterEntity** + команда `DIMDIAMETER`/`DDI` (окружность → выноска, текст «Ø{d}»),
+  кнопка «Диаметр».
+- **DimAngularEntity** + команда `DIMANGULAR`/`DAN` (вершина, две точки на лучах, угол 0..360°),
+  кнопка «Угол».
+- **DIMALIGNED** — алиас к существующему `DIMLINEAR` (DimLinearEntity — аналог AlignedDimension).
+- **Рендер**: DrawMText (построчно), DrawDimDiameter (линия через центр + выноска),
+  DrawDimAngular (лучи + дуга + градусы); hit-test для всех трёх.
+- **Move/Scale** в `CadGeometry` для MTextEntity/DimDiameterEntity/DimAngularEntity.
+- **Сериализация** `.kenga` (ToDto/FromDto): MTEXT, DIMDIAMETER, DIMANGULAR.
+- **DXF (netDxf)**: экспорт/импорт MText (`\P` ↔ `\n`, RectangleWidth),
+  DiametricDimension, Angular3PointDimension; 3 round-trip теста в `DxfRoundTripTests`.
+- **MenuSmoke**: теги MTEXT, DIMDIAMETER, DIMANGULAR добавлены.
+- **Тесты ядра**: `KengaCAD.Tests/MTextAndDimsTests.cs` (12 тестов).
+- **README**: строка «Аннотации» в матрице и в разделе v5.0.0, 692+111 тестов.
+
+Следующий шаг: нативный DWG, solid B-Rep, UI-диалоги CAM, сборки в UI, панель свойств слоя. См. `NEXT_TASK.md`.
+
+## Предыдущая завершённая работа (Sprint 10 — «ещё 10%», часть 1)
 
 Закрыто (проверки: ядро 680/680, UI 108/108, 4 smoke exit=0, exe Responding=True):
 

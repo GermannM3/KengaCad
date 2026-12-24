@@ -5,11 +5,12 @@
 
 ## Кандидаты на «ещё 10%» (по разрывам с AutoCAD/RoboDK)
 
-1. **2D-примитивы, которых нет в AutoCAD-паритете**: Ellipse, Spline, Hatch,
-   MTEXT; DIMALIGNED / DIMANGULAR / DIMDIAMETER.
-2. **Блоки**: определение блока + `INSERT` как сущность (сейчас `INSERTBLOCK`
-   без определения), атрибуты.
-3. **Листы (Model/Layout) и печать в масштабе** (сейчас PDF — растр 1200×800).
+1. ~~**2D-примитивы, которых нет в AutoCAD-паритете**: Ellipse, Spline, Hatch,
+   MTEXT; DIMALIGNED / DIMANGULAR / DIMDIAMETER.~~ — ✅ закрыто (MTEXT,
+   DIMDIAMETER, DIMANGULAR; DIMALIGNED — алиас DIMLINEAR).
+2. ~~**Блоки**: определение блока + `INSERT` как сущность, атрибуты.~~ — ✅ закрыто
+   (резолв блоков; атрибуты не реализованы).
+3. ~~**Листы (Model/Layout) и печать в масштабе**~~ — ✅ закрыто (A0–A4 + PDF штамп).
 4. **Нативный DWG** (сейчас только через внешний ODA File Converter).
 5. **Solid B-Rep / OCCT**: булевы операции, NURBS; сейчас полигональный B-Rep
    и честный отказ по OCCT (нет нативных бинарников в офлайн-контуре).

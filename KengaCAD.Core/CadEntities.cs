@@ -469,6 +469,138 @@ public class CadBlockDefinition
     public Point2D BasePoint { get; set; }
 }
 
+/// <summary>Многострочный текст: строки (разделитель \n), высота, ширина блока (0 = без ограничения).</summary>
+public class MTextEntity : CadEntity
+{
+    public Point2D Position { get; set; }
+    public string Text { get; set; } = "";
+    public double Height { get; set; } = 24;
+
+    /// <summary>Ширина блока переноса строк; 0 = без ограничения.</summary>
+    public double Width { get; set; }
+
+    public MTextEntity(Point2D position, string text, CadColor? color = null, string layer = "0",
+        double height = 24, double width = 0)
+    {
+        Position = position;
+        Text = text;
+        Height = height;
+        Width = width;
+        if (color.HasValue) Color = color.Value;
+        Layer = layer;
+    }
+
+    public IReadOnlyList<string> Lines => Text.Replace("\r\n", "\n").Split('\n');
+
+    public override CadEntity CloneCore() => new MTextEntity(Position, Text, Color, Layer, Height, Width);
+
+    public override CadBounds GetBounds()
+    {
+        var lines = Lines;
+        double maxLen = 0;
+        foreach (var l in lines) maxLen = Math.Max(maxLen, l.Length);
+        double w = Width > 0 ? Width : maxLen * Height * 0.6;
+        double h = lines.Count * Height * 1.2;
+        return new CadBounds(Position.X, Position.Y - h, Position.X + w, Position.Y);
+    }
+
+    public override bool HitTest(Point2D point, double tol)
+    {
+        var b = GetBounds();
+        return point.X >= b.MinX - tol && point.X <= b.MaxX + tol &&
+               point.Y >= b.MinY - tol && point.Y <= b.MaxY + tol;
+    }
+}
+
+/// <summary>Диаметральный размер: центр, радиус, точка выноски. Текст «Ø{d}».</summary>
+public class DimDiameterEntity : CadEntity
+{
+    public Point2D Center { get; set; }
+    public double Radius { get; set; }
+    public Point2D LabelPoint { get; set; }
+
+    public DimDiameterEntity(Point2D center, double radius, Point2D labelPoint,
+        CadColor? color = null, string layer = "0")
+    {
+        Center = center;
+        Radius = radius;
+        LabelPoint = labelPoint;
+        if (color.HasValue) Color = color.Value;
+        Layer = layer;
+    }
+
+    public double Diameter => Radius * 2;
+
+    /// <summary>Точка на окружности в направлении выноски.</summary>
+    public Point2D Edge
+    {
+        get
+        {
+            double dx = LabelPoint.X - Center.X, dy = LabelPoint.Y - Center.Y;
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            if (len < 1e-9) return new Point2D(Center.X + Radius, Center.Y);
+            return new Point2D(Center.X + dx / len * Radius, Center.Y + dy / len * Radius);
+        }
+    }
+
+    public override CadEntity CloneCore() => new DimDiameterEntity(Center, Radius, LabelPoint, Color, Layer);
+
+    public override CadBounds GetBounds() => new(
+        Math.Min(Center.X - Radius, LabelPoint.X),
+        Math.Min(Center.Y - Radius, LabelPoint.Y),
+        Math.Max(Center.X + Radius, LabelPoint.X),
+        Math.Max(Center.Y + Radius, LabelPoint.Y));
+
+    public override bool HitTest(Point2D point, double tol) =>
+        CadGeometry.DistancePointToSegment(point, Center, Edge) <= tol;
+}
+
+/// <summary>Угловой размер: вершина угла, две точки на лучах, точка выноски.</summary>
+public class DimAngularEntity : CadEntity
+{
+    public Point2D Vertex { get; set; }
+    public Point2D P1 { get; set; }
+    public Point2D P2 { get; set; }
+    public Point2D LabelPoint { get; set; }
+
+    public DimAngularEntity(Point2D vertex, Point2D p1, Point2D p2, Point2D labelPoint,
+        CadColor? color = null, string layer = "0")
+    {
+        Vertex = vertex;
+        P1 = p1;
+        P2 = p2;
+        LabelPoint = labelPoint;
+        if (color.HasValue) Color = color.Value;
+        Layer = layer;
+    }
+
+    /// <summary>Угол между лучами (градусы, 0..360, против часовой от P1 к P2).</summary>
+    public double AngleDeg
+    {
+        get
+        {
+            double a1 = Math.Atan2(P1.Y - Vertex.Y, P1.X - Vertex.X);
+            double a2 = Math.Atan2(P2.Y - Vertex.Y, P2.X - Vertex.X);
+            double d = (a2 - a1) * 180.0 / Math.PI;
+            while (d < 0) d += 360;
+            while (d >= 360) d -= 360;
+            return d;
+        }
+    }
+
+    public override CadEntity CloneCore() => new DimAngularEntity(Vertex, P1, P2, LabelPoint, Color, Layer);
+
+    public override CadBounds GetBounds() => new(
+        Math.Min(Math.Min(Vertex.X, P1.X), Math.Min(P2.X, LabelPoint.X)),
+        Math.Min(Math.Min(Vertex.Y, P1.Y), Math.Min(P2.Y, LabelPoint.Y)),
+        Math.Max(Math.Max(Vertex.X, P1.X), Math.Max(P2.X, LabelPoint.X)),
+        Math.Max(Math.Max(Vertex.Y, P1.Y), Math.Max(P2.Y, LabelPoint.Y)));
+
+    public override bool HitTest(Point2D point, double tol) =>
+        CadGeometry.DistancePointToSegment(point, Vertex, P1) <= tol ||
+        CadGeometry.DistancePointToSegment(point, Vertex, P2) <= tol;
+}
+
 /// <summary>Эллипс: центр, полуоси, поворот. Поворот — против часовой, радианы.</summary>
 public class EllipseEntity : CadEntity
 {

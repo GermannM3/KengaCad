@@ -557,11 +557,20 @@
                                     Click="RibbonCommand_Click" Tag="TEXT" Content="Текст"
                                     ToolTip="Добавить текст"/>
                             <Button Style="{StaticResource RibbonButtonStyle}" 
+                                    Click="RibbonCommand_Click" Tag="MTEXT" Content="МТекст"
+                                    ToolTip="Многострочный текст (MTEXT, строки через |)"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}" 
                                     Click="RibbonCommand_Click" Tag="DIMLINEAR" Content="Размер"
                                     ToolTip="Линейный размер"/>
                             <Button Style="{StaticResource RibbonButtonStyle}" 
                                     Click="RibbonCommand_Click" Tag="DIMRADIUS" Content="Радиус"
                                     ToolTip="Размер радиуса"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}" 
+                                    Click="RibbonCommand_Click" Tag="DIMDIAMETER" Content="Диаметр"
+                                    ToolTip="Диаметральный размер"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}" 
+                                    Click="RibbonCommand_Click" Tag="DIMANGULAR" Content="Угол"
+                                    ToolTip="Угловой размер"/>
                             <Button Style="{StaticResource RibbonButtonStyle}" 
                                     Click="RibbonCommand_Click" Tag="EXPORTPDF" Content="PDF"
                                     ToolTip="Экспорт чертежа в PDF"/>

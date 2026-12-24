@@ -244,6 +244,26 @@ public static class DocumentSerializer
                 dto.X0 = t.Position.X; dto.Y0 = t.Position.Y;
                 dto.Text = t.Text; dto.TextHeight = t.Height;
                 break;
+            case MTextEntity mt:
+                dto.Type = "MTEXT";
+                dto.X0 = mt.Position.X; dto.Y0 = mt.Position.Y;
+                dto.Text = mt.Text; dto.TextHeight = mt.Height; dto.Radius = mt.Width;
+                break;
+            case DimDiameterEntity dd:
+                dto.Type = "DIMDIAMETER";
+                dto.X0 = dd.Center.X; dto.Y0 = dd.Center.Y; dto.Radius = dd.Radius;
+                dto.X1 = dd.LabelPoint.X; dto.Y1 = dd.LabelPoint.Y;
+                break;
+            case DimAngularEntity da:
+                dto.Type = "DIMANGULAR";
+                dto.Points = new List<double[]>
+                {
+                    new[] { da.Vertex.X, da.Vertex.Y },
+                    new[] { da.P1.X, da.P1.Y },
+                    new[] { da.P2.X, da.P2.Y },
+                    new[] { da.LabelPoint.X, da.LabelPoint.Y }
+                };
+                break;
             case DimLinearEntity d:
                 dto.Type = "DIMLINEAR";
                 dto.X0 = d.P1.X; dto.Y0 = d.P1.Y; dto.X1 = d.P2.X; dto.Y1 = d.P2.Y;
@@ -297,6 +317,16 @@ public static class DocumentSerializer
                 (dto.Points ?? new()).Select(p => new Point2D(p[0], p[1])).ToList(),
                 color, layer, dto.IsClosed),
             "TEXT" => new TextEntity(new Point2D(dto.X0, dto.Y0), dto.Text ?? "", color, layer, dto.TextHeight),
+            "MTEXT" => new MTextEntity(new Point2D(dto.X0, dto.Y0), dto.Text ?? "", color, layer, dto.TextHeight, dto.Radius),
+            "DIMDIAMETER" => new DimDiameterEntity(new Point2D(dto.X0, dto.Y0), dto.Radius,
+                new Point2D(dto.X1, dto.Y1), color, layer),
+            "DIMANGULAR" => (dto.Points is { Count: >= 4 })
+                ? new DimAngularEntity(
+                    new Point2D(dto.Points[0][0], dto.Points[0][1]),
+                    new Point2D(dto.Points[1][0], dto.Points[1][1]),
+                    new Point2D(dto.Points[2][0], dto.Points[2][1]),
+                    new Point2D(dto.Points[3][0], dto.Points[3][1]), color, layer)
+                : null,
             "DIMLINEAR" => new DimLinearEntity(new Point2D(dto.X0, dto.Y0), new Point2D(dto.X1, dto.Y1),
                 new Point2D(dto.Radius, dto.StartAngle), color, layer),
             "DIMRADIUS" => new DimRadiusEntity(new Point2D(dto.X0, dto.Y0), dto.Radius,

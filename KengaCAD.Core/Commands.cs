@@ -391,6 +391,34 @@ public class TextCommand : InteractiveCommand
     }
 }
 
+/// <summary>Многострочный текст: точка вставки, затем строки (разделитель «|» или \n).</summary>
+public class MTextCommand : InteractiveCommand
+{
+    public MTextCommand(CommandContext ctx) : base(ctx, "MTEXT") { }
+
+    public override string Prompt => _points.Count == 0
+        ? "MTEXT: укажите точку вставки"
+        : "MTEXT: введите текст (строки через |)";
+
+    public override bool OnPoint(Point2D point)
+    {
+        if (_points.Count > 0) return false;
+        _points.Add(point);
+        return true;
+    }
+
+    /// <summary>Ввод текста: «|» или \n — перенос строки.</summary>
+    public bool OnText(string? text)
+    {
+        if (_points.Count == 0 || string.IsNullOrWhiteSpace(text)) { IsFinished = true; return false; }
+        string normalized = text.Trim().Replace("|", "\n");
+        Context.AddEntity(new MTextEntity(_points[0], normalized, Context.Color, Context.Layer), "Многострочный текст");
+        _points.Clear();
+        IsFinished = true;
+        return true;
+    }
+}
+
 /// <summary>
 /// Перемещение выделенного: базовая точка, затем смещение.
 /// Работает как интерактивная команда и как однострочник `MOVE 0,0 10,0`.
@@ -777,6 +805,80 @@ public class DimRadiusCommand : InteractiveCommand
     {
         _circle = null;
         base.OnCancel();
+    }
+}
+
+/// <summary>Диаметральный размер: окружность, затем положение выноски. Текст «Ø{d}».</summary>
+public class DimDiameterCommand : InteractiveCommand
+{
+    private CircleEntity? _circle;
+
+    public DimDiameterCommand(CommandContext ctx) : base(ctx, "DIMDIAMETER") { }
+
+    public override string Prompt => _circle == null
+        ? "DIMDIAMETER: выберите окружность"
+        : "DIMDIAMETER: укажите положение выноски";
+
+    public override bool OnPoint(Point2D point)
+    {
+        if (_circle == null)
+        {
+            _circle = Context.HitTest?.Invoke(point) as CircleEntity;
+            if (_circle == null) { LastMessage = "DIMDIAMETER: выберите окружность"; return false; }
+            return true;
+        }
+
+        Context.AddEntity(new DimDiameterEntity(_circle.Center, _circle.Radius, point,
+            Context.Color, Context.Layer), "Диаметральный размер");
+        _circle = null;
+        IsFinished = true;
+        LastMessage = "Диаметральный размер добавлен";
+        return true;
+    }
+
+    public override void OnCancel()
+    {
+        _circle = null;
+        base.OnCancel();
+    }
+}
+
+/// <summary>Угловой размер: вершина, точка на первом луче, точка на втором луче.</summary>
+public class DimAngularCommand : InteractiveCommand
+{
+    public DimAngularCommand(CommandContext ctx) : base(ctx, "DIMANGULAR") { }
+
+    public override string Prompt => _points.Count switch
+    {
+        0 => "DIMANGULAR: укажите вершину угла",
+        1 => "DIMANGULAR: укажите точку на первом луче",
+        _ => "DIMANGULAR: укажите точку на втором луче"
+    };
+
+    public override bool OnPoint(Point2D point)
+    {
+        _points.Add(point);
+        if (_points.Count < 3) return true;
+
+        var vertex = _points[0];
+        var p1 = _points[1];
+        var p2 = _points[2];
+        // Выноска — середина дуги между лучами, чуть дальше точек лучей.
+        double r = Math.Min(vertex.DistanceTo(p1), vertex.DistanceTo(p2));
+        if (r < 1e-6) r = 10;
+        var mid = new Point2D((p1.X + p2.X) * 0.5, (p1.Y + p2.Y) * 0.5);
+        double dx = mid.X - vertex.X, dy = mid.Y - vertex.Y;
+        double len = Math.Sqrt(dx * dx + dy * dy);
+        var label = len < 1e-9
+            ? new Point2D(vertex.X + r * 0.5, vertex.Y + r * 0.5)
+            : new Point2D(vertex.X + dx / len * r * 0.6, vertex.Y + dy / len * r * 0.6);
+
+        Context.AddEntity(new DimAngularEntity(vertex, p1, p2, label,
+            Context.Color, Context.Layer), "Угловой размер");
+        _points.Clear();
+        IsFinished = true;
+        LastMessage = "Угловой размер добавлен";
+        return true;
     }
 }
 

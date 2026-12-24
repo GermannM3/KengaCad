@@ -102,6 +102,13 @@ namespace KengaCAD
                     new Point2D(text.Position.X, text.Position.Y),
                     text.Value, ToCadColor(text.Color), text.Layer.Name, text.Height));
 
+            // Многострочный текст: \P в DXF — перенос строки.
+            foreach (var mt in doc.Entities.MTexts)
+                result.Add(new MTextEntity(
+                    new Point2D(mt.Position.X, mt.Position.Y),
+                    (mt.Value ?? "").Replace("\\P", "\n"),
+                    ToCadColor(mt.Color), mt.Layer.Name, mt.Height, mt.RectangleWidth));
+
             // Эллипсы: центр, полуоси (MajorAxis/MinorAxis — длина полуоси), поворот
             foreach (var el in doc.Entities.Ellipses)
             {
@@ -154,6 +161,34 @@ namespace KengaCAD
                     double radius = Math.Sqrt(
                         Math.Pow(refPt.X - center.X, 2) + Math.Pow(refPt.Y - center.Y, 2));
                     result.Add(new DimRadiusEntity(center, radius, refPt, color, layer));
+                }
+                else if (dim is DiametricDimension dd)
+                {
+                    var center = new Point2D(dd.CenterPoint.X, dd.CenterPoint.Y);
+                    var refPt = new Point2D(dd.ReferencePoint.X, dd.ReferencePoint.Y);
+                    double radius = Math.Sqrt(
+                        Math.Pow(refPt.X - center.X, 2) + Math.Pow(refPt.Y - center.Y, 2));
+                    result.Add(new DimDiameterEntity(center, radius, refPt, color, layer));
+                }
+                else if (dim is Angular3PointDimension a3)
+                {
+                    var vertex = new Point2D(a3.CenterPoint.X, a3.CenterPoint.Y);
+                    var p1 = new Point2D(a3.StartPoint.X, a3.StartPoint.Y);
+                    var p2 = new Point2D(a3.EndPoint.X, a3.EndPoint.Y);
+                    var arc = a3.ArcDefinitionPoint;
+                    var label = new Point2D(arc.X, arc.Y);
+                    if (vertex.DistanceTo(label) < 1e-6)
+                    {
+                        // Вырожденная дуга — берём середину между лучами на половине радиуса.
+                        var mid = new Point2D((p1.X + p2.X) * 0.5, (p1.Y + p2.Y) * 0.5);
+                        double r = Math.Min(vertex.DistanceTo(p1), vertex.DistanceTo(p2)) * 0.4;
+                        double dx = mid.X - vertex.X, dy = mid.Y - vertex.Y;
+                        double len = Math.Sqrt(dx * dx + dy * dy);
+                        label = len < 1e-9
+                            ? new Point2D(vertex.X + r, vertex.Y)
+                            : new Point2D(vertex.X + dx / len * r, vertex.Y + dy / len * r);
+                    }
+                    result.Add(new DimAngularEntity(vertex, p1, p2, label, color, layer));
                 }
             }
             return result;
@@ -208,6 +243,11 @@ namespace KengaCAD
                     return new TextEntity(
                         new Point2D(text.Position.X, text.Position.Y),
                         text.Value, ToCadColor(text.Color), text.Layer.Name, text.Height);
+                case MText mt:
+                    return new MTextEntity(
+                        new Point2D(mt.Position.X, mt.Position.Y),
+                        (mt.Value ?? "").Replace("\\P", "\n"),
+                        ToCadColor(mt.Color), mt.Layer.Name, mt.Height, mt.RectangleWidth);
                 default:
                     return null;
             }
@@ -291,11 +331,27 @@ namespace KengaCAD
                         doc.Entities.Add(new Text(t.Text, V2(t.Position.X, t.Position.Y), (float)t.Height)
                         { Color = color, Layer = LayerOf(doc, ent.Layer) });
                         break;
+                    case MTextEntity mt:
+                    {
+                        // DXF: перенос строки — \P; ширина блока — RectangleWidth.
+                        var dxfMText = new MText(mt.Text.Replace("\n", "\\P"),
+                            V2(mt.Position.X, mt.Position.Y), (float)mt.Height)
+                        { Color = color, Layer = LayerOf(doc, ent.Layer) };
+                        if (mt.Width > 0) dxfMText.RectangleWidth = (float)mt.Width;
+                        doc.Entities.Add(dxfMText);
+                        break;
+                    }
                     case DimLinearEntity d:
                         AddAlignedDimension(doc, ent, d);
                         break;
                     case DimRadiusEntity dr:
                         AddRadialDimension(doc, ent, dr);
+                        break;
+                    case DimDiameterEntity dd:
+                        AddDiametricDimension(doc, ent, dd);
+                        break;
+                    case DimAngularEntity da:
+                        AddAngularDimension(doc, ent, da);
                         break;
                     case EllipseEntity el:
                         // DXF: эллипс — центр, большая полуось, малая полуось
@@ -444,6 +500,32 @@ namespace KengaCAD
                 ? V2(dr.Center.X + dx / len * dr.Radius, dr.Center.Y + dy / len * dr.Radius)
                 : V2(dr.Center.X + dr.Radius, dr.Center.Y);
             var dim = new RadialDimension(center, reference);
+            dim.Color = ToAci(ent.Color);
+            dim.Layer = LayerOf(doc, ent.Layer);
+            doc.Entities.Add(dim);
+        }
+
+        private static void AddDiametricDimension(DxfDocument doc, CadEntity ent, DimDiameterEntity dd)
+        {
+            // ReferencePoint — точка на окружности в направлении выноски.
+            var dim = new DiametricDimension(
+                V2(dd.Center.X, dd.Center.Y),
+                V2(dd.Edge.X, dd.Edge.Y));
+            dim.Color = ToAci(ent.Color);
+            dim.Layer = LayerOf(doc, ent.Layer);
+            doc.Entities.Add(dim);
+        }
+
+        private static void AddAngularDimension(DxfDocument doc, CadEntity ent, DimAngularEntity da)
+        {
+            // Offset — расстояние от вершины до дуги размера (положительное = дуга между лучами).
+            double offset = da.Vertex.DistanceTo(da.LabelPoint);
+            if (offset < 1e-6) offset = 10;
+            var dim = new Angular3PointDimension(
+                V2(da.Vertex.X, da.Vertex.Y),
+                V2(da.P1.X, da.P1.Y),
+                V2(da.P2.X, da.P2.Y),
+                offset);
             dim.Color = ToAci(ent.Color);
             dim.Layer = LayerOf(doc, ent.Layer);
             doc.Entities.Add(dim);

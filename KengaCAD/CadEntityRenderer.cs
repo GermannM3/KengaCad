@@ -66,6 +66,15 @@ namespace KengaCAD
                 case TextEntity text:
                     DrawText(text, canvas);
                     break;
+                case MTextEntity mtext:
+                    DrawMText(mtext, canvas);
+                    break;
+                case DimDiameterEntity dimDiameter:
+                    DrawDimDiameter(dimDiameter, canvas);
+                    break;
+                case DimAngularEntity dimAngular:
+                    DrawDimAngular(dimAngular, canvas);
+                    break;
                 case DimLinearEntity dimLinear:
                     DrawDimLinear(dimLinear, canvas);
                     break;
@@ -143,6 +152,23 @@ namespace KengaCAD
                     var b = text.GetBounds();
                     return point.X >= b.MinX - 5 && point.X <= b.MaxX + 5 &&
                            point.Y >= b.MinY - 5 && point.Y <= b.MaxY + 5;
+                }
+
+                case MTextEntity mtext:
+                {
+                    var b = mtext.GetBounds();
+                    return point.X >= b.MinX - 5 && point.X <= b.MaxX + 5 &&
+                           point.Y >= b.MinY - 5 && point.Y <= b.MaxY + 5;
+                }
+
+                case DimDiameterEntity dimDiameter:
+                    return CadGeometry.DistancePointToSegment(ToCore(point), dimDiameter.Center, dimDiameter.Edge) < tolerance;
+
+                case DimAngularEntity dimAngular:
+                {
+                    var core = ToCore(point);
+                    return CadGeometry.DistancePointToSegment(core, dimAngular.Vertex, dimAngular.P1) < tolerance ||
+                           CadGeometry.DistancePointToSegment(core, dimAngular.Vertex, dimAngular.P2) < tolerance;
                 }
 
                 case DimLinearEntity dim:
@@ -288,6 +314,71 @@ namespace KengaCAD
                 using var sel = new SKPaint { Color = SKColors.Cyan, StrokeWidth = 1f, IsAntialias = true, IsStroke = true };
                 canvas.DrawRect((float)(b.MinX - 2), (float)(b.MinY - 2), (float)(b.Width + 4), (float)(b.Height + 4), sel);
             }
+        }
+
+        private static void DrawMText(MTextEntity mtext, SKCanvas canvas)
+        {
+            using var paint = new SKPaint
+            {
+                Color = ToSkColor(mtext.Color),
+                TextSize = (float)mtext.Height,
+                IsAntialias = true,
+                IsStroke = false
+            };
+            var lines = mtext.Lines;
+            double lineH = mtext.Height * 1.2;
+            for (int i = 0; i < lines.Count; i++)
+                canvas.DrawText(lines[i], (float)mtext.Position.X, (float)(mtext.Position.Y + i * lineH), paint);
+            if (mtext.IsSelected)
+            {
+                var b = mtext.GetBounds();
+                using var sel = new SKPaint { Color = SKColors.Cyan, StrokeWidth = 1f, IsAntialias = true, IsStroke = true };
+                canvas.DrawRect((float)(b.MinX - 2), (float)(b.MinY - 2), (float)(b.Width + 4), (float)(b.Height + 4), sel);
+            }
+        }
+
+        private static void DrawDimDiameter(DimDiameterEntity dim, SKCanvas canvas)
+        {
+            using var paint = StrokePaint(dim, dim.IsSelected ? 2f : 1f);
+            using var textPaint = new SKPaint
+            {
+                Color = ToSkColor(dim.Color),
+                TextSize = 14f,
+                IsAntialias = true
+            };
+            // Линия через центр в направлении выноски + выноска
+            canvas.DrawLine(ToSk(dim.Center), ToSk(dim.Edge), paint);
+            canvas.DrawLine(ToSk(dim.Edge), ToSk(dim.LabelPoint), paint);
+            canvas.DrawText($"Ø{dim.Diameter:F1}", (float)dim.LabelPoint.X, (float)(dim.LabelPoint.Y - 4), textPaint);
+        }
+
+        private static void DrawDimAngular(DimAngularEntity dim, SKCanvas canvas)
+        {
+            using var paint = StrokePaint(dim, dim.IsSelected ? 2f : 1f);
+            using var textPaint = new SKPaint
+            {
+                Color = ToSkColor(dim.Color),
+                TextSize = 14f,
+                IsAntialias = true
+            };
+            // Лучи
+            canvas.DrawLine(ToSk(dim.Vertex), ToSk(dim.P1), paint);
+            canvas.DrawLine(ToSk(dim.Vertex), ToSk(dim.P2), paint);
+            // Дуга между лучами (радиус = 0.4 от меньшей длины луча)
+            double r1 = dim.Vertex.DistanceTo(dim.P1);
+            double r2 = dim.Vertex.DistanceTo(dim.P2);
+            double r = Math.Min(r1, r2) * 0.4;
+            if (r > 1e-6)
+            {
+                double a1 = Math.Atan2(dim.P1.Y - dim.Vertex.Y, dim.P1.X - dim.Vertex.X) * 180 / Math.PI;
+                double sweep = dim.AngleDeg;
+                using var arcPath = new SKPath();
+                var rect = new SKRect((float)(dim.Vertex.X - r), (float)(dim.Vertex.Y - r),
+                    (float)(dim.Vertex.X + r), (float)(dim.Vertex.Y + r));
+                arcPath.AddArc(rect, (float)a1, (float)sweep);
+                canvas.DrawPath(arcPath, paint);
+            }
+            canvas.DrawText($"{dim.AngleDeg:F1}°", (float)dim.LabelPoint.X, (float)(dim.LabelPoint.Y - 4), textPaint);
         }
 
         private static void DrawDimLinear(DimLinearEntity dim, SKCanvas canvas)

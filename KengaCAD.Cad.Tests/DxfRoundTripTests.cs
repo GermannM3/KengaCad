@@ -356,4 +356,47 @@ public class DxfRoundTripTests
         }
         finally { if (File.Exists(path)) File.Delete(path); }
     }
+
+    [Fact]
+    public void MText_RoundTrip()
+    {
+        var back = RoundTrip(new List<CadEntity>
+        {
+            new MTextEntity(new Point2D(15, 25), "Первая\nВторая", Red, "0", 18, 100)
+        });
+        var mt = Assert.IsType<MTextEntity>(Assert.Single(back));
+        Assert.Equal(15, mt.Position.X, 3);
+        Assert.Equal(25, mt.Position.Y, 3);
+        Assert.Equal(18, mt.Height, 3);
+        Assert.Equal(2, mt.Lines.Count);
+        Assert.Equal("Вторая", mt.Lines[1]);
+    }
+
+    [Fact]
+    public void DimDiameter_RoundTrip()
+    {
+        var back = RoundTrip(new List<CadEntity>
+        {
+            new DimDiameterEntity(new Point2D(10, 20), 30, new Point2D(40, 20), Red, "0")
+        });
+        var dd = Assert.IsType<DimDiameterEntity>(Assert.Single(back));
+        Assert.Equal(10, dd.Center.X, 2);
+        Assert.Equal(20, dd.Center.Y, 2);
+        Assert.Equal(30, dd.Radius, 2);
+        Assert.Equal(60, dd.Diameter, 2);
+    }
+
+    [Fact]
+    public void DimAngular_RoundTrip()
+    {
+        var back = RoundTrip(new List<CadEntity>
+        {
+            new DimAngularEntity(new Point2D(0, 0), new Point2D(100, 0),
+                new Point2D(0, 100), new Point2D(40, 40), Red, "0")
+        });
+        var da = Assert.IsType<DimAngularEntity>(Assert.Single(back));
+        Assert.Equal(90, da.AngleDeg, 1);
+        Assert.Equal(100, da.P1.X, 2);
+        Assert.Equal(100, da.P2.Y, 2);
+    }
 }

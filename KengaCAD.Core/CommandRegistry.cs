@@ -58,6 +58,7 @@ public class CommandRegistry
         Register("ELLIPSE", ctx => new EllipseCommand(ctx), "EL");
         Register("SPLINE", ctx => new SplineCommand(ctx), "SPL");
         Register("TEXT", ctx => new TextCommand(ctx), "T");
+        Register("MTEXT", ctx => new MTextCommand(ctx), "MT");
         Register("MOVE", ctx => new MoveCommand(ctx), "M");
         Register("COPY", ctx => new CopyCommand(ctx), "CO");
         Register("ROTATE", ctx => new RotateCommand(ctx), "RO");
@@ -71,8 +72,10 @@ public class CommandRegistry
         Register("STRETCH", ctx => new StretchCommand(ctx), "S");
         Register("ARRAY", ctx => new ArrayCommand(ctx), "AR");
         Register("PEDIT", ctx => new PeditCommand(ctx), "PE");
-        Register("DIMLINEAR", ctx => new DimLinearCommand(ctx), "DIM");
+        Register("DIMLINEAR", ctx => new DimLinearCommand(ctx), "DIM", "DIMALIGNED", "DAL");
         Register("DIMRADIUS", ctx => new DimRadiusCommand(ctx), "DR");
+        Register("DIMDIAMETER", ctx => new DimDiameterCommand(ctx), "DDI");
+        Register("DIMANGULAR", ctx => new DimAngularCommand(ctx), "DAN");
     }
 
     /// <summary>Добавить интерактивную команду с алиасами.</summary>

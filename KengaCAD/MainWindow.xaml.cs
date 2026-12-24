@@ -1307,7 +1307,7 @@ namespace KengaCAD
             if (cmd == "IMPORTPRG") { ImportControllerProgram(); return; }
             if (cmd == "CALIBTCP") { CalibrateTool(); return; }
             if (cmd == "INSERTBLOCK") { BeginInsertBlock(); return; }
-            if (cmd == "TEXT" || cmd == "DIMLINEAR" || cmd == "DIMRADIUS") { SetCurrentCommand(cmd); return; }
+            if (cmd == "TEXT" || cmd == "MTEXT" || cmd == "DIMLINEAR" || cmd == "DIMRADIUS" || cmd == "DIMDIAMETER" || cmd == "DIMANGULAR") { SetCurrentCommand(cmd); return; }
             if (cmd == "ROTATE" || cmd == "SCALE" || cmd == "MIRROR" || cmd == "TRIM" || cmd == "EXTEND" || cmd == "FILLET" || cmd == "OFFSET" || cmd == "CHAMFER" || cmd == "STRETCH" || cmd == "ARRAY" || cmd == "PEDIT") { SetCurrentCommand(cmd); return; }
             if (cmd == "CONSTRAINT_HORIZONTAL") { AddConstraintToSelected(ConstraintType.Horizontal); return; }
             if (cmd == "CONSTRAINT_VERTICAL") { AddConstraintToSelected(ConstraintType.Vertical); return; }
@@ -1712,7 +1712,8 @@ namespace KengaCAD
                 or "ROTATE" or "RO" or "SCALE" or "SC" or "MIRROR" or "MI"
                 or "TRIM" or "TR" or "EXTEND" or "EX" or "FILLET" or "F"
                 or "OFFSET" or "O" or "CHAMFER" or "CHA" or "STRETCH" or "S" or "ARRAY" or "AR" or "PEDIT" or "PE"
-                or "TEXT" or "T" or "DIMLINEAR" or "DIM" or "DIMRADIUS" or "DR")
+                or "TEXT" or "T" or "MTEXT" or "MT" or "DIMLINEAR" or "DIM" or "DIMRADIUS" or "DR"
+                or "DIMDIAMETER" or "DDI" or "DIMANGULAR" or "DAN")
             {
                 StartInteractiveCommand(cmd);
                 return;
@@ -1777,8 +1778,8 @@ namespace KengaCAD
             cmd is "LINE" or "CIRCLE" or "ARC" or "POLYLINE" or "RECTANGLE"
                 or "ELLIPSE" or "SPLINE" or "HATCH"
                 or "MOVE" or "COPY" or "ROTATE" or "SCALE" or "MIRROR"
-                or "TRIM" or "EXTEND" or "FILLET" or "OFFSET" or "CHAMFER" or "STRETCH" or "ARRAY" or "PEDIT" or "TEXT" or "DIMLINEAR"
-                or "DIMRADIUS" or "CREATEBLOCK" or "INSERTBLOCK" or "PAN"
+                or "TRIM" or "EXTEND" or "FILLET" or "OFFSET" or "CHAMFER" or "STRETCH" or "ARRAY" or "PEDIT" or "TEXT" or "MTEXT" or "DIMLINEAR"
+                or "DIMRADIUS" or "DIMDIAMETER" or "DIMANGULAR" or "CREATEBLOCK" or "INSERTBLOCK" or "PAN"
                 or "ZOOMIN" or "ZOOMOUT" or "ZOOMEXTENTS";
 
         private static bool Is3DPrimaryCommand(string cmd) =>
@@ -2966,6 +2967,13 @@ namespace KengaCAD
                     var text = InputDialog.Prompt("Текст", "Введите текст:", "KengaCAD");
                     textCommand.OnText(text);
                     FinishActiveCommand(textCommand.LastMessage);
+                }
+                else if (_activeCommand is MTextCommand mtextCommand)
+                {
+                    // MTEXT: строки разделяются символом |.
+                    var text = InputDialog.Prompt("Многострочный текст", "Введите текст (строки через |):", "KengaCAD");
+                    mtextCommand.OnText(text);
+                    FinishActiveCommand(mtextCommand.LastMessage);
                 }
                 else
                 {
