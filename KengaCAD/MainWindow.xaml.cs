@@ -1761,6 +1761,7 @@ namespace KengaCAD
 
         private static bool Is2DDraftingCommand(string cmd) =>
             cmd is "LINE" or "CIRCLE" or "ARC" or "POLYLINE" or "RECTANGLE"
+                or "ELLIPSE" or "SPLINE" or "HATCH"
                 or "MOVE" or "COPY" or "ROTATE" or "SCALE" or "MIRROR"
                 or "TRIM" or "EXTEND" or "FILLET" or "OFFSET" or "CHAMFER" or "STRETCH" or "ARRAY" or "PEDIT" or "TEXT" or "DIMLINEAR"
                 or "DIMRADIUS" or "CREATEBLOCK" or "INSERTBLOCK" or "PAN"

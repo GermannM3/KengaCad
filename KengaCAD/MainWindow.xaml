@@ -72,6 +72,15 @@
                             <Button Style="{StaticResource RibbonButtonStyle}" 
                                     Click="RibbonCommand_Click" Tag="RECTANGLE" Content="Прямоугольник"
                                     ToolTip="RECTANGLE - Рисование прямоугольника (REC)"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}" 
+                                    Click="RibbonCommand_Click" Tag="ELLIPSE" Content="Эллипс"
+                                    ToolTip="ELLIPSE - Рисование эллипса (EL)"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}" 
+                                    Click="RibbonCommand_Click" Tag="SPLINE" Content="Сплайн"
+                                    ToolTip="SPLINE - Рисование сплайна (SPL)"/>
+                            <Button Style="{StaticResource RibbonButtonStyle}" 
+                                    Click="RibbonCommand_Click" Tag="HATCH" Content="Штриховка"
+                                    ToolTip="HATCH - Штриховка замкнутой области (H)"/>
                         </StackPanel>
                     </Border>
                     
