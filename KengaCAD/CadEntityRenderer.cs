@@ -176,8 +176,29 @@ namespace KengaCAD
 
                 case BlockReferenceEntity blockRef:
                 {
-                    var core = ToCore(point);
-                    return core.DistanceTo(blockRef.InsertPoint) < 50 * blockRef.Scale + tolerance;
+                    // Резолв: попадание по сущностям блока, иначе — радиус вокруг вставки
+                    if (BlockResolver != null)
+                    {
+                        var def = BlockResolver(blockRef.BlockName);
+                        if (def != null && def.Entities.Count > 0)
+                        {
+                            var core = ToCore(point);
+                            double s = blockRef.Scale;
+                            double cos = Math.Cos(blockRef.RotationRad), sin = Math.Sin(blockRef.RotationRad);
+                            // Обратное преобразование точки в систему блока
+                            double dx = core.X - blockRef.InsertPoint.X;
+                            double dy = core.Y - blockRef.InsertPoint.Y;
+                            double lx = (dx * cos + dy * sin) / s + def.BasePoint.X;
+                            double ly = (-dx * sin + dy * cos) / s + def.BasePoint.Y;
+                            var local = new Point2D(lx, ly);
+                            foreach (var be in def.Entities)
+                                if (IsHit(be, ToSk(local), tolerance))
+                                    return true;
+                            return false;
+                        }
+                    }
+                    var corePoint = ToCore(point);
+                    return corePoint.DistanceTo(blockRef.InsertPoint) < 50 * blockRef.Scale + tolerance;
                 }
 
                 case HatchEntity hatch:
@@ -324,14 +345,89 @@ namespace KengaCAD
 
         private static void DrawBlockReference(BlockReferenceEntity blockRef, SKCanvas canvas)
         {
-            // Блок рисуется как крест в точке вставки (реальные сущности — после резолва)
+            // Резолв: если определение блока есть — рисуем его сущности
+            // (сдвиг к точке вставки, поворот, масштаб); иначе — крест.
+            if (BlockResolver != null)
+            {
+                var def = BlockResolver(blockRef.BlockName);
+                if (def != null && def.Entities.Count > 0)
+                {
+                    var dx = blockRef.InsertPoint.X - def.BasePoint.X;
+                    var dy = blockRef.InsertPoint.Y - def.BasePoint.Y;
+                    double cos = Math.Cos(blockRef.RotationRad), sin = Math.Sin(blockRef.RotationRad);
+                    double scale = blockRef.Scale;
+
+                    Point2D Transform(Point2D p)
+                    {
+                        double x = (p.X - def.BasePoint.X) * scale;
+                        double y = (p.Y - def.BasePoint.Y) * scale;
+                        return new Point2D(
+                            blockRef.InsertPoint.X + x * cos - y * sin,
+                            blockRef.InsertPoint.Y + x * sin + y * cos);
+                    }
+
+                    foreach (var ent in def.Entities)
+                    {
+                        var copy = ent.Clone();
+                        // Сдвиг и масштаб уже применены через Transform — применяем их
+                        // к каждой вершине через MoveEntity/ScaleEntity.
+                        switch (copy)
+                        {
+                            case LineEntity l:
+                                l.Start = Transform(l.Start); l.End = Transform(l.End);
+                                break;
+                            case CircleEntity c:
+                                c.Center = Transform(c.Center); c.Radius *= scale;
+                                break;
+                            case RectangleEntity r:
+                            {
+                                var p0 = Transform(new Point2D(r.X0, r.Y0));
+                                var p1 = Transform(new Point2D(r.X1, r.Y1));
+                                r.X0 = Math.Min(p0.X, p1.X); r.Y0 = Math.Min(p0.Y, p1.Y);
+                                r.X1 = Math.Max(p0.X, p1.X); r.Y1 = Math.Max(p0.Y, p1.Y);
+                                break;
+                            }
+                            case PolylineEntity pl:
+                                for (int i = 0; i < pl.Points.Count; i++)
+                                    pl.Points[i] = Transform(pl.Points[i]);
+                                break;
+                            case ArcEntity a:
+                                a.Center = Transform(a.Center);
+                                a.Radius *= scale;
+                                a.StartAngle += blockRef.RotationRad * 180.0 / Math.PI;
+                                break;
+                            case TextEntity t:
+                                t.Position = Transform(t.Position);
+                                t.Height *= scale;
+                                break;
+                            case EllipseEntity e:
+                                e.Center = Transform(e.Center);
+                                e.MajorRadius *= scale;
+                                e.MinorRadius *= scale;
+                                e.RotationRad += blockRef.RotationRad;
+                                break;
+                            case SplineEntity sp:
+                                for (int i = 0; i < sp.ControlPoints.Count; i++)
+                                    sp.ControlPoints[i] = Transform(sp.ControlPoints[i]);
+                                break;
+                        }
+                        Draw(copy, canvas);
+                    }
+                    return;
+                }
+            }
+
+            // Запасной вариант: крест в точке вставки
             using var paint = StrokePaint(blockRef, blockRef.IsSelected ? 2f : 1f);
-            double r = 10 * blockRef.Scale;
-            canvas.DrawLine(ToSk(new Point2D(blockRef.InsertPoint.X - r, blockRef.InsertPoint.Y)),
-                ToSk(new Point2D(blockRef.InsertPoint.X + r, blockRef.InsertPoint.Y)), paint);
-            canvas.DrawLine(ToSk(new Point2D(blockRef.InsertPoint.X, blockRef.InsertPoint.Y - r)),
-                ToSk(new Point2D(blockRef.InsertPoint.X, blockRef.InsertPoint.Y + r)), paint);
+            double crossR = 10 * blockRef.Scale;
+            canvas.DrawLine(ToSk(new Point2D(blockRef.InsertPoint.X - crossR, blockRef.InsertPoint.Y)),
+                ToSk(new Point2D(blockRef.InsertPoint.X + crossR, blockRef.InsertPoint.Y)), paint);
+            canvas.DrawLine(ToSk(new Point2D(blockRef.InsertPoint.X, blockRef.InsertPoint.Y - crossR)),
+                ToSk(new Point2D(blockRef.InsertPoint.X, blockRef.InsertPoint.Y + crossR)), paint);
         }
+
+        /// <summary>Резолвер имён блоков → определение (устанавливается окном).</summary>
+        public static Func<string, CadBlockDefinition?>? BlockResolver { get; set; }
 
         private static void DrawHatch(HatchEntity hatch, SKCanvas canvas)
         {

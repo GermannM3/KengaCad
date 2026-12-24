@@ -178,6 +178,8 @@ namespace KengaCAD
             _commandProcessor = new CommandProcessor(_commandRegistry);
             _commandContext = new CommandContext(_document, _history);
             _commandContext.HitTest = HitEntity;
+            // Резолв блоков для рендера и hit-test (крест → реальные сущности)
+            CadRenderer.BlockResolver = name => _document.Blocks.FirstOrDefault(b => b.Name == name);
             InitializeComponent();
             _drawingCanvas = new SKElement();
             _drawingCanvas.HorizontalAlignment = HorizontalAlignment.Stretch;
