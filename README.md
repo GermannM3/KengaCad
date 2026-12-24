@@ -52,7 +52,16 @@ KengaCAD — программа для офлайн-программирован
 | `KengaCAD_Professional_*_macos_portable.tar.gz` | macOS | PyQt-клиент |
 | `KengaCAD_Professional_*_android.apk` | Android | Jog + экспорт, не полный CAD |
 
-Актуальная версия: **v2.6.0**. Новый релиз — тег `v*` → GitHub Actions собирает все артефакты автоматически.
+Актуальная версия: **5.0.0**. Новый релиз — тег `v*` → GitHub Actions собирает все артефакты автоматически.
+
+### v5.0.0 — «ещё 10%» сверх AutoCAD/RoboDK
+
+- **2D-примитивы**: эллипсы (ELLIPSE), сплайны (SPLINE), штриховка (HATCH) — с кнопками в ленте
+- **Блоки**: определение блока + вставка (INSERT) с резолвом — рендер и выделение реальных сущностей блока
+- **Листы и печать**: формат A0–A4, рамка + штамп (Title/М/Author/Формат/Number), PDF-экспорт листа
+- **DXF round-trip**: импорт/экспорт эллипсов, сплайнов, штриховки, размеров, блоков (Insert + таблица блоков)
+- **EXTRUDE 3D**: прямоугольник, круг, полилиния, эллипс, сплайн → меш
+- Проверка качества: 680 тестов ядра + 108 UI-тестов + 4 smoke-консоли (exit=0)
 
 ### v2.6.0 — цеховой MVP на GP25
 
@@ -115,7 +124,7 @@ KengaCAD — программа для офлайн-программирован
 **Linux (завод):**
 
 ```bash
-tar xzf KengaCAD_Professional_2.6.0_linux-x64_portable.tar.gz
+tar xzf KengaCAD_Professional_*_linux-x64_portable.tar.gz
 cd распакованная_папка
 chmod +x install.sh run.sh && ./install.sh && ./run.sh
 ```
@@ -125,7 +134,7 @@ chmod +x install.sh run.sh && ./install.sh && ./run.sh
 **macOS:**
 
 ```bash
-tar xzf KengaCAD_Professional_2.6.0_macos_portable.tar.gz
+tar xzf KengaCAD_Professional_*_macos_portable.tar.gz
 chmod +x install.sh run.sh KengaCAD.command && ./install.sh && ./KengaCAD.command
 ```
 
@@ -140,8 +149,8 @@ APK в Releases: jog, TCP, точки, **Экспорт+** (с впрыском)
 1. Скачай `KengaCAD_Professional_*_android.apk` **с телефона** через браузер.
 2. Настройки → Специальный доступ → **Установка неизвестных приложений** → разреши для браузера/файлов.
 3. Play Защита можно временно отключить на установку.
-4. APK v2.6.0 подписан **release-keystore**.
-5. Запасной путь: `adb install -r KengaCAD_Professional_2.6.0_android.apk`
+4. APK подписан **release-keystore**.
+5. Запасной путь: `adb install -r KengaCAD_Professional_*_android.apk`
 
 ### Связь с роботом в цехе
 
@@ -149,12 +158,16 @@ APK в Releases: jog, TCP, точки, **Экспорт+** (с впрыском)
 
 ---
 
-## Матрица возможностей (v2.6.0)
+## Матрица возможностей (v5.0.0)
 
 | Функция | Windows WPF | Linux PyQt | Android |
 |---------|:-----------:|:----------:|:-------:|
 | Демо-ячейка GP25 → USB .jbi | ✅ | частично | — |
-| 2D CAD / полилинии | ✅ | ✅ | — |
+| 2D CAD: линии, дуги, полилинии, эллипсы, сплайны, штриховка | ✅ | ✅ | — |
+| Блоки: определение + вставка (INSERT) | ✅ | — | — |
+| Листы (A0–A4) + PDF со штампом | ✅ | — | — |
+| DXF round-trip (геометрия, слои, блоки) | ✅ | — | — |
+| 3D: EXTRUDE (прямоуг./круг/полил./эллипс/сплайн) | ✅ | — | — |
 | 3D робот + jog | ✅ | ✅ | jog |
 | Блок «Цех» (IP, FTP, флешка) | ✅ | ✅ | ✅ |
 | Экспорт+ с IO (впрыск) | ✅ | ✅ | ✅ |
@@ -175,10 +188,12 @@ dotnet build KengaCAD.slnx -c Release
 .\build_installer_professional.ps1   # Setup + ZIP
 ```
 
-Проверка эталона:
+Проверка эталона и smoke-консоли:
 
 ```powershell
-dotnet run --project tools/YaskawaSmoke/YaskawaSmoke.csproj -c Release
+dotnet test KengaCAD.Tests/KengaCAD.Tests.csproj -c Release
+dotnet test KengaCAD.Cad.Tests/KengaCAD.Cad.Tests.csproj -c Release
+dotnet run --project tools/YaskawaSmoke -c Release   # + OemSmoke, UxSmoke, MenuSmoke
 ```
 
 Android APK: `.\scripts\sync_mobile_config.ps1` → `dotnet publish KengaCAD.Mobile\ ... -f net9.0-android`
@@ -210,12 +225,14 @@ Android APK: `.\scripts\sync_mobile_config.ps1` → `dotnet publish KengaCAD.Mob
 
 ```
 KengaCAD/           WPF desktop (Windows)
-KengaCAD.Core/      Роботы, постпроцессоры (Scriban 7.x)
+KengaCAD.Core/      Ядро: модель чертежа, команды, роботы, постпроцессоры
+KengaCAD.Tests/     Тесты ядра (680)
+KengaCAD.Cad.Tests/ UI-тесты (108, STA)
 KengaCAD.Mobile/    MAUI Android
 _legacy/            PyQt для Linux/macOS
 installers/         Inno Setup, AppImage
 docs/               Документация + скриншоты + samples
-tools/YaskawaSmoke/ Smoke эталона GP25
+tools/              Smoke-консоли: Yaskawa, Oem, Ux, Menu
 ```
 
 ---
