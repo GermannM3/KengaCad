@@ -1,6 +1,33 @@
 # Передача сессии
 
-## Последняя завершённая работа (Sprint 09 — закрытие этапа 9, версия 5.0.0)
+## Последняя завершённая работа (Sprint 10 — «ещё 10%», часть 1)
+
+Закрыто (проверки: ядро 680/680, UI 108/108, 4 smoke exit=0, exe Responding=True):
+
+- **DXF round-trip для новых типов**: `NetDxfIO` экспорт/импорт Ellipse
+  (центр+полуоси+поворот), Spline (контрольные точки), Hatch (граница +
+  линии), размеры; импорт Insert + таблица блоков DXF → CadBlockDefinition;
+  экспорт BlockReferenceEntity → Insert + блок (параметр `blocks` в
+  `Export`/`ExportDxf`). 5 тестов round-trip в `DxfRoundTripTests`.
+- **Эллипсы/сплайны/штриховка**: сущности + команды (ELLIPSE/SPLINE/HATCH,
+  реестр, кнопки в ленте), рендер (эллипс 64 сегмента, сплайн Sample(16),
+  штриховка с клипом по границе), Move/Scale для новых типов.
+- **Блоки**: `BlockReferenceEntity` + `CadBlockDefinition`; резолв в
+  `CadRenderer.BlockResolver` (рендер и hit-test реальных сущностей блока
+  с учётом сдвига/поворота/масштаба; fallback — крест).
+- **Листы и печать**: `Sheet`/`SheetFormat` (A0–A4) в `CadDocument`,
+  `PdfExporter.ExportSheet` (рамка 10 мм + штамп 180×60 мм: Title, М,
+  Author, Формат, Number, W×H); `ExportPdfDrawing` в UI использует лист.
+- **EXTRUDE 3D**: эллипс (64 сегмента) и сплайн (Sample(16), только
+  замкнутый) → `ExtrudeClosedPolyline`.
+- **MenuSmoke**: новые теги в списке обрабатываемых.
+- **README**: версия 5.0.0, новые фичи, матрица возможностей, 4 smoke,
+  структура репозитория; жёсткие версии в командах → плейсхолдеры.
+
+Следующий шаг: нативный DWG, solid B-Rep, UI-диалоги CAM, MTEXT/размеры
+(DIMALIGNED/DIMANGULAR/DIMDIAMETER), панель свойств слоя. См. `NEXT_TASK.md`.
+
+## Предыдущая завершённая работа (Sprint 09 — закрытие этапа 9, версия 5.0.0)
 
 Этап 9 (5.0.0, Enterprise) **закрыт**:
 

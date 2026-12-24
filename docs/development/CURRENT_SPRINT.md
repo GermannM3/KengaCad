@@ -34,12 +34,15 @@
   плагинов и диалога активации лицензии.
 - Solid B-Rep/OCCT нет (только полигональный B-Rep).
 - Сборки и CAM-параметры — в ядре, без диалогов в UI.
-- Нет Ellipse, Spline, Hatch, Block как сущности 2D-черчения.
 - PEDIT — только JOIN; ARRAY — только прямоугольный.
 - Реальный YRC1000 не проверялся.
+- Нативный DWG — только через внешний ODA/FreeCAD.
 
 ## Следующий спринт
 
 Этапы MASTER_ROADMAP 0–9 закрыты (2.6.0 → 5.0.0).
-Дальше — «ещё 10%» по согласованию с владельцем.
+«Ещё 10%» (Sprint 10): Ellipse/Spline/Hatch ✅, блоки с резолвом ✅,
+листы + PDF ✅, DXF round-trip ✅, EXTRUDE эллипсов/сплайнов ✅.
+Осталось: нативный DWG, solid B-Rep, UI-диалоги CAM, сборки в UI,
+MTEXT/DIMALIGNED/DIMANGULAR/DIMDIAMETER, панель свойств слоя.
 См. `NEXT_TASK.md`.
