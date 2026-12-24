@@ -4275,8 +4275,10 @@ namespace KengaCAD
                     if (converted == null)
                     {
                         MessageBox.Show(
-                            "DWG: укажите путь к ODA File Converter в config/settings.json (cad.oda_converter_path) или экспортируйте чертёж в DXF.",
-                            "KengaCAD", MessageBoxButton.OK, MessageBoxImage.Information);
+                            "DWG: ODA File Converter не найден.\n\n" +
+                            "Скачайте бесплатно: https://www.opendesign.com/guestfiles/oda_file_converter\n" +
+                            "Установите и повторите. Или конвертируйте DWG в DXF вручную.",
+                            "KengaCAD", MessageBoxButton.OK, MessageBoxImage.Warning);
                         return;
                     }
                     doc.Entities.AddRange(CadDocumentIO.ImportDxf(converted));
@@ -4318,7 +4320,7 @@ namespace KengaCAD
             {
                 var dlg = new SaveFileDialog
                 {
-                    Filter = "KengaCAD (*.kengacad)|*.kengacad|DXF (*.dxf)|*.dxf|All (*.*)|*.*",
+                    Filter = "KengaCAD (*.kengacad)|*.kengacad|DXF (*.dxf)|*.dxf|DWG (*.dwg)|*.dwg|All (*.*)|*.*",
                     FileName = "drawing.kengacad"
                 };
                 if (dlg.ShowDialog() != true) return;
@@ -4329,9 +4331,34 @@ namespace KengaCAD
                 var ext = System.IO.Path.GetExtension(_currentDrawingPath).ToLowerInvariant();
                 if (ext == ".dxf")
                     CadDocumentIO.ExportDxf(_currentDrawingPath, _entities, _document.Layers, _blocks);
+                else if (ext == ".dwg")
+                {
+                    // DWG: сохраняем во временный DXF, затем конвертируем через ODA.
+                    string tempDxf = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "KengaCAD", Guid.NewGuid().ToString("N") + ".dxf");
+                    System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(tempDxf)!);
+                    CadDocumentIO.ExportDxf(tempDxf, _entities, _document.Layers, _blocks);
+                    var dwg = ExternalCadConverter.TryConvertDxfToDwg(tempDxf);
+                    if (dwg != null)
+                    {
+                        System.IO.File.Copy(dwg, _currentDrawingPath, true);
+                        StatusText.Text = $"Сохранено DWG: {_currentDrawingPath}";
+                    }
+                    else
+                    {
+                        MessageBox.Show(
+                            "DWG: ODA File Converter не найден.\n\n" +
+                            "Скачайте бесплатно: https://www.opendesign.com/guestfiles/oda_file_converter\n" +
+                            "Или сохраните в DXF — он открывается в AutoCAD.",
+                            "KengaCAD", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    }
+                    try { System.IO.File.Delete(tempDxf); } catch { }
+                }
                 else
                     CadDocumentIO.SaveDocument(_currentDrawingPath, _document);
-                StatusText.Text = $"Сохранено: {_currentDrawingPath}";
+                if (ext != ".dwg")
+                {
+                    StatusText.Text = $"Сохранено: {_currentDrawingPath}";
+                }
                 AppendOutput(StatusText.Text);
             }
             catch (Exception ex)

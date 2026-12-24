@@ -9,6 +9,15 @@ namespace KengaCAD
     /// <summary>Конвертация DWG/STEP через ODA File Converter или FreeCAD (если установлены).</summary>
     public static class ExternalCadConverter
     {
+        /// <summary>Кандидаты пути к ODAFileConverter.exe (Windows).</summary>
+        private static readonly string[] OdaCandidates =
+        {
+            @"C:\Program Files\ODA\ODAFileConverter\ODAFileConverter.exe",
+            @"C:\Program Files (x86)\ODA\ODAFileConverter\ODAFileConverter.exe",
+            @"C:\Program Files\ODAFileConverter\ODAFileConverter.exe",
+            @"C:\Program Files (x86)\ODAFileConverter\ODAFileConverter.exe",
+        };
+
         public static string? TryConvertToDxf(string sourcePath, string targetFormat = "dxf")
         {
             var settings = LoadSettings();
@@ -23,6 +32,42 @@ namespace KengaCAD
                 return fcOut;
 
             return null;
+        }
+
+        /// <summary>DXF → DWG через ODA File Converter. Возвращает путь к .dwg или null.</summary>
+        public static string? TryConvertDxfToDwg(string dxfPath)
+        {
+            var settings = LoadSettings();
+            var oda = ResolveOda(settings);
+            if (oda == null) return null;
+
+            string tempDir = Path.Combine(Path.GetTempPath(), "KengaCAD", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+            try
+            {
+                var inDir = Path.GetDirectoryName(dxfPath)!;
+                var psi = new ProcessStartInfo(oda,
+                    $"\"{inDir}\" \"{tempDir}\" \"ACAD2018\" \"DWG\" \"0\" \"1\" \"{Path.GetFileName(dxfPath)}\"")
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                };
+                using var p = Process.Start(psi);
+                p?.WaitForExit(120000);
+                var dwg = Path.Combine(tempDir, Path.GetFileNameWithoutExtension(dxfPath) + ".dwg");
+                if (File.Exists(dwg)) return dwg;
+            }
+            catch { }
+            return null;
+        }
+
+        /// <summary>True если ODA File Converter найден (авто-поиск + settings).</summary>
+        public static bool IsOdaAvailable()
+        {
+            var settings = LoadSettings();
+            return ResolveOda(settings) != null;
         }
 
         public static string? TryConvertStepToStl(string stepPath)
@@ -45,23 +90,23 @@ namespace KengaCAD
                 $"FreeCAD={(FreeCadOk ? "OK" : "нет")} · ODA={(OdaOk ? "OK" : "нет")}";
             public string Detail =>
                 $"STEP/IGES → STL через FreeCADCmd\n  Путь: {(string.IsNullOrEmpty(FreeCadPath) ? "(не задан)" : FreeCadPath)}\n  Статус: {(FreeCadOk ? "найден" : "НЕ НАЙДЕН — установите FreeCAD и укажите путь в config/settings.json")}\n\n" +
-                $"DWG → DXF через ODA File Converter\n  Путь: {(string.IsNullOrEmpty(OdaPath) ? "(не задан)" : OdaPath)}\n  Статус: {(OdaOk ? "найден" : "не найден (опционально)")}\n\n" +
+                $"DWG → DXF через ODA File Converter\n  Путь: {(string.IsNullOrEmpty(OdaPath) ? "(не найден)" : OdaPath)}\n  Статус: {(OdaOk ? "найден" : "НЕ НАЙДЕН — установите ODAFileConverter (бесплатно) или укажите путь в config/settings.json")}\n\n" +
                 "Скачать FreeCAD: https://www.freecad.org/downloads.php\n" +
-                "Без FreeCAD: конвертируйте STEP в STL вручную и импортируйте как оснастку.";
+                "Скачать ODA File Converter: https://www.opendesign.com/guestfiles/oda_file_converter\n" +
+                "Без ODA: DWG открывать через FreeCAD или конвертировать вручную в DXF.";
         }
 
         public static DependencyStatus GetDependencyStatus()
         {
             var s = LoadSettings();
             var free = ResolveFreeCad(s.FreeCadPath);
-            var oda = !string.IsNullOrWhiteSpace(s.OdaConverterPath) && File.Exists(s.OdaConverterPath)
-                ? s.OdaConverterPath : "";
+            var oda = ResolveOda(s);
             return new DependencyStatus
             {
                 FreeCadPath = free ?? s.FreeCadPath,
-                OdaPath = oda,
+                OdaPath = oda ?? "",
                 FreeCadOk = free != null,
-                OdaOk = !string.IsNullOrEmpty(oda)
+                OdaOk = oda != null
             };
         }
 
@@ -77,11 +122,38 @@ namespace KengaCAD
             return null;
         }
 
+        /// <summary>ODA: сначала settings, потом авто-поиск по стандартным путям и PATH.</summary>
+        private static string? ResolveOda(CadSettings settings)
+        {
+            // 1. Явно заданный путь.
+            if (!string.IsNullOrWhiteSpace(settings.OdaConverterPath) && File.Exists(settings.OdaConverterPath))
+                return settings.OdaConverterPath;
+
+            // 2. Стандартные места установки.
+            foreach (var c in OdaCandidates)
+                if (File.Exists(c)) return c;
+
+            // 3. PATH.
+            try
+            {
+                var pathEnv = Environment.GetEnvironmentVariable("PATH") ?? "";
+                foreach (var dir in pathEnv.Split(';'))
+                {
+                    if (string.IsNullOrWhiteSpace(dir)) continue;
+                    var candidate = Path.Combine(dir.Trim(), "ODAFileConverter.exe");
+                    if (File.Exists(candidate)) return candidate;
+                }
+            }
+            catch { }
+
+            return null;
+        }
+
         private static bool TryOdaConvert(string input, string outDir, CadSettings settings, out string? outputPath)
         {
             outputPath = null;
-            var oda = settings.OdaConverterPath;
-            if (string.IsNullOrWhiteSpace(oda) || !File.Exists(oda)) return false;
+            var oda = ResolveOda(settings);
+            if (oda == null) return false;
             try
             {
                 var inDir = Path.GetDirectoryName(input)!;
