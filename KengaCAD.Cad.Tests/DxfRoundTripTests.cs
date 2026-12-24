@@ -399,4 +399,48 @@ public class DxfRoundTripTests
         Assert.Equal(100, da.P1.X, 2);
         Assert.Equal(100, da.P2.Y, 2);
     }
+
+    [Fact]
+    public void BlockAttributes_RoundTrip()
+    {
+        // Блок с определениями атрибутов (ATTDEF) + вставка с значением (ATTREF).
+        string path = TempDxf();
+        try
+        {
+            var blocks = new List<CadBlockDefinition>
+            {
+                new CadBlockDefinition
+                {
+                    Name = "Door",
+                    BasePoint = new Point2D(0, 0),
+                    Entities = { new LineEntity(new Point2D(0, 0), new Point2D(10, 0)) },
+                    Attributes =
+                    {
+                        new BlockAttributeDefinition
+                        {
+                            Tag = "NAME",
+                            DefaultValue = "Door",
+                            Position = new Point2D(2, 1),
+                            Height = 12
+                        }
+                    }
+                }
+            };
+            var br = new BlockReferenceEntity("Door", new Point2D(30, 40), 0, 1.0, Red, "0");
+            br.AttributeValues["NAME"] = "MainDoor";
+
+            NetDxfIO.Export(path, new List<CadEntity> { br }, blocks: blocks);
+            var doc = NetDxfIO.ImportDocument(path);
+
+            var blk = Assert.Single(doc.Blocks);
+            Assert.Equal(1, blk.Attributes.Count);
+            Assert.Equal("NAME", blk.Attributes[0].Tag);
+            Assert.Equal("Door", blk.Attributes[0].DefaultValue);
+
+            var rb = Assert.Single(doc.Entities.OfType<BlockReferenceEntity>());
+            Assert.Equal("Door", rb.BlockName);
+            Assert.Equal("MainDoor", rb.AttributeValues["NAME"]);
+        }
+        finally { if (File.Exists(path)) File.Delete(path); }
+    }
 }

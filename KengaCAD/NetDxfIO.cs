@@ -39,15 +39,29 @@ namespace KengaCAD
                 target.Lineweight = (double)layer.Lineweight / 100.0;
             }
 
-            // Блоки DXF → определения блоков документа (имя + сущности)
+            // Блоки DXF → определения блоков документа (имя + сущности + атрибуты)
             foreach (var blk in dxf.Blocks)
             {
                 if (blk == null || string.IsNullOrWhiteSpace(blk.Name)) continue;
+                // Служебные блоки DXF (*Model_Space, *Paper_Space...) — не пользовательские.
+                if (blk.Name.StartsWith("*")) continue;
                 var def = new CadBlockDefinition { Name = blk.Name };
                 foreach (var be in blk.Entities)
                 {
                     var ent = ImportEntity(be);
                     if (ent != null) def.Entities.Add(ent);
+                }
+                // Атрибуты блока (ATTDEF) — словарь Tag → AttributeDefinition
+                foreach (var kv in blk.AttributeDefinitions)
+                {
+                    var ad = kv.Value;
+                    def.Attributes.Add(new BlockAttributeDefinition
+                    {
+                        Tag = ad.Tag,
+                        DefaultValue = ad.Value ?? "",
+                        Position = new Point2D(ad.Position.X, ad.Position.Y),
+                        Height = ad.Height
+                    });
                 }
                 doc.Blocks.Add(def);
             }
@@ -131,16 +145,23 @@ namespace KengaCAD
                     result.Add(new SplineEntity(pts, ToCadColor(sp.Color), sp.Layer.Name));
             }
 
-            // Вставки блоков: имя блока, точка вставки, масштаб, поворот
+            // Вставки блоков: имя блока, точка вставки, масштаб, поворот, атрибуты
             foreach (var ins in doc.Entities.Inserts)
             {
                 if (ins.Block == null) continue;
-                result.Add(new BlockReferenceEntity(
+                var br = new BlockReferenceEntity(
                     ins.Block.Name,
                     new Point2D(ins.Position.X, ins.Position.Y),
                     ins.Rotation * Math.PI / 180.0,
                     ins.Scale.X,
-                    ToCadColor(ins.Color), ins.Layer.Name));
+                    ToCadColor(ins.Color), ins.Layer.Name);
+                // Атрибуты вставки (ATTREF)
+                foreach (var attr in ins.Attributes)
+                {
+                    if (!string.IsNullOrEmpty(attr.Tag))
+                        br.AttributeValues[attr.Tag] = attr.Value ?? "";
+                }
+                result.Add(br);
             }
 
             // Размеры: раньше экспортировались вообще молча терялись.
@@ -380,23 +401,69 @@ namespace KengaCAD
                             { Color = color, Layer = LayerOf(doc, ent.Layer) });
                         break;
                     case BlockReferenceEntity br:
-                        // Вставка блока: имя, точка вставки, масштаб, поворот.
-                        // Содержимое блока — в таблице блоков документа (если передано).
+                    {
+                        // Вставка блока: создаём/переиспользуем Block + Insert с атрибутами.
+                        netDxf.Blocks.Block? blk = null;
                         if (blocks != null)
                         {
                             var def = blocks.FirstOrDefault(b => b.Name == br.BlockName);
                             if (def != null)
                             {
-                                var blk = new netDxf.Blocks.Block(br.BlockName);
-                                foreach (var be in def.Entities)
+                                // Переиспользуем блок, если он уже добавлен (несколько вставок одного блока).
+                                blk = doc.Blocks.FirstOrDefault(b => b.Name == br.BlockName);
+                                if (blk == null)
                                 {
-                                    var dxEnt = ExportEntity(be, color);
-                                    if (dxEnt != null) blk.Entities.Add(dxEnt);
+                                    blk = new netDxf.Blocks.Block(br.BlockName);
+                                    foreach (var be in def.Entities)
+                                    {
+                                        var dxEnt = ExportEntity(be, color);
+                                        if (dxEnt != null) blk.Entities.Add(dxEnt);
+                                    }
+                                    // Атрибуты блока (ATTDEF)
+                                    foreach (var attr in def.Attributes)
+                                    {
+                                        var ad = new netDxf.Entities.AttributeDefinition(attr.Tag)
+                                        {
+                                            Value = attr.DefaultValue,
+                                            Position = new netDxf.Vector3((float)attr.Position.X, (float)attr.Position.Y, 0),
+                                            Height = (float)attr.Height
+                                        };
+                                        blk.AttributeDefinitions.Add(ad);
+                                    }
+                                    doc.Blocks.Add(blk);
                                 }
-                                doc.Blocks.Add(blk);
                             }
                         }
+
+                        // Insert с атрибутами вставки (ATTREF)
+                        if (blk != null)
+                        {
+                            var insert = new Insert(blk, V2(br.InsertPoint.X, br.InsertPoint.Y))
+                            {
+                                Color = color,
+                                Layer = LayerOf(doc, br.Layer),
+                                Scale = new netDxf.Vector3((float)br.Scale, (float)br.Scale, 1),
+                                Rotation = br.RotationRad * 180.0 / Math.PI
+                            };
+                            // Атрибуты: netDxf сам создаёт Attribute из определений блока.
+                            // Значение для конкретной вставки задаём через AttributeWithTag.
+                            if (blocks != null)
+                            {
+                                var bdef = blocks.FirstOrDefault(b => b.Name == br.BlockName);
+                                if (bdef != null)
+                                {
+                                    foreach (var attrDef in bdef.Attributes)
+                                    {
+                                        string value = br.AttributeValues.TryGetValue(attrDef.Tag, out var v) ? v : attrDef.DefaultValue;
+                                        var att = insert.Attributes.AttributeWithTag(attrDef.Tag);
+                                        if (att != null) att.Value = value;
+                                    }
+                                }
+                            }
+                            doc.Entities.Add(insert);
+                        }
                         break;
+                    }
                 }
             }
             doc.Save(filePath);

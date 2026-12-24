@@ -504,6 +504,25 @@ namespace KengaCAD
                         }
                         Draw(copy, canvas);
                     }
+
+                    // Атрибуты блока: текст в позициях из определений (ATTDEF),
+                    // значения — из вставки (ATTREF) или defaults.
+                    if (def.Attributes.Count > 0)
+                    {
+                        foreach (var attr in def.Attributes)
+                        {
+                            string value = blockRef.AttributeValues.TryGetValue(attr.Tag, out var v) ? v : attr.DefaultValue;
+                            if (string.IsNullOrEmpty(value)) continue;
+                            var pos = Transform(attr.Position);
+                            using var attrPaint = new SKPaint
+                            {
+                                Color = ToSkColor(blockRef.Color),
+                                TextSize = (float)(attr.Height * scale),
+                                IsAntialias = true
+                            };
+                            canvas.DrawText(value, (float)pos.X, (float)pos.Y, attrPaint);
+                        }
+                    }
                     return;
                 }
             }

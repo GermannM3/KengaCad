@@ -461,12 +461,39 @@ public class DimRadiusEntity : CadEntity
         CadGeometry.DistancePointToSegment(point, Center, Edge) <= tol;
 }
 
-/// <summary>Определение блока: имя, базовая точка и список сущностей.</summary>
+/// <summary>Определение блока: имя, базовая точка, список сущностей и атрибутов.</summary>
 public class CadBlockDefinition
 {
     public string Name { get; set; } = "";
     public List<CadEntity> Entities { get; set; } = new();
     public Point2D BasePoint { get; set; }
+
+    /// <summary>Определения атрибутов блока (ATTDEF): Tag, значение по умолчанию, позиция, высота.</summary>
+    public List<BlockAttributeDefinition> Attributes { get; set; } = new();
+}
+
+/// <summary>Определение атрибута блока (аналог ATTDEF в DXF).</summary>
+public class BlockAttributeDefinition
+{
+    /// <summary>Метка атрибута (TAG), например «NAME», «QTY».</summary>
+    public string Tag { get; set; } = "";
+
+    /// <summary>Значение по умолчанию.</summary>
+    public string DefaultValue { get; set; } = "";
+
+    /// <summary>Относительная позиция внутри блока (от BasePoint).</summary>
+    public Point2D Position { get; set; }
+
+    /// <summary>Высота текста атрибута.</summary>
+    public double Height { get; set; } = 12;
+
+    public BlockAttributeDefinition Clone() => new()
+    {
+        Tag = Tag,
+        DefaultValue = DefaultValue,
+        Position = Position,
+        Height = Height
+    };
 }
 
 /// <summary>Многострочный текст: строки (разделитель \n), высота, ширина блока (0 = без ограничения).</summary>
@@ -745,13 +772,16 @@ public class SplineEntity : CadEntity
     }
 }
 
-/// <summary>Вставленный блок: имя блока, точка вставки, поворот, масштаб.</summary>
+/// <summary>Вставленный блок: имя блока, точка вставки, поворот, масштаб, значения атрибутов.</summary>
 public class BlockReferenceEntity : CadEntity
 {
     public string BlockName { get; set; }
     public Point2D InsertPoint { get; set; }
     public double RotationRad { get; set; }
     public double Scale { get; set; } = 1.0;
+
+    /// <summary>Значения атрибутов вставки (TAG → значение). Пустой словарь = атрибуты не заданы.</summary>
+    public Dictionary<string, string> AttributeValues { get; set; } = new();
 
     public BlockReferenceEntity(string blockName, Point2D insertPoint,
         double rotationRad = 0, double scale = 1.0, CadColor? color = null, string layer = "0")
@@ -764,8 +794,12 @@ public class BlockReferenceEntity : CadEntity
         Layer = layer;
     }
 
-    public override CadEntity CloneCore() =>
-        new BlockReferenceEntity(BlockName, InsertPoint, RotationRad, Scale, Color, Layer);
+    public override CadEntity CloneCore()
+    {
+        var copy = new BlockReferenceEntity(BlockName, InsertPoint, RotationRad, Scale, Color, Layer);
+        foreach (var kv in AttributeValues) copy.AttributeValues[kv.Key] = kv.Value;
+        return copy;
+    }
 
     public override CadBounds GetBounds()
     {

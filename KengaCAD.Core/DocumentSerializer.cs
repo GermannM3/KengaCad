@@ -32,6 +32,9 @@ public class CadEntityDto
 
     /// <summary>Замкнутость полилинии.</summary>
     public bool IsClosed { get; set; }
+
+    /// <summary>Значения атрибутов вставки блока (TAG → значение).</summary>
+    public Dictionary<string, string>? AttributeValues { get; set; }
 }
 
 /// <summary>Определение блока в файле документа.</summary>
@@ -41,6 +44,17 @@ public class CadBlockDto
     public double BaseX { get; set; }
     public double BaseY { get; set; }
     public List<CadEntityDto> Entities { get; set; } = new();
+    public List<CadBlockAttributeDto> Attributes { get; set; } = new();
+}
+
+/// <summary>Определение атрибута блока (ATTDEF).</summary>
+public class CadBlockAttributeDto
+{
+    public string Tag { get; set; } = "";
+    public string DefaultValue { get; set; } = "";
+    public double X { get; set; }
+    public double Y { get; set; }
+    public double Height { get; set; } = 12;
 }
 
 /// <summary>Слой в файле документа (появился в версии 3.1.0).</summary>
@@ -137,7 +151,14 @@ public static class DocumentSerializer
             {
                 Name = b.Name,
                 BasePoint = new Point2D(b.BaseX, b.BaseY),
-                Entities = b.Entities.Select(FromDto).Where(e => e != null).Cast<CadEntity>().ToList()
+                Entities = b.Entities.Select(FromDto).Where(e => e != null).Cast<CadEntity>().ToList(),
+                Attributes = b.Attributes.Select(a => new BlockAttributeDefinition
+                {
+                    Tag = a.Tag,
+                    DefaultValue = a.DefaultValue,
+                    Position = new Point2D(a.X, a.Y),
+                    Height = a.Height
+                }).ToList()
             });
         }
 
@@ -291,6 +312,8 @@ public static class DocumentSerializer
                 dto.X0 = br.InsertPoint.X; dto.Y0 = br.InsertPoint.Y;
                 dto.Text = br.BlockName; dto.StartAngle = br.RotationRad;
                 dto.TextHeight = br.Scale;
+                if (br.AttributeValues.Count > 0)
+                    dto.AttributeValues = new Dictionary<string, string>(br.AttributeValues);
                 break;
             case HatchEntity h:
                 dto.Type = "HATCH";
@@ -337,7 +360,12 @@ public static class DocumentSerializer
                 (dto.Points ?? new()).Select(p => new Point2D(p[0], p[1])).ToList(),
                 color, layer, dto.IsClosed, (int)dto.TextHeight),
             "BLOCKREF" => new BlockReferenceEntity(dto.Text ?? "", new Point2D(dto.X0, dto.Y0),
-                dto.StartAngle, dto.TextHeight, color, layer),
+                dto.StartAngle, dto.TextHeight, color, layer)
+            {
+                AttributeValues = dto.AttributeValues != null
+                    ? new Dictionary<string, string>(dto.AttributeValues)
+                    : new Dictionary<string, string>()
+            },
             "HATCH" => new HatchEntity(
                 new PolylineEntity((dto.Points ?? new()).Select(p => new Point2D(p[0], p[1])).ToList(),
                     color, layer, true),
@@ -359,7 +387,15 @@ public static class DocumentSerializer
         Name = b.Name,
         BaseX = b.BasePoint.X,
         BaseY = b.BasePoint.Y,
-        Entities = b.Entities.Select(ToDto).ToList()
+        Entities = b.Entities.Select(ToDto).ToList(),
+        Attributes = b.Attributes.Select(a => new CadBlockAttributeDto
+        {
+            Tag = a.Tag,
+            DefaultValue = a.DefaultValue,
+            X = a.Position.X,
+            Y = a.Position.Y,
+            Height = a.Height
+        }).ToList()
     };
 }
 
