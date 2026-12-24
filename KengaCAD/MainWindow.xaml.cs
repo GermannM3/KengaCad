@@ -1416,9 +1416,21 @@ namespace KengaCAD
         {
             var dlg = new SaveFileDialog { Filter = "PDF (*.pdf)|*.pdf", FileName = "drawing.pdf" };
             if (dlg.ShowDialog() != true) return;
+
+            // Лист с рамкой и штампом, если он задан; иначе — простой экспорт.
+            var sheet = _document.Sheets.FirstOrDefault();
+            if (sheet != null)
+            {
+                if (PdfExporter.ExportSheet(_entities, sheet, dlg.FileName))
+                {
+                    StatusText.Text = "PDF (лист): " + dlg.FileName;
+                    AppendOutput(StatusText.Text);
+                    return;
+                }
+            }
             if (PdfExporter.ExportDrawing(_entities, dlg.FileName))
             {
-                StatusText.Text = "PDF экспорт: " + dlg.FileName;
+                StatusText.Text = "PDF экспортирован: " + dlg.FileName;
                 AppendOutput(StatusText.Text);
             }
         }
