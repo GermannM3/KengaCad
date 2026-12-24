@@ -89,6 +89,28 @@ namespace KengaCAD
                     new Point2D(text.Position.X, text.Position.Y),
                     text.Value, ToCadColor(text.Color), text.Layer.Name, text.Height));
 
+            // Эллипсы: центр, полуоси (MajorAxis/MinorAxis — длина полуоси), поворот
+            foreach (var el in doc.Entities.Ellipses)
+            {
+                double major = el.MajorAxis;
+                double minor = el.MinorAxis;
+                double rotation = el.Rotation * Math.PI / 180.0;
+                result.Add(new EllipseEntity(
+                    new Point2D(el.Center.X, el.Center.Y), major, minor, rotation,
+                    ToCadColor(el.Color), el.Layer.Name));
+            }
+
+            // Сплайны: контрольные точки (если есть) иначе fit-точки
+            foreach (var sp in doc.Entities.Splines)
+            {
+                var cps = sp.ControlPoints.ToList();
+                var pts = cps.Count > 0
+                    ? cps.Select(p => new Point2D(p.X, p.Y)).ToList()
+                    : sp.FitPoints.Select(p => new Point2D(p.X, p.Y)).ToList();
+                if (pts.Count >= 2)
+                    result.Add(new SplineEntity(pts, ToCadColor(sp.Color), sp.Layer.Name));
+            }
+
             // Размеры: раньше экспортировались вообще молча терялись.
             foreach (var dim in doc.Entities.Dimensions)
             {
@@ -194,6 +216,32 @@ namespace KengaCAD
                         break;
                     case DimRadiusEntity dr:
                         AddRadialDimension(doc, ent, dr);
+                        break;
+                    case EllipseEntity el:
+                        // DXF: эллипс — центр, большая полуось, малая полуось
+                        var dxfEllipse = new Ellipse(V2(el.Center.X, el.Center.Y), (float)el.MajorRadius, (float)el.MinorRadius);
+                        dxfEllipse.Color = color;
+                        dxfEllipse.Layer = LayerOf(doc, ent.Layer);
+                        doc.Entities.Add(dxfEllipse);
+                        break;
+                    case SplineEntity sp:
+                        // DXF: сплайн — контрольные точки (кубическая кривая Безье)
+                        if (sp.ControlPoints.Count >= 2)
+                        {
+                            var spline = new netDxf.Entities.Spline(
+                                sp.ControlPoints.Select(p => new netDxf.Vector3((float)p.X, (float)p.Y, 0)).ToList());
+                            spline.Color = color;
+                            spline.Layer = LayerOf(doc, ent.Layer);
+                            doc.Entities.Add(spline);
+                        }
+                        break;
+                    case HatchEntity h:
+                        // DXF: штриховка — граница + линии штриховки (упрощённо)
+                        AddPolyline(doc, ent, h.Boundary.Points, h.Boundary.IsClosed);
+                        foreach (var (start, end) in h.GetHatchLines())
+                            doc.Entities.Add(new DxfLine(
+                                V2(start.X, start.Y), V2(end.X, end.Y))
+                            { Color = color, Layer = LayerOf(doc, ent.Layer) });
                         break;
                 }
             }

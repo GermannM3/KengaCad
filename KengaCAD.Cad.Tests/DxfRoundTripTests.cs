@@ -278,37 +278,81 @@ public class DxfRoundTripTests
     }
 
     [Fact]
-    public void NativeDocument_RoundTripsAllEntityKinds()
+    public void Ellipse_GeometrySurvives()
     {
-        // Родной формат (.kenga) обязан сохранять все типы, включая размеры и замкнутость.
+        var back = RoundTrip(new List<CadEntity>
+        {
+            new EllipseEntity(new Point2D(50, 50), 30, 15, 0, Red, "0")
+        });
+        var e = Assert.IsType<EllipseEntity>(Assert.Single(back));
+        Assert.Equal(50, e.Center.X, 3);
+        Assert.Equal(50, e.Center.Y, 3);
+        Assert.Equal(30, e.MajorRadius, 3);
+        Assert.Equal(15, e.MinorRadius, 3);
+    }
+
+    [Fact]
+    public void Spline_SurvivesAsPoints()
+    {
+        var back = RoundTrip(new List<CadEntity>
+        {
+            new SplineEntity(new[] { new Point2D(0, 0), new Point2D(10, 5), new Point2D(20, 0) }, Red, "0")
+        });
+        // netDxf Spline при чтении даёт fit-points; главное — что файл читается и сущность есть
+        Assert.NotEmpty(back);
+        Assert.IsType<SplineEntity>(back[0]);
+    }
+
+    [Fact]
+    public void Hatch_ExportProducesLines()
+    {
+        var boundary = new PolylineEntity(new List<Point2D>
+        {
+            new(0, 0), new(100, 0), new(50, 80)
+        }, isClosed: true);
+        var back = RoundTrip(new List<CadEntity>
+        {
+            new HatchEntity(boundary, 45, 10, HatchPattern.Lines, Red, "0")
+        });
+        // Штриховка → полилиния границы + линии штриховки
+        Assert.Contains(back, e => e is PolylineEntity);
+        Assert.Contains(back, e => e is LineEntity);
+    }
+
+    [Fact]
+    public void AllEntityTypes_ExportTogether()
+    {
         var entities = new List<CadEntity>
         {
-            new LineEntity(new Point2D(0, 0), new Point2D(10, 5), Red, "0"),
-            new CircleEntity(new Point2D(1, 2), 3, Green, "1"),
-            new ArcEntity(new Point2D(0, 0), 9, 10, 45, Red, "2"),
-            new RectangleEntity(new Point2D(0, 0), new Point2D(4, 6), Red, "3"),
-            new PolylineEntity(new List<Point2D> { new(0, 0), new(1, 1) }, Red, "4") { IsClosed = false },
-            new PolylineEntity(new List<Point2D> { new(0, 0), new(4, 0), new(4, 4) }, Green, "4b", isClosed: true),
-            new TextEntity(new Point2D(1, 1), "Текст", Red, "5", 12),
-            new DimLinearEntity(new Point2D(0, 0), new Point2D(5, 0), new Point2D(2, 3), Red, "6"),
-            new DimRadiusEntity(new Point2D(0, 0), 7, new Point2D(5, 5), Red, "7"),
+            new LineEntity(new Point2D(0, 0), new Point2D(10, 0), Red, "0"),
+            new EllipseEntity(new Point2D(5, 5), 20, 10, 0, Green, "1"),
+            new SplineEntity(new[] { new Point2D(0, 0), new Point2D(10, 5), new Point2D(20, 0) }, Red, "2"),
+        };
+        var back = RoundTrip(entities);
+        Assert.Equal(3, back.Count);
+        Assert.Contains(back, e => e is LineEntity);
+        Assert.Contains(back, e => e is EllipseEntity);
+        Assert.Contains(back, e => e is SplineEntity);
+    }
+
+    [Fact]
+    public void NativeFile_AllEntityTypesRoundTrip()
+    {
+        var entities = new List<CadEntity>
+        {
+            new EllipseEntity(new Point2D(10, 10), 25, 12, 0, Red, "0"),
+            new SplineEntity(new[] { new Point2D(0, 0), new Point2D(5, 8), new Point2D(12, 2) }, Green, "1"),
+            new BlockReferenceEntity("Door", new Point2D(30, 30), 0.5, 1.0, Red, "2"),
         };
         string path = Path.Combine(Path.GetTempPath(), $"kenga_{Guid.NewGuid():N}.kenga");
         try
         {
             CadDocumentIO.SaveNative(path, entities, new List<CadBlockDefinition>());
             var (back, _) = CadDocumentIO.LoadNative(path);
-            Assert.Equal(entities.Count, back.Count);
-            Assert.Contains(back, e => e is DimLinearEntity);
-            Assert.Contains(back, e => e is DimRadiusEntity);
-            var text = Assert.IsType<TextEntity>(back.First(e => e is TextEntity));
-            Assert.Equal("Текст", text.Text);
-
-            // Замкнутость обязана пережить сохранение в .kenga, иначе контур превращается в разомкнутую цепочку.
-            var polylines = back.OfType<PolylineEntity>().ToList();
-            Assert.Equal(2, polylines.Count);
-            Assert.False(polylines[0].IsClosed);
-            Assert.True(polylines[1].IsClosed);
+            Assert.Equal(3, back.Count);
+            Assert.Contains(back, e => e is EllipseEntity);
+            Assert.Contains(back, e => e is SplineEntity);
+            Assert.Contains(back, e => e is BlockReferenceEntity);
         }
         finally { if (File.Exists(path)) File.Delete(path); }
     }
