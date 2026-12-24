@@ -4626,6 +4626,31 @@ namespace KengaCAD
                     if (!r.Ok) { MessageBox.Show(err, "EXTRUDE"); return; }
                     break;
                 }
+                if (ent is EllipseEntity ell)
+                {
+                    // Эллипс как замкнутый полилиния-аппроксимация (64 сегмента).
+                    var pts = ell.GetPoints(64).Select(p => ((float)p.X, (float)p.Y)).ToList();
+                    var r = ProfileExtruder.ExtrudeClosedPolyline(pts, h);
+                    meshData = r.Mesh; err = r.Error; name = "Extrude_Ellipse";
+                    if (!r.Ok) { MessageBox.Show(err, "EXTRUDE"); return; }
+                    break;
+                }
+                if (ent is SplineEntity spl)
+                {
+                    // Сплайн как замкнутая полилиния-аппроксимация.
+                    var pts = spl.Sample(16).Select(p => ((float)p.X, (float)p.Y)).ToList();
+                    if (!ProfileExtruder.IsClosedPolyline(pts))
+                    {
+                        MessageBox.Show(
+                            "Сплайн не замкнут.\nЗамкните сплайн (первая точка = последняя) или используйте другой контур.",
+                            "EXTRUDE", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                    var r = ProfileExtruder.ExtrudeClosedPolyline(pts, h);
+                    meshData = r.Mesh; err = r.Error; name = "Extrude_Spline";
+                    if (!r.Ok) { MessageBox.Show(err, "EXTRUDE"); return; }
+                    break;
+                }
             }
 
             if (meshData == null)
