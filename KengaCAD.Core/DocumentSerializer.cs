@@ -82,6 +82,10 @@ public class CadDocumentDto
     public List<CadLayerDto> Layers { get; set; } = new();
     public string CurrentLayer { get; set; } = "0";
     public List<SheetDto>? Sheets { get; set; }
+
+    /// <summary>Программа движений документа (появилась в версии 3.2.0).</summary>
+    public List<ProgramWaypoint> ProgramWaypoints { get; set; } = new();
+    public List<ProgramOperation> ProgramOperations { get; set; } = new();
 }
 
 public class SheetDto
@@ -102,7 +106,7 @@ public class SheetDto
 /// </summary>
 public static class DocumentSerializer
 {
-    public const string CurrentVersion = "3.1.0";
+    public const string CurrentVersion = "3.2.0";
 
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -129,7 +133,9 @@ public static class DocumentSerializer
                 Lineweight = l.Lineweight
             }).ToList(),
             CurrentLayer = document.Layers.Current,
-            Sheets = document.Sheets.Select(ToSheetDto).ToList()
+            Sheets = document.Sheets.Select(ToSheetDto).ToList(),
+            ProgramWaypoints = document.ProgramWaypoints.ToList(),
+            ProgramOperations = document.ProgramOperations.ToList()
         };
         return JsonSerializer.Serialize(dto, Options);
     }
@@ -211,6 +217,13 @@ public static class DocumentSerializer
         {
             doc.Sheets.Add(new Sheet());
         }
+
+        // Программа движений: из файла 3.2.0. Старые файлы без программы читаются
+        // как пустая — чертёж при этом остаётся валидным.
+        foreach (var w in dto.ProgramWaypoints)
+            doc.ProgramWaypoints.Add(w);
+        foreach (var op in dto.ProgramOperations)
+            doc.ProgramOperations.Add(op);
         return doc;
     }
 

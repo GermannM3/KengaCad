@@ -548,4 +548,32 @@ public class MainWindowContourPipelineTests
             } finally { w.Close(); }
         });
     }
+
+    [Fact]
+    public void BuildProgramSyncsProgramIntoDocument()
+    {
+        Run(() =>
+        {
+            var w = CreateWindow();
+            try
+            {
+                SetEntities(w, Square());
+                SelectCombo(w, "WorkPlaneComboBox", 0);
+                SelectStep(w, "10");
+                SetText(w, "ContourCompensationTextBox", "0");
+                SetText(w, "ContourApproachTextBox", "0");
+
+                CallBuildProgram(w);
+
+                var doc = (CadDocument)typeof(MainWindow)
+                    .GetField("_document", BindingFlags.NonPublic | BindingFlags.Instance)!
+                    .GetValue(w)!;
+                Assert.True(doc.ProgramWaypoints.Count > 0, "программа не записана в документ");
+                Assert.Equal(Waypoints(w).Count, doc.ProgramWaypoints.Count);
+                Assert.Equal(Operations(w).Count, doc.ProgramOperations.Count);
+                return 0;
+            }
+            finally { w.Close(); }
+        });
+    }
 }

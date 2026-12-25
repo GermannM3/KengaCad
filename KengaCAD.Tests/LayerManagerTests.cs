@@ -134,7 +134,7 @@ public class LayerManagerTests
         doc.Layers.SetCurrent("Оси");
 
         string json = DocumentSerializer.Serialize(doc);
-        Assert.Contains("\"3.1.0\"", json);
+        Assert.Contains("\"3.2.0\"", json);
 
         var back = DocumentSerializer.Deserialize(json);
         Assert.Equal(4, back.Layers.Count);

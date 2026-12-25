@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using KengaCAD;
 
 namespace KengaCAD.Core;
 
@@ -169,6 +170,16 @@ public class CadDocument
     /// <summary>Геометрические ограничения для параметрического эскиза.</summary>
     public ConstraintCollection Constraints { get; } = new();
 
+    /// <summary>
+    /// Программа движений документа: точки и операции. Живёт вместе с чертежом и
+    /// сериализуется в .kengacad — при открытии документа программа восстанавливается,
+    /// поэтому чертёж, траектория и постпроцессор синхронны, а не склеены отдельно.
+    /// </summary>
+    public List<ProgramWaypoint> ProgramWaypoints { get; } = new();
+
+    /// <summary>Операции программы движений (MoveJ/MoveL, зоны, IO).</summary>
+    public List<ProgramOperation> ProgramOperations { get; } = new();
+
     public string Name { get; set; } = "";
 
     public string FilePath { get; set; } = "";
@@ -183,6 +194,8 @@ public class CadDocument
         Entities.Clear();
         Blocks.Clear();
         Constraints.Clear();
+        ProgramWaypoints.Clear();
+        ProgramOperations.Clear();
         IsDirty = true;
     }
 }

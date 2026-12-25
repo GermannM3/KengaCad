@@ -367,6 +367,7 @@ namespace KengaCAD
                     _selectedWaypointIndex = _programWaypoints.Count > 0 ? 0 : -1;
                     RefreshWaypointsGrid();
                     RefreshOperationsGrid();
+                    SyncProgramToDocument();
                     UpdateCycleTimeDisplay();
                     if (WaypointsGrid != null && _selectedWaypointIndex >= 0)
                         WaypointsGrid.SelectedIndex = _selectedWaypointIndex;
@@ -938,6 +939,7 @@ namespace KengaCAD
             if (_programOperations.Count == 0)
                 AddOperation(ReadTeachMoveType());
             NormalizeOperationWaypointRefs();
+            SyncProgramToDocument();
             UpdateCycleTimeDisplay();
             AppendOutput($"Добавлена программная точка P{_programWaypoints.Count:000} ({ReadTeachMoveType()}).");
         }
@@ -949,6 +951,7 @@ namespace KengaCAD
             RefreshWaypointsGrid();
             _programOperations.Clear();
             RefreshOperationsGrid();
+            SyncProgramToDocument();
             AppendOutput("Программные точки очищены.");
         }
 
@@ -1059,6 +1062,7 @@ namespace KengaCAD
                     _programOperations.Add(op);
                 RefreshOperationsGrid();
                 NormalizeOperationWaypointRefs();
+                SyncProgramToDocument();
 
                 if (!string.IsNullOrWhiteSpace(dto.Robot))
                     LoadRobotPreset(dto.Robot);
@@ -1095,6 +1099,7 @@ namespace KengaCAD
             Dispatcher.BeginInvoke(new Action(() =>
             {
                 RefreshWaypointsGrid();
+                SyncProgramToDocument();
                 if (_selectedWaypointIndex >= 0 && _selectedWaypointIndex < _programWaypoints.Count)
                     AppendOutput($"Изменена точка P{_selectedWaypointIndex + 1:000}.");
             }), DispatcherPriority.Background);
@@ -1110,6 +1115,7 @@ namespace KengaCAD
             Dispatcher.BeginInvoke(new Action(() =>
             {
                 RefreshOperationsGrid();
+                SyncProgramToDocument();
                 if (_selectedOperationIndex >= 0 && _selectedOperationIndex < _programOperations.Count)
                     AppendOutput($"Изменена операция O{_selectedOperationIndex + 1:000}.");
             }), DispatcherPriority.Background);
@@ -1145,6 +1151,7 @@ namespace KengaCAD
             RefreshOperationsGrid();
             _selectedOperationIndex = _programOperations.Count - 1;
             OperationsGrid.SelectedIndex = _selectedOperationIndex;
+            SyncProgramToDocument();
             UpdateCycleTimeDisplay();
             AppendOutput($"{label} → {channel}={(value ? 1 : 0)} (попадает в экспорт на робота)");
         }
@@ -1166,6 +1173,7 @@ namespace KengaCAD
             RefreshOperationsGrid();
             _selectedOperationIndex = _programOperations.Count - 1;
             OperationsGrid.SelectedIndex = _selectedOperationIndex;
+            SyncProgramToDocument();
             UpdateCycleTimeDisplay();
             AppendOutput($"Добавлена операция {type}.");
         }
@@ -1178,6 +1186,7 @@ namespace KengaCAD
             _selectedOperationIndex--;
             RefreshOperationsGrid();
             OperationsGrid.SelectedIndex = _selectedOperationIndex;
+            SyncProgramToDocument();
         }
 
         private void MoveOperationDownButton_Click(object sender, RoutedEventArgs e)
@@ -1188,6 +1197,7 @@ namespace KengaCAD
             _selectedOperationIndex++;
             RefreshOperationsGrid();
             OperationsGrid.SelectedIndex = _selectedOperationIndex;
+            SyncProgramToDocument();
         }
 
         private void DeleteOperationButton_Click(object sender, RoutedEventArgs e)
@@ -1457,6 +1467,7 @@ namespace KengaCAD
             _programWaypoints.Clear();
             foreach (var wp in wps) _programWaypoints.Add(wp);
             RefreshWaypointsGrid();
+            SyncProgramToDocument();
             _selectedWaypointIndex = 0;
             WaypointsGrid.SelectedIndex = 0;
             StatusText.Text = $"CSV импорт: {wps.Count} точек программы";
@@ -1499,6 +1510,7 @@ namespace KengaCAD
             foreach (var op in program.Operations) _programOperations.Add(op);
             RefreshWaypointsGrid();
             RefreshOperationsGrid();
+            SyncProgramToDocument();
             _selectedWaypointIndex = 0;
             WaypointsGrid.SelectedIndex = 0;
             StatusText.Text = $"Импорт {program.Brand.ToUpperInvariant()}: {program.Waypoints.Count} точек, {program.Operations.Count} операций";
@@ -1960,6 +1972,7 @@ namespace KengaCAD
             foreach (var wp in prog.Waypoints) _programWaypoints.Add(wp);
             _programOperations.Clear();
             foreach (var op in prog.Operations) _programOperations.Add(op);
+            SyncProgramToDocument();
 
             RefreshWaypointsGrid();
             RefreshOperationsGrid();
@@ -1986,6 +1999,33 @@ namespace KengaCAD
         }
 
         private void ContourToProgram_Click(object sender, RoutedEventArgs e) => BuildProgramFromContour();
+
+        /// <summary>
+        /// Синхронизация UI-коллекций программы с документом. Программа живёт в
+        /// <see cref="CadDocument"/>, поэтому сериализуется в .kengacad вместе с чертежом:
+        /// открыл чертёж — получил и его программу, сохранил — сохранил и её.
+        /// </summary>
+        private void SyncProgramToDocument()
+        {
+            _document.ProgramWaypoints.Clear();
+            foreach (var wp in _programWaypoints) _document.ProgramWaypoints.Add(wp);
+            _document.ProgramOperations.Clear();
+            foreach (var op in _programOperations) _document.ProgramOperations.Add(op);
+        }
+
+        /// <summary>Восстановить UI-коллекции программы из документа (после открытия файла).</summary>
+        private void SyncProgramFromDocument()
+        {
+            _programWaypoints.Clear();
+            foreach (var wp in _document.ProgramWaypoints) _programWaypoints.Add(wp);
+            _programOperations.Clear();
+            foreach (var op in _document.ProgramOperations) _programOperations.Add(op);
+            _selectedWaypointIndex = _programWaypoints.Count > 0 ? 0 : -1;
+            RefreshWaypointsGrid();
+            RefreshOperationsGrid();
+            NormalizeOperationWaypointRefs();
+            UpdateCycleTimeDisplay();
+        }
 
         /// <summary>Смена настроек рабочей плоскости: показать ручные углы и обновить подсказку.</summary>
         private void WorkplaneSettings_Changed(object sender, RoutedEventArgs e)
@@ -4243,6 +4283,11 @@ namespace KengaCAD
             ResetLayerStates();
             _history.Clear();
             _currentDrawingPath = null;
+            // Программа — часть документа: новый чертёж начинается и с пустой программой.
+            _programWaypoints.Clear();
+            _programOperations.Clear();
+            RefreshWaypointsGrid();
+            RefreshOperationsGrid();
             DrawingCanvas.InvalidateVisual();
             SyncScene3D();
             StatusText.Text = "Новый чертёж создан";
@@ -4305,6 +4350,12 @@ namespace KengaCAD
                 _document.FilePath = dlg.FileName;
                 _document.Name = System.IO.Path.GetFileNameWithoutExtension(dlg.FileName);
                 _document.IsDirty = false;
+                // Программа движений — часть документа: восстанавливаем её вместе с чертежом.
+                _document.ProgramWaypoints.Clear();
+                _document.ProgramWaypoints.AddRange(doc.ProgramWaypoints);
+                _document.ProgramOperations.Clear();
+                _document.ProgramOperations.AddRange(doc.ProgramOperations);
+                SyncProgramFromDocument();
                 DrawingCanvas.InvalidateVisual();
                 SyncScene3D();
                 ZoomExtents();
@@ -4358,7 +4409,11 @@ namespace KengaCAD
                     try { System.IO.File.Delete(tempDxf); } catch { }
                 }
                 else
+                {
+                    // Программа — часть документа: перед записью переносим её из UI.
+                    SyncProgramToDocument();
                     CadDocumentIO.SaveDocument(_currentDrawingPath, _document);
+                }
                 if (ext != ".dwg")
                 {
                     StatusText.Text = $"Сохранено: {_currentDrawingPath}";
@@ -5234,6 +5289,7 @@ namespace KengaCAD
             foreach (var op in plan.Operations) _programOperations.Add(op);
             RefreshWaypointsGrid();
             RefreshOperationsGrid();
+            SyncProgramToDocument();
             BuildRobot3D();
             StatusText.Text = "Обойти: " + plan.Message;
             AppendOutput(StatusText.Text);
@@ -5355,6 +5411,7 @@ namespace KengaCAD
                 foreach (var op in scene.Program.Operations) _programOperations.Add(op);
                 RefreshWaypointsGrid();
                 RefreshOperationsGrid();
+                SyncProgramToDocument();
             }
             BuildRobot3D();
             SyncScene3D();
