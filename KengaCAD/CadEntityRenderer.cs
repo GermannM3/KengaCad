@@ -278,7 +278,10 @@ namespace KengaCAD
         private static void DrawPolyline(PolylineEntity poly, SKCanvas canvas)
         {
             if (poly.Points.Count < 2) return;
-            using var paint = StrokePaint(poly, poly.IsSelected ? 3f : 2f);
+            // Глобальная ширина полилинии (PEDIT Width) — в тех же мировых единицах,
+            // что и геометрия; 0 — обычная тонкая линия.
+            float strokeW = poly.Width > 0 ? (float)poly.Width : (poly.IsSelected ? 3f : 2f);
+            using var paint = StrokePaint(poly, strokeW);
             for (int i = 0; i < poly.Points.Count - 1; i++)
                 canvas.DrawLine(ToSk(poly.Points[i]), ToSk(poly.Points[i + 1]), paint);
             if (poly.IsClosed)

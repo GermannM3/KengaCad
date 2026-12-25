@@ -103,7 +103,10 @@ namespace KengaCAD
             {
                 var pts = pl.Vertexes.Select(v => new Point2D(v.Position.X, v.Position.Y)).ToList();
                 if (pts.Count >= 2)
-                    result.Add(new PolylineEntity(pts, ToCadColor(pl.Color), pl.Layer.Name, pl.IsClosed));
+                {
+                    double w = pl.Vertexes.Count > 0 ? pl.Vertexes[0].StartWidth : 0;
+                    result.Add(new PolylineEntity(pts, ToCadColor(pl.Color), pl.Layer.Name, pl.IsClosed, w));
+                }
             }
             foreach (var pl3 in doc.Entities.Polylines3D)
             {
@@ -243,7 +246,8 @@ namespace KengaCAD
                 {
                     var pts = pl.Vertexes.Select(v => new Point2D(v.Position.X, v.Position.Y)).ToList();
                     if (pts.Count < 2) return null;
-                    return new PolylineEntity(pts, ToCadColor(pl.Color), pl.Layer.Name, pl.IsClosed);
+                    double w = pl.Vertexes.Count > 0 ? pl.Vertexes[0].StartWidth : 0;
+                    return new PolylineEntity(pts, ToCadColor(pl.Color), pl.Layer.Name, pl.IsClosed, w);
                 }
                 case Ellipse el:
                     return new EllipseEntity(
@@ -338,7 +342,7 @@ namespace KengaCAD
                         { Color = color, Layer = LayerOf(doc, ent.Layer) });
                         break;
                     case PolylineEntity pl when pl.Points.Count >= 2:
-                        AddPolyline(doc, ent, pl.Points, pl.IsClosed);
+                        AddPolyline(doc, ent, pl.Points, pl.IsClosed, pl.Width);
                         break;
                     case RectangleEntity r:
                         // Прямоугольник — замкнутая полилиния (как RECTANG в AutoCAD),
@@ -498,9 +502,12 @@ namespace KengaCAD
             }
         }
 
-        private static void AddPolyline(DxfDocument doc, CadEntity ent, List<Point2D> points, bool closed)
+        private static void AddPolyline(DxfDocument doc, CadEntity ent, List<Point2D> points, bool closed, double width = 0)
         {
-            var poly = new Polyline2D(points.Select(p => new Polyline2DVertex((float)p.X, (float)p.Y)).ToList(), closed);
+            var vertes = points.Select(p => new Polyline2DVertex((float)p.X, (float)p.Y)).ToList();
+            if (width > 0)
+                foreach (var v in vertes) { v.StartWidth = (float)width; v.EndWidth = (float)width; }
+            var poly = new Polyline2D(vertes, closed);
             poly.Color = ToAci(ent.Color);
             poly.Layer = LayerOf(doc, ent.Layer);
             doc.Entities.Add(poly);

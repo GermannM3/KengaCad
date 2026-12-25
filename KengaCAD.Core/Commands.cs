@@ -1109,20 +1109,195 @@ public class ArrayCommand : InteractiveCommand
 }
 
 /// <summary>
-/// Редактирование полилинии (PEDIT/PE): собрать отрезки в одну ломаную.
-/// Объекты выбираются кликом или берутся из выделения; Enter объединяет их
-/// в полилинию одним шагом отмены.
+/// Круговой массив (POLARARRAY): выделенные объекты копируются вокруг центра на дуге.
+/// Порядок: клик по объекту-источнику (если ничего не выделено) → клик центра →
+/// число элементов → угол заполнения (град, по умолчанию 360).
+/// </summary>
+public class PolarArrayCommand : InteractiveCommand
+{
+    private Point2D _center;
+    private bool _centerSet;
+    private int _count;
+    private double _fillAngle = 360.0;
+    private int _stage;   // 0=ожидает центр, 1=ожидает число, 2=ожидает угол
+
+    public PolarArrayCommand(CommandContext ctx) : base(ctx, "POLARARRAY") { }
+
+    public override bool AcceptsNumbers => true;
+
+    public override string Prompt => _stage switch
+    {
+        0 => Context.Selected.Count > 0
+            ? "POLARARRAY: укажите центр массива"
+            : "POLARARRAY: кликните объект-источник, затем центр",
+        1 => "POLARARRAY: число элементов",
+        _ => "POLARARRAY: угол заполнения (град, 360 — полный круг)"
+    };
+
+    public override bool OnPoint(Point2D point)
+    {
+        if (_stage != 0) return false;
+        // Первый клик: если ничего не выделено — выбираем источник.
+        if (Context.Selected.Count == 0)
+        {
+            var hit = Context.HitTest?.Invoke(point);
+            if (hit == null) { LastMessage = "POLARARRAY: объект не найден"; return false; }
+            hit.IsSelected = true;
+            LastMessage = "POLARARRAY: укажите центр массива";
+            return true;
+        }
+        _center = point;
+        _centerSet = true;
+        _stage = 1;
+        return true;
+    }
+
+    public override bool OnNumber(double value)
+    {
+        if (!_centerSet) return false;
+        if (_stage == 1)
+        {
+            if (value < 2 || value > 1000) { LastMessage = "POLARARRAY: число элементов от 2 до 1000"; return false; }
+            _count = (int)Math.Round(value);
+            _stage = 2;
+            return true;
+        }
+        // _stage == 2: угол заполнения.
+        if (value <= 0 || value > 360) { LastMessage = "POLARARRAY: угол от 0 до 360 градусов"; return false; }
+        _fillAngle = value;
+        return Apply();
+    }
+
+    private bool Apply()
+    {
+        var targets = Context.Selected.ToList();
+        if (targets.Count == 0) { LastMessage = "Выделите объекты для массива"; IsFinished = true; return false; }
+
+        var batch = new CompositeCommand(Context.Document, "Круговой массив");
+        int added = 0;
+        foreach (var entity in targets)
+        {
+            foreach (var copy in CadGeometry.ArrayPolar(entity, _center, _count, _fillAngle))
+            {
+                batch.Add(new AddEntityCommand(Context.Document, copy, "Круговой массив"));
+                added++;
+            }
+        }
+        Context.Execute(batch);
+        LastMessage = $"Круговой массив {_count} эл. ({_fillAngle:0.#}°): добавлено {added}";
+        IsFinished = true;
+        return added > 0;
+    }
+
+    public override void OnCancel()
+    {
+        _centerSet = false;
+        _count = 0;
+        _fillAngle = 360.0;
+        _stage = 0;
+        base.OnCancel();
+    }
+}
+
+/// <summary>
+/// Массив по траектории (PATHARRAY): выделенные объекты копируются вдоль ломаной
+/// (полилинии), равномерно, с поворотом по касательной.
+/// Порядок: клик по объекту-источнику (если ничего не выделено) → клик по полилинии-пути →
+/// число копий.
+/// </summary>
+public class PathArrayCommand : InteractiveCommand
+{
+    private PolylineEntity? _path;
+    private int _count;
+
+    public PathArrayCommand(CommandContext ctx) : base(ctx, "PATHARRAY") { }
+
+    public override bool AcceptsNumbers => true;
+
+    public override string Prompt => _path == null
+        ? (Context.Selected.Count > 0
+            ? "PATHARRAY: кликните полилинию-путь"
+            : "PATHARRAY: кликните объект-источник, затем полилинию-путь")
+        : "PATHARRAY: число копий";
+
+    public override bool OnPoint(Point2D point)
+    {
+        if (_path != null) return false;
+        // Первый клик: если ничего не выделено — выбираем источник.
+        if (Context.Selected.Count == 0)
+        {
+            var hit = Context.HitTest?.Invoke(point);
+            if (hit == null) { LastMessage = "PATHARRAY: объект не найден"; return false; }
+            hit.IsSelected = true;
+            LastMessage = "PATHARRAY: кликните полилинию-путь";
+            return true;
+        }
+        // Второй клик: путь — это полилиния.
+        var hitPath = Context.HitTest?.Invoke(point);
+        if (hitPath is not PolylineEntity poly || poly.Points.Count < 2)
+        {
+            LastMessage = "PATHARRAY: путь должен быть полилинией (минимум 2 точки)";
+            return false;
+        }
+        _path = poly;
+        return true;
+    }
+
+    public override bool OnNumber(double value)
+    {
+        if (_path == null) return false;
+        if (value < 1 || value > 1000) { LastMessage = "PATHARRAY: число копий от 1 до 1000"; return false; }
+        _count = (int)Math.Round(value);
+
+        var targets = Context.Selected.ToList();
+        if (targets.Count == 0) { LastMessage = "Выделите объекты для массива"; IsFinished = true; return false; }
+
+        var batch = new CompositeCommand(Context.Document, "Массив по траектории");
+        int added = 0;
+        foreach (var entity in targets)
+        {
+            foreach (var copy in CadGeometry.ArrayAlongPath(entity, _path.Points, _count))
+            {
+                batch.Add(new AddEntityCommand(Context.Document, copy, "Массив по траектории"));
+                added++;
+            }
+        }
+        Context.Execute(batch);
+        LastMessage = $"Массив по траектории: {_count} копий, добавлено {added}";
+        IsFinished = true;
+        return added > 0;
+    }
+
+    public override void OnCancel()
+    {
+        _path = null;
+        _count = 0;
+        base.OnCancel();
+    }
+}
+
+/// <summary>
+/// Редактирование полилинии (PEDIT/PE), полный набор:
+/// — JOIN: собрать отрезки в одну ломаную (Enter при выбранных отрезках);
+/// — CLOSE: замкнуть/разомкнуть полилинию (Enter при выбранной полилинии);
+/// — WIDTH: задать ширину полилинии (число при выбранной полилинии).
+/// Объекты выбираются кликом или берутся из выделения; Enter применяет действие.
 /// </summary>
 public class PeditCommand : InteractiveCommand
 {
     private readonly List<LineEntity> _lines = new();
+    private readonly List<PolylineEntity> _polys = new();
     private double _tolerance = 1e-6;
 
     public PeditCommand(CommandContext ctx) : base(ctx, "PEDIT") { }
 
-    public override string Prompt => _lines.Count == 0
-        ? "PEDIT: выберите отрезки (Enter — объединить)"
-        : $"PEDIT: отрезков {_lines.Count}, Enter — объединить";
+    public override bool AcceptsNumbers => true;
+
+    public override string Prompt => (_lines.Count, _polys.Count) switch
+    {
+        (0, 0) => "PEDIT: отрезки (Enter — объединить) или полилиния (Enter — замкнуть, число — ширина)",
+        _ => $"PEDIT: отрезков {_lines.Count}, полилиний {_polys.Count}; Enter — объединить/замкнуть, число — ширина"
+    };
 
     /// <summary>Допуск совпадения концов отрезков.</summary>
     public double Tolerance
@@ -1136,53 +1311,96 @@ public class PeditCommand : InteractiveCommand
         // Точка попадает и в Points — по ним UI решает, что команда идёт.
         _points.Add(point);
         var hit = Context.HitTest?.Invoke(point);
-        if (hit is not LineEntity line)
+        if (hit is LineEntity line)
         {
-            LastMessage = "PEDIT: нужен отрезок";
+            if (!_lines.Contains(line)) _lines.Add(line);
+            LastMessage = $"PEDIT: отрезков {_lines.Count}";
             return true;   // команда продолжается
         }
-        if (_lines.Contains(line)) return true;
-        _lines.Add(line);
-        LastMessage = $"PEDIT: отрезков {_lines.Count}";
+        if (hit is PolylineEntity poly)
+        {
+            if (!_polys.Contains(poly)) _polys.Add(poly);
+            LastMessage = $"PEDIT: полилиний {_polys.Count}";
+            return true;
+        }
+        LastMessage = "PEDIT: нужен отрезок или полилиния";
+        return true;
+    }
+
+    /// <summary>WIDTH: задать ширину выбранным полилиниям.</summary>
+    public override bool OnNumber(double value)
+    {
+        var polys = _polys.Count > 0
+            ? _polys.ToList()
+            : Context.Selected.OfType<PolylineEntity>().ToList();
+        if (polys.Count == 0) { LastMessage = "PEDIT: ширина — выберите полилинию"; return false; }
+        if (value < 0) { LastMessage = "PEDIT: ширина >= 0"; return false; }
+
+        var batch = new CompositeCommand(Context.Document, "Ширина полилинии");
+        foreach (var poly in polys)
+            batch.Add(new EditEntityCommand(Context.Document, poly,
+                e => ((PolylineEntity)e).Width = value, "PEDIT: ширина"));
+        Context.Execute(batch);
+        LastMessage = $"PEDIT: ширина {value:0.##} мм";
+        IsFinished = true;
         return true;
     }
 
     public override bool OnEnter()
     {
-        // Если ничего не выбирали кликом — берём выделенные отрезки.
+        // Если ничего не выбирали кликом — берём выделенные объекты.
         if (_lines.Count == 0)
             foreach (var entity in Context.Selected)
                 if (entity is LineEntity line) _lines.Add(line);
+        if (_polys.Count == 0)
+            foreach (var entity in Context.Selected)
+                if (entity is PolylineEntity poly) _polys.Add(poly);
 
-        if (_lines.Count < 2)
+        // JOIN: отрезки → полилиния.
+        if (_lines.Count >= 2)
         {
-            LastMessage = "PEDIT: выберите минимум два отрезка";
+            if (!CadGeometry.TryJoinLines(_lines, _tolerance, out var polyline) || polyline == null)
+            {
+                LastMessage = "PEDIT: отрезки не образуют одну ломаную";
+                IsFinished = true;
+                return false;
+            }
+
+            var batch = new CompositeCommand(Context.Document, "Объединить в полилинию");
+            foreach (var line in _lines)
+                batch.Add(new RemoveEntityCommand(Context.Document, line, "PEDIT: убрать отрезок"));
+            batch.Add(new AddEntityCommand(Context.Document, polyline, "PEDIT: полилиния"));
+            Context.Execute(batch);
+            _points.Clear();
+
+            LastMessage = $"Полилиния: точек {polyline.Points.Count}" + (polyline.IsClosed ? ", замкнута" : "");
             IsFinished = true;
-            return false;
+            return true;
         }
 
-        if (!CadGeometry.TryJoinLines(_lines, _tolerance, out var polyline) || polyline == null)
+        // CLOSE: замкнуть/разомкнуть выбранные полилинии.
+        if (_polys.Count >= 1)
         {
-            LastMessage = "PEDIT: отрезки не образуют одну ломаную";
+            var batch = new CompositeCommand(Context.Document, "Замкнуть полилинию");
+            foreach (var poly in _polys)
+                batch.Add(new EditEntityCommand(Context.Document, poly,
+                    e => ((PolylineEntity)e).IsClosed = !((PolylineEntity)e).IsClosed, "PEDIT: замкнуть"));
+            Context.Execute(batch);
+            // После Execute IsClosed уже перевёрнут — состояние новой полилинии первой.
+            LastMessage = _polys[0].IsClosed ? "PEDIT: полилиния замкнута" : "PEDIT: полилиния разомкнута";
             IsFinished = true;
-            return false;
+            return true;
         }
 
-        var batch = new CompositeCommand(Context.Document, "Объединить в полилинию");
-        foreach (var line in _lines)
-            batch.Add(new RemoveEntityCommand(Context.Document, line, "PEDIT: убрать отрезок"));
-        batch.Add(new AddEntityCommand(Context.Document, polyline, "PEDIT: полилиния"));
-        Context.Execute(batch);
-        _points.Clear();
-
-        LastMessage = $"Полилиния: точек {polyline.Points.Count}" + (polyline.IsClosed ? ", замкнута" : "");
+        LastMessage = "PEDIT: выберите минимум два отрезка или полилинию";
         IsFinished = true;
-        return true;
+        return false;
     }
 
     public override void OnCancel()
     {
         _lines.Clear();
+        _polys.Clear();
         base.OnCancel();
     }
 }

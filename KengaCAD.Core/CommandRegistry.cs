@@ -71,6 +71,8 @@ public class CommandRegistry
         Register("CHAMFER", ctx => new ChamferCommand(ctx), "CHA");
         Register("STRETCH", ctx => new StretchCommand(ctx), "S");
         Register("ARRAY", ctx => new ArrayCommand(ctx), "AR");
+        Register("POLARARRAY", ctx => new PolarArrayCommand(ctx), "PA", "ARRAYPOLAR");
+        Register("PATHARRAY", ctx => new PathArrayCommand(ctx), "PATH");
         Register("PEDIT", ctx => new PeditCommand(ctx), "PE");
         Register("DIMLINEAR", ctx => new DimLinearCommand(ctx), "DIM", "DIMALIGNED", "DAL");
         Register("DIMRADIUS", ctx => new DimRadiusCommand(ctx), "DR");

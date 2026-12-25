@@ -1712,6 +1712,7 @@ namespace KengaCAD
                 or "ROTATE" or "RO" or "SCALE" or "SC" or "MIRROR" or "MI"
                 or "TRIM" or "TR" or "EXTEND" or "EX" or "FILLET" or "F"
                 or "OFFSET" or "O" or "CHAMFER" or "CHA" or "STRETCH" or "S" or "ARRAY" or "AR" or "PEDIT" or "PE"
+                or "POLARARRAY" or "PA" or "PATHARRAY" or "PATH"
                 or "TEXT" or "T" or "MTEXT" or "MT" or "DIMLINEAR" or "DIM" or "DIMRADIUS" or "DR"
                 or "DIMDIAMETER" or "DDI" or "DIMANGULAR" or "DAN")
             {
@@ -1739,6 +1740,8 @@ namespace KengaCAD
                 "STRETCH" => "STRETCH: укажите первый угол рамки",
                 "ARRAY" => "ARRAY: выделите объекты и введите через командную строку: строки столбцы шагX шагY",
                 "PEDIT" => "PEDIT: выберите отрезки и нажмите Enter",
+                "POLARARRAY" => "POLARARRAY: кликните объект, центр, затем число и угол",
+                "PATHARRAY" => "PATHARRAY: кликните объект, полилинию-путь, затем число копий",
                 "LAYERNEW" => "Создание нового слоя",
                 "LAYERVISIBLE" => "Скрыть/показать текущий слой",
                 "LAYERFREEZE" => "Заморозить/разморозить текущий слой",
@@ -1779,6 +1782,7 @@ namespace KengaCAD
                 or "ELLIPSE" or "SPLINE" or "HATCH"
                 or "MOVE" or "COPY" or "ROTATE" or "SCALE" or "MIRROR"
                 or "TRIM" or "EXTEND" or "FILLET" or "OFFSET" or "CHAMFER" or "STRETCH" or "ARRAY" or "PEDIT" or "TEXT" or "MTEXT" or "DIMLINEAR"
+                or "POLARARRAY" or "PA" or "PATHARRAY" or "PATH"
                 or "DIMRADIUS" or "DIMDIAMETER" or "DIMANGULAR" or "CREATEBLOCK" or "INSERTBLOCK" or "PAN"
                 or "ZOOMIN" or "ZOOMOUT" or "ZOOMEXTENTS";
 

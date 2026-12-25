@@ -33,6 +33,9 @@ public class CadEntityDto
     /// <summary>Замкнутость полилинии.</summary>
     public bool IsClosed { get; set; }
 
+    /// <summary>Глобальная ширина полилинии (PEDIT Width), мм.</summary>
+    public double Width { get; set; }
+
     /// <summary>Значения атрибутов вставки блока (TAG → значение).</summary>
     public Dictionary<string, string>? AttributeValues { get; set; }
 }
@@ -259,6 +262,7 @@ public static class DocumentSerializer
                 dto.Type = "POLYLINE";
                 dto.Points = pl.Points.Select(p => new[] { p.X, p.Y }).ToList();
                 dto.IsClosed = pl.IsClosed;
+                dto.Width = pl.Width;
                 break;
             case TextEntity t:
                 dto.Type = "TEXT";
@@ -338,7 +342,7 @@ public static class DocumentSerializer
             "RECT" => new RectangleEntity(new Point2D(dto.X0, dto.Y0), new Point2D(dto.X1, dto.Y1), color, layer),
             "POLYLINE" => new PolylineEntity(
                 (dto.Points ?? new()).Select(p => new Point2D(p[0], p[1])).ToList(),
-                color, layer, dto.IsClosed),
+                color, layer, dto.IsClosed, dto.Width),
             "TEXT" => new TextEntity(new Point2D(dto.X0, dto.Y0), dto.Text ?? "", color, layer, dto.TextHeight),
             "MTEXT" => new MTextEntity(new Point2D(dto.X0, dto.Y0), dto.Text ?? "", color, layer, dto.TextHeight, dto.Radius),
             "DIMDIAMETER" => new DimDiameterEntity(new Point2D(dto.X0, dto.Y0), dto.Radius,

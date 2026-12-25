@@ -254,15 +254,20 @@ public class PolylineEntity : CadEntity
     /// <summary>Замкнута ли полилиния (последняя точка соединена с первой).</summary>
     public bool IsClosed { get; set; }
 
-    public PolylineEntity(IEnumerable<Point2D> points, CadColor? color = null, string layer = "0", bool isClosed = false)
+    /// <summary>Глобальная ширина полилинии (PEDIT Width), мм. 0 — тонкая.</summary>
+    public double Width { get; set; }
+
+    public PolylineEntity(IEnumerable<Point2D> points, CadColor? color = null, string layer = "0",
+        bool isClosed = false, double width = 0)
     {
         Points = new List<Point2D>(points);
         if (color.HasValue) Color = color.Value;
         Layer = layer;
         IsClosed = isClosed;
+        Width = width;
     }
 
-    public override CadEntity CloneCore() => new PolylineEntity(Points, Color, Layer, IsClosed);
+    public override CadEntity CloneCore() => new PolylineEntity(Points, Color, Layer, IsClosed, Width);
 
     public override CadBounds GetBounds()
     {

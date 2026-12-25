@@ -586,6 +586,122 @@ public static class CadGeometry
     }
 
     /// <summary>
+    /// Круговой массив (POLARARRAY): <paramref name="count"/> копий вокруг
+    /// <paramref name="center"/> на дуге <paramref name="fillAngleDeg"/> градусов.
+    /// Оригинал остаётся на месте (i=0), возвращаются копии i=1..count-1.
+    /// При <paramref name="rotateCopies"/> каждая копия доворачивается на свой угол.
+    /// </summary>
+    public static List<CadEntity> ArrayPolar(CadEntity entity, Point2D center, int count,
+        double fillAngleDeg = 360.0, bool rotateCopies = true)
+    {
+        var result = new List<CadEntity>();
+        if (count < 2) return result;
+        if (Math.Abs(fillAngleDeg) < 1e-9) return result;
+
+        // При заполнении 360° шаг = 360/count (копии не слипаются с оригиналом);
+        // при меньшем заполнении шаг = fill/(count-1), как в AutoCAD.
+        double step = Math.Abs(fillAngleDeg) >= 360.0 - 1e-9
+            ? fillAngleDeg / count
+            : fillAngleDeg / (count - 1);
+
+        for (int i = 1; i < count; i++)
+        {
+            double angleRad = step * i * Math.PI / 180.0;
+            var copy = entity.Clone();
+            copy.Id = EntityId.NewId();
+            if (rotateCopies)
+            {
+                // Орбита вокруг центра + поворот ориентации (стандартный POLARARRAY).
+                RotateEntity(copy, center, angleRad);
+            }
+            else
+            {
+                // Орбита позиции без поворота ориентации: вращаем якорь (центр bounds)
+                // вокруг центра и переносим копию на смещение якоря.
+                var bounds = entity.GetBounds();
+                var anchor = new Point2D((bounds.MinX + bounds.MaxX) * 0.5, (bounds.MinY + bounds.MaxY) * 0.5);
+                double dx = anchor.X - center.X, dy = anchor.Y - center.Y;
+                double cos = Math.Cos(angleRad), sin = Math.Sin(angleRad);
+                var newAnchor = new Point2D(center.X + dx * cos - dy * sin, center.Y + dx * sin + dy * cos);
+                MoveEntity(copy, new Point2D(newAnchor.X - anchor.X, newAnchor.Y - anchor.Y));
+            }
+            result.Add(copy);
+        }
+        return result;
+    }
+
+    /// <summary>Точка на ломаной на расстоянии <paramref name="distance"/> от её начала.</summary>
+    public static (Point2D Point, double AngleRad) PointOnPath(IReadOnlyList<Point2D> path, double distance)
+    {
+        if (path == null || path.Count == 0) return (new Point2D(0, 0), 0);
+        if (path.Count == 1) return (path[0], 0);
+
+        double remaining = Math.Max(0, distance);
+        for (int i = 0; i < path.Count - 1; i++)
+        {
+            double segLen = path[i].DistanceTo(path[i + 1]);
+            if (segLen <= 1e-12) continue;
+            if (remaining <= segLen)
+            {
+                double t = remaining / segLen;
+                var p = new Point2D(
+                    path[i].X + (path[i + 1].X - path[i].X) * t,
+                    path[i].Y + (path[i + 1].Y - path[i].Y) * t);
+                double angle = Math.Atan2(path[i + 1].Y - path[i].Y, path[i + 1].X - path[i].X);
+                return (p, angle);
+            }
+            remaining -= segLen;
+        }
+        // За пределами — последняя точка.
+        var last = path[^1];
+        double lastAngle = Math.Atan2(last.Y - path[^2].Y, last.X - path[^2].X);
+        return (last, lastAngle);
+    }
+
+    /// <summary>Полная длина ломаной.</summary>
+    public static double PathLength(IReadOnlyList<Point2D> path)
+    {
+        if (path == null) return 0;
+        double len = 0;
+        for (int i = 0; i < path.Count - 1; i++) len += path[i].DistanceTo(path[i + 1]);
+        return len;
+    }
+
+    /// <summary>
+    /// Массив по траектории (PATHARRAY): <paramref name="count"/> копий, равномерно
+    /// распределённых вдоль ломаной <paramref name="path"/> (от начала до конца).
+    /// Каждая копия доворачивается по касательной к пути. Оригинал не включается —
+    /// возвращаются все <paramref name="count"/> копий.
+    /// </summary>
+    public static List<CadEntity> ArrayAlongPath(CadEntity entity, IReadOnlyList<Point2D> path, int count)
+    {
+        var result = new List<CadEntity>();
+        if (entity == null || path == null || path.Count < 2 || count < 1) return result;
+
+        double total = PathLength(path);
+        if (total <= 1e-9) return result;
+
+        for (int i = 0; i < count; i++)
+        {
+            // Равномерные позиции: i/(count-1) при count>1, иначе 0.
+            double t = count > 1 ? (double)i / (count - 1) : 0;
+            var (p, angle) = PointOnPath(path, t * total);
+
+            var copy = entity.Clone();
+            copy.Id = EntityId.NewId();
+            // Позиционируем по первой точке оригинала: сдвигаем так, чтобы её «якорь»
+            // (началоbounds) совпал с точкой на пути, и доворачиваем по касательной.
+            var bounds = entity.GetBounds();
+            double anchorX = bounds.MinX;
+            double anchorY = (bounds.MinY + bounds.MaxY) * 0.5;
+            MoveEntity(copy, new Point2D(p.X - anchorX, p.Y - anchorY));
+            RotateEntity(copy, p, angle);
+            result.Add(copy);
+        }
+        return result;
+    }
+
+    /// <summary>
     /// Собрать одну ломаную из отрезков (PEDIT/JOIN). Концы, совпадающие в пределах
     /// <paramref name="tolerance"/>, считаются одной вершиной. Разветвления
     /// (вершина с более чем двумя сегментами) и несвязанные группы отрезков —

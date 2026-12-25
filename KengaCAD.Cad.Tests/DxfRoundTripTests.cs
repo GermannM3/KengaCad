@@ -137,6 +137,15 @@ public class DxfRoundTripTests
     }
 
     [Fact]
+    public void Polyline_WidthSurvives()
+    {
+        var pts = new List<Point2D> { new(0, 0), new(10, 0), new(10, 10) };
+        var back = RoundTrip(new List<CadEntity> { new PolylineEntity(pts, Red, "0", false, 7.5) });
+        var pl = Assert.IsType<PolylineEntity>(Assert.Single(back));
+        Assert.Equal(7.5, pl.Width, 2);
+    }
+
+    [Fact]
     public void Rectangle_GeometrySurvives()
     {
         var back = RoundTrip(new List<CadEntity>
