@@ -1316,7 +1316,7 @@ namespace KengaCAD
             if (cmd == "CONSTRAINT_EQUAL") { AddConstraintToTwoSelected(ConstraintType.Equal); return; }
             if (cmd == "SOLVE_CONSTRAINTS") { SolveConstraints(); return; }
             if (cmd == "SHOWPLC") { ShowPlcState(); return; }
-            if (cmd == "CAMLAYERS") { BuildLayerCam(); return; }
+            if (cmd == "CAMLAYERS") { RunCamDialog(); return; }
             SetCurrentCommand(cmd);
         }
 
@@ -4941,6 +4941,34 @@ namespace KengaCAD
                 return;
             }
 
+            BuildLayerCamCore(model, new CamLayerParams());
+        }
+
+        /// <summary>
+        /// CAM с диалогом параметров: выбор 3D-модели и параметров реза.
+        /// Вызывается командой CAMLAYERS из ленты.
+        /// </summary>
+        private void RunCamDialog()
+        {
+            var models = _workcellObjects
+                .Where(o => o.Type == WorkcellType.ImportedMesh && o.CollisionMesh != null)
+                .ToList();
+            if (models.Count == 0)
+            {
+                StatusText.Text = "CAM: нет загруженной 3D-модели (импортируйте STL/OBJ/glTF)";
+                AppendOutput(StatusText.Text);
+                return;
+            }
+
+            var dlg = new CamParamsDialog(models) { Owner = this };
+            if (dlg.ShowDialog() != true) return;
+
+            BuildLayerCamCore(dlg.SelectedModel!, dlg.Params);
+        }
+
+        /// <summary>Ядро построения CAM-траектории по слоям для конкретной модели.</summary>
+        private void BuildLayerCamCore(WorkcellObject model, CamLayerParams p)
+        {
             // Тот же сдвиг в мировые координаты, что и при импорте визуала модели.
             var b = MeshGeometryHelper.ComputeBounds(model.CollisionMesh);
             double dx = model.X - (b.MinX + b.MaxX) * 0.5;
@@ -4957,9 +4985,8 @@ namespace KengaCAD
             }
             var worldMesh = new MeshData { Positions = worldPos, Indices = meshData.Indices };
 
-            double stepZ = 2.0, contourStep = 2.0, safeZ = 10.0, toolRadius = 0.0;
             worldMesh.GetBounds(out _, out _, out float minZ, out _, out _, out float maxZ);
-            var traj = LayerCamToolpath.Build(worldMesh, minZ, maxZ, stepZ, contourStep, safeZ, toolRadius);
+            var traj = LayerCamToolpath.Build(worldMesh, minZ, maxZ, p.StepZ, p.ContourStep, p.SafeZ, p.ToolRadius);
 
             if (traj.Count == 0)
             {
@@ -4981,7 +5008,7 @@ namespace KengaCAD
                     1.5, 4, mat);
             }
 
-            StatusText.Text = $"CAM: {traj.Count} точек, слои {minZ:F0}…{maxZ:F0} мм (шаг {stepZ} мм)";
+            StatusText.Text = $"CAM: {traj.Count} точек, слои {minZ:F0}…{maxZ:F0} мм (шаг {p.StepZ} мм)";
             AppendOutput(StatusText.Text);
         }
 

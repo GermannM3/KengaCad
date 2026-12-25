@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Reflection;
 using System.Threading;
 using System.Windows.Controls;
@@ -152,6 +153,89 @@ public class MainWindowLayerCamTests
 
                 Invoke(w, "BuildLayerCam");
                 Assert.Equal(first, overlay.Children.Count); // старый визуал заменён, не удвоен
+            }
+            finally { w.Close(); }
+            return 0;
+        });
+    }
+
+    [Fact]
+    public void CamParamsDialog_PopulatesModels()
+    {
+        Run(() =>
+        {
+            WpfTestApp.Ensure();
+            var models = new List<WorkcellObject>
+            {
+                new WorkcellObject { Name = "cube-a", Type = WorkcellType.ImportedMesh, CollisionMesh = BuildCubeMesh(50) },
+                new WorkcellObject { Name = "cube-b", Type = WorkcellType.ImportedMesh, CollisionMesh = BuildCubeMesh(80) }
+            };
+            var dlg = new CamParamsDialog(models);
+            try
+            {
+                var box = typeof(CamParamsDialog).GetField("ModelBox",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+                    .GetValue(dlg) as System.Windows.Controls.ComboBox;
+                Assert.NotNull(box);
+                Assert.Equal(2, box!.Items.Count);
+                Assert.Equal(0, box.SelectedIndex);
+            }
+            finally { dlg.Close(); }
+            return 0;
+        });
+    }
+
+    [Fact]
+    public void RunCamDialogWithoutModelShowsHint()
+    {
+        Run(() =>
+        {
+            WpfTestApp.Ensure();
+            var w = new MainWindow();
+            try
+            {
+                Invoke(w, "RunCamDialog");
+                var status = Field(w, "StatusText") as TextBlock;
+                Assert.NotNull(status);
+                Assert.Contains("нет загруженной", status!.Text);
+            }
+            finally { w.Close(); }
+            return 0;
+        });
+    }
+
+    [Fact]
+    public void BuildLayerCamCore_LargerStepZFewerPoints()
+    {
+        Run(() =>
+        {
+            WpfTestApp.Ensure();
+            var w = new MainWindow();
+            try
+            {
+                var obj = new WorkcellObject
+                {
+                    Name = "cam-core",
+                    Type = WorkcellType.ImportedMesh,
+                    X = 500, Y = 0, Z = 0,
+                    CollisionMesh = BuildCubeMesh(100)
+                };
+
+                var core = typeof(MainWindow).GetMethod("BuildLayerCamCore",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+                var overlay = Field(w, "CamOverlay3D") as ModelVisual3D;
+                Assert.NotNull(overlay);
+
+                // Мелкий шаг по Z → больше слоёв → больше точек траектории.
+                core.Invoke(w, new object[] { obj, new KengaCAD.Core.CamLayerParams { StepZ = 1 } });
+                int fine = overlay!.Children.Count;
+                Assert.True(fine > 0);
+
+                // Крупный шаг по Z → меньше слоёв → меньше точек.
+                core.Invoke(w, new object[] { obj, new KengaCAD.Core.CamLayerParams { StepZ = 20 } });
+                int coarse = overlay.Children.Count;
+                Assert.True(coarse > 0);
+                Assert.True(coarse < fine, $"крупный шаг ({coarse}) должен давать меньше точек, чем мелкий ({fine})");
             }
             finally { w.Close(); }
             return 0;
