@@ -145,6 +145,12 @@ public abstract class CadEntity
     public string Layer { get; set; } = "0";
     public CadColor Color { get; set; } = CadColor.FromRgb(230, 230, 230);
 
+    /// <summary>Тип линии сущности. Пустая строка — стиль берётся из слоя.</summary>
+    public string Linetype { get; set; } = "";
+
+    /// <summary>Толщина линии в мм. Ноль — стиль берётся из слоя.</summary>
+    public double Lineweight { get; set; }
+
     /// <summary>Выделение — состояние просмотра, в сериализации не участвует.</summary>
     public bool IsSelected { get; set; }
 
@@ -158,6 +164,8 @@ public abstract class CadEntity
         copy.Id = Id;
         copy.Layer = Layer;
         copy.Color = Color;
+        copy.Linetype = Linetype;
+        copy.Lineweight = Lineweight;
         copy.IsSelected = IsSelected;
         return copy;
     }

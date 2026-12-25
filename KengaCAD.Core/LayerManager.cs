@@ -128,6 +128,18 @@ public class LayerManager : IEnumerable<CadLayer>
         Changed?.Invoke();
     }
 
+    /// <summary>Изменить стиль слоя: цвет, тип линии, толщину (null — не менять).</summary>
+    public bool SetStyle(string name, CadColor? color, string? linetype, double? lineweight)
+    {
+        var layer = Get(name);
+        if (layer == null) return false;
+        if (color.HasValue) layer.Color = color.Value;
+        if (!string.IsNullOrWhiteSpace(linetype)) layer.Linetype = linetype;
+        if (lineweight.HasValue) layer.Lineweight = lineweight.Value;
+        Changed?.Invoke();
+        return true;
+    }
+
     /// <summary>Слой сущности; неизвестный слой считается видимым слоем «0».</summary>
     public CadLayer Resolve(CadEntity entity) =>
         Get(entity.Layer) ?? Get("0")!;

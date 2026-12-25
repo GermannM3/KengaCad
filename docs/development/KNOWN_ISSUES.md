@@ -80,8 +80,11 @@
     работают только для двух прямых линий; INSERTBLOCK остался обработчиком
     окна, а не командой ядра.
 11. **Нет** полноценных Block (блоки есть, но без вставки с атрибутами из
-    каталога), solid B-Rep, печати по листам в масштабе из UI.
-12. **Нет** `MOVC`/`MOVS`, внешних осей, 7-осевых, SCARA, Delta.
+    каталога), solid B-Rep. Печать листа в масштабе из UI есть (EXPORTPDF →
+    `PdfExporter.ExportSheet`), но нет UI управления листами: только первый
+    лист, без создания/выбора/штампа из окна.
+12. **Нет** внешних осей, 7-осевых, SCARA, Delta. MOVC/MOVS есть (экспорт и
+    импорт INFORM, `Postprocessors`/`ControllerProgramImporter`).
 13. **Нет** пространственного индекса — OSNAP и выбор линейны по сущностям.
 14. **Плагины, SDK, Python API, лицензия** — есть в ядре и `KengaScript`
     (`IPlugin`/`PluginHost`, `KengaCadSdk`, `ScriptSession` + `kengacad.py`,

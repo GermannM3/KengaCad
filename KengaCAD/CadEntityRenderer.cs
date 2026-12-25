@@ -32,9 +32,24 @@ namespace KengaCAD
         private static SKPaint StrokePaint(CadEntity entity, float width) => new()
         {
             Color = ToSkColor(entity.Color),
-            StrokeWidth = width,
+            StrokeWidth = LineweightToWidth(entity, width),
             IsAntialias = true,
-            IsStroke = true
+            IsStroke = true,
+            PathEffect = DashEffect(entity.Linetype)
+        };
+
+        /// <summary>Толщина линии: базовая ширина умножается на отношение
+        /// толщины сущности (мм) к базовой 0.25 мм; ноль — базовая.</summary>
+        private static float LineweightToWidth(CadEntity entity, float width) =>
+            entity.Lineweight > 0 ? width * (float)(entity.Lineweight / 0.25) : width;
+
+        /// <summary>Эффект штриховки по типу линии; null — сплошная.</summary>
+        private static SKPathEffect? DashEffect(string linetype) => linetype switch
+        {
+            "Dashed" => SKPathEffect.CreateDash(new float[] { 4f, 2f }, 0),
+            "Dotted" => SKPathEffect.CreateDash(new float[] { 1f, 3f }, 0),
+            "DashDot" => SKPathEffect.CreateDash(new float[] { 4f, 2f, 1f, 2f }, 0),
+            _ => null
         };
 
         private static void DrawSelectionDot(SKCanvas canvas, Point2D center)

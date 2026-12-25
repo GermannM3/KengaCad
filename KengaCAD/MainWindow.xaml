@@ -172,13 +172,27 @@
                     <!-- Панель СВОЙСТВА -->
                     <Border Grid.Column="3" Padding="8" BorderBrush="#505050" BorderThickness="1,0,0,0">
                         <StackPanel Orientation="Horizontal">
-                            <ComboBox x:Name="ColorComboBox" Width="100" 
+                            <TextBlock Text="Слой:" Foreground="#A0A0A0" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <ComboBox x:Name="LayerStyleComboBox" Width="130"
                                       Background="{StaticResource SecondaryDarkBackground}"
                                       Foreground="White"
-                                      Margin="0,0,8,0"/>
-                            <ComboBox x:Name="LineTypeComboBox" Width="120" 
+                                      Margin="0,0,8,0"
+                                      ToolTip="Слой, чьи свойства редактируются"/>
+                            <ComboBox x:Name="ColorComboBox" Width="100"
                                       Background="{StaticResource SecondaryDarkBackground}"
-                                      Foreground="White"/>
+                                      Foreground="White"
+                                      Margin="0,0,8,0"
+                                      ToolTip="Цвет слоя: применяется ко всем сущностям слоя"/>
+                            <ComboBox x:Name="LineTypeComboBox" Width="120"
+                                      Background="{StaticResource SecondaryDarkBackground}"
+                                      Foreground="White"
+                                      Margin="0,0,8,0"
+                                      ToolTip="Тип линии слоя: применяется ко всем сущностям слоя"/>
+                            <TextBlock Text="Толщина:" Foreground="#A0A0A0" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBox x:Name="LayerLineweightBox" Width="50"
+                                     Background="{StaticResource SecondaryDarkBackground}"
+                                     Foreground="White"
+                                     ToolTip="Толщина линии слоя, мм (0 — базовая)"/>
                         </StackPanel>
                     </Border>
                 </Grid>

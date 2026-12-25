@@ -38,6 +38,12 @@ public class CadEntityDto
 
     /// <summary>Значения атрибутов вставки блока (TAG → значение).</summary>
     public Dictionary<string, string>? AttributeValues { get; set; }
+
+    /// <summary>Тип линии сущности; пустая строка — из слоя.</summary>
+    public string Linetype { get; set; } = "";
+
+    /// <summary>Толщина линии сущности, мм; ноль — из слоя.</summary>
+    public double Lineweight { get; set; }
 }
 
 /// <summary>Определение блока в файле документа.</summary>
@@ -250,7 +256,9 @@ public static class DocumentSerializer
         {
             Id = e.Id.Value.ToString("X"),
             Layer = e.Layer,
-            Color = e.Color.NameOrHex()
+            Color = e.Color.NameOrHex(),
+            Linetype = e.Linetype,
+            Lineweight = e.Lineweight
         };
         switch (e)
         {
@@ -396,6 +404,8 @@ public static class DocumentSerializer
                 System.Globalization.NumberStyles.HexNumber,
                 System.Globalization.CultureInfo.InvariantCulture, out var idValue))
             entity.Id = new EntityId(idValue);
+        entity.Linetype = dto.Linetype ?? "";
+        entity.Lineweight = dto.Lineweight;
         return entity;
     }
 

@@ -56,6 +56,7 @@ namespace KengaCAD
         /// <summary>Идёт синхронизация комбобокса слоёв (защита от рекурсии).</summary>
         private bool _syncingLayers;
         private CadColor _currentColor = CadColor.FromRgb(255, 255, 255);
+        private string _currentLinetype = "Continuous";
         
         // История команд вместо снимков всего списка.
         private readonly UndoRedoManager _history = new();
@@ -1617,6 +1618,7 @@ namespace KengaCAD
                 _document.Layers.SetCurrent(source.Layers.Current);
             _currentLayer = _document.Layers.Current;
             SyncLayersToCombo();
+            SyncLayerStyleToControls(_document.Layers.Current);
         }
 
         private void LayerNew()
@@ -1629,6 +1631,10 @@ namespace KengaCAD
             _currentLayer = name;
             _document.Layers.SetCurrent(name);
             CurrentLayerText.Text = name;
+            _syncingLayerStyle = true;
+            try { LayerStyleComboBox.SelectedItem = name; }
+            finally { _syncingLayerStyle = false; }
+            SyncLayerStyleToControls(name);
             StatusText.Text = "Новый слой: " + name;
             AppendOutput(StatusText.Text);
         }
@@ -1650,6 +1656,27 @@ namespace KengaCAD
                     LayerComboBox.SelectedItem = _document.Layers.Current;
                 if (LayerComboBox.SelectedItem == null && LayerComboBox.Items.Count > 0)
                     LayerComboBox.SelectedIndex = 0;
+
+                // Панель свойств слоя: тот же список слоёв.
+                if (LayerStyleComboBox != null)
+                {
+                    _syncingLayerStyle = true;
+                    try
+                    {
+                        var styleSelected = LayerStyleComboBox.SelectedItem?.ToString();
+                        LayerStyleComboBox.Items.Clear();
+                        foreach (var layer in _document.Layers.All)
+                            LayerStyleComboBox.Items.Add(layer.Name);
+                        if (styleSelected != null && _document.Layers.Exists(styleSelected))
+                            LayerStyleComboBox.SelectedItem = styleSelected;
+                        else
+                            LayerStyleComboBox.SelectedItem = _document.Layers.Current;
+                    }
+                    finally
+                    {
+                        _syncingLayerStyle = false;
+                    }
+                }
             }
             finally
             {
@@ -2505,6 +2532,11 @@ namespace KengaCAD
                 _currentLayer = name;
                 if (_document.Layers.Exists(name)) _document.Layers.SetCurrent(name);
                 CurrentLayerText.Text = name;
+                // Панель свойств слоя показывает стиль выбранного слоя.
+                _syncingLayerStyle = true;
+                try { LayerStyleComboBox.SelectedItem = name; }
+                finally { _syncingLayerStyle = false; }
+                SyncLayerStyleToControls(name);
             };
 
             // Цвета
@@ -2519,9 +2551,11 @@ namespace KengaCAD
             ColorComboBox.SelectedIndex = 0;
             ColorComboBox.SelectionChanged += (s, e) =>
             {
+                if (_syncingLayerStyle) return;
                 var colorName = ColorComboBox.SelectedItem?.ToString() ?? "White";
                 _currentColor = CadColor.Parse(colorName);
                 CurrentColorIndicator.Fill = new SolidColorBrush(CadRenderer.ToWpf(_currentColor));
+                ApplyLayerStyle();
             };
 
             // Тип линии
@@ -2530,6 +2564,96 @@ namespace KengaCAD
             LineTypeComboBox.Items.Add("Dotted");
             LineTypeComboBox.Items.Add("DashDot");
             LineTypeComboBox.SelectedIndex = 0;
+            LineTypeComboBox.SelectionChanged += (s, e) =>
+            {
+                if (_syncingLayerStyle) return;
+                _currentLinetype = LineTypeComboBox.SelectedItem?.ToString() ?? "Continuous";
+                ApplyLayerStyle();
+            };
+
+            // Толщина слоя: Enter применяет стиль.
+            LayerLineweightBox.KeyDown += (s, e) =>
+            {
+                if (e.Key == System.Windows.Input.Key.Enter) ApplyLayerStyle();
+            };
+
+            // Панель свойств слоя: список слоёв для редактирования.
+            LayerStyleComboBox.SelectionChanged += (s, e) =>
+            {
+                if (_syncingLayerStyle) return;
+                var name = LayerStyleComboBox.SelectedItem?.ToString();
+                if (name != null && _document.Layers.Exists(name))
+                    SyncLayerStyleToControls(name);
+            };
+        }
+
+        private bool _syncingLayerStyle;
+
+        /// <summary>Показать стиль слоя в панели свойств.</summary>
+        private void SyncLayerStyleToControls(string layerName)
+        {
+            var layer = _document.Layers.Get(layerName);
+            if (layer == null) return;
+            // Новые сущности на выбранном слое получают его стиль.
+            _currentColor = layer.Color;
+            _currentLinetype = layer.Linetype;
+            CurrentColorIndicator.Fill = new SolidColorBrush(CadRenderer.ToWpf(_currentColor));
+            _syncingLayerStyle = true;
+            try
+            {
+                var colorName = layer.Color.NameOrHex();
+                ColorComboBox.SelectedItem = ColorComboBox.Items
+                    .Cast<string>()
+                    .FirstOrDefault(i => string.Equals(i, colorName, StringComparison.OrdinalIgnoreCase));
+                if (ColorComboBox.SelectedIndex < 0) ColorComboBox.SelectedIndex = 0;
+                LineTypeComboBox.SelectedItem = LineTypeComboBox.Items
+                    .Cast<string>()
+                    .FirstOrDefault(i => string.Equals(i, layer.Linetype, StringComparison.OrdinalIgnoreCase));
+                if (LineTypeComboBox.SelectedIndex < 0) LineTypeComboBox.SelectedIndex = 0;
+                LayerLineweightBox.Text = layer.Lineweight.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+            }
+            finally
+            {
+                _syncingLayerStyle = false;
+            }
+        }
+
+        /// <summary>Применить стиль панели свойств к слою и его сущностям.</summary>
+        private void ApplyLayerStyle()
+        {
+            var layer = _document.Layers.Get(LayerStyleComboBox.SelectedItem?.ToString() ?? _currentLayer);
+            if (layer == null) return;
+            double? lineweight = null;
+            if (double.TryParse(LayerLineweightBox.Text, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var lw) && lw >= 0)
+                lineweight = lw;
+
+            var before = _document.Entities
+                .Where(e => string.Equals(e.Layer, layer.Name, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            if (before.Count == 0)
+            {
+                _document.Layers.SetStyle(layer.Name, _currentColor, _currentLinetype, lineweight);
+                AfterLayerChanged($"Слой «{layer.Name}»: стиль обновлён");
+                return;
+            }
+
+            // Стиль слоя + сущности слоя — одной командой, отмена одним шагом.
+            var batch = new CompositeCommand(_document, $"Стиль слоя «{layer.Name}»");
+            foreach (var entity in before)
+            {
+                var after = entity.Clone();
+                after.Color = _currentColor;
+                after.Linetype = _currentLinetype;
+                after.Lineweight = lineweight ?? 0;
+                batch.Add(new ReplaceEntityCommand(_document, entity, after));
+            }
+            _history.Execute(batch);
+            _document.Layers.SetStyle(layer.Name, _currentColor, _currentLinetype, lineweight);
+            _document.IsDirty = true;
+            DrawingCanvas.InvalidateVisual();
+            StatusText.Text = $"Слой «{layer.Name}»: стиль применён к {before.Count} объект(ам)";
+            AppendOutput(StatusText.Text);
         }
 
         private void InitializeRobotPresets()
@@ -4305,6 +4429,7 @@ namespace KengaCAD
             _document.Layers.SetCurrent("0");
             _currentLayer = "0";
             SyncLayersToCombo();
+            SyncLayerStyleToControls("0");
         }
 
         private void OpenCommand_Executed(object sender, ExecutedRoutedEventArgs e)
