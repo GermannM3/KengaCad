@@ -1,6 +1,47 @@
 # Передача сессии
 
-## Последняя завершённая работа (Sprint 10 — «ещё 10%», часть 2: MTEXT и размеры)
+## Последняя завершённая работа (Sprint 11 — «одна программа вместо двух»: PEDIT/ARRAY и синхронный документ)
+
+Закрыто (проверки: ядро **716/716**, UI **117/117**, 4 smoke exit=0, exe Responding=True):
+
+### Шаг 5 — PEDIT полный + ARRAY круговой/по траектории (коммит `a2a30e7`)
+
+- **`PolylineEntity.Width`** — глобальная ширина полилинии (PEDIT Width), мм.
+  CloneCore копирует; сериализация `.kenga` (CadEntityDto.Width); DXF
+  (StartWidth/EndWidth вершин при экспорте и импорте); рендер
+  (DrawPolyline: stroke = Width, иначе 3/2 при выделении).
+- **`CadGeometry.ArrayPolar(entity, center, count, fillAngleDeg, rotateCopies)`** —
+  круговой массив: полный круг → шаг 360/count, частичный → fill/(count−1);
+  rotateCopies=true → поворот вокруг центра, false → орбита без поворота.
+- **`CadGeometry.PointOnPath(path, distance)`** / **`PathLength(path)`** /
+  **`ArrayAlongPath(entity, path, count)`** — позиция и угол на ломаной,
+  копии по траектории с поворотом по касательной.
+- **Команды**: `POLARARRAY`/`PA`/`ARRAYPOLAR`, `PATHARRAY`/`PATH`
+  (реестр, AcceptsNumbers, один шаг отмены через CompositeCommand).
+- **PEDIT полный**: JOIN (отрезки → полилиния), CLOSE (переключает IsClosed
+  выделенных полилиний), WIDTH (число → ширина). Подключены в UI
+  (роутинг, SetCurrentCommand, статусы, Is2DDraftingCommand).
+- **Тесты**: `KengaCAD.Tests/PolarPathArrayTests.cs` (14),
+  `DxfRoundTripTests.Polyline_WidthSurvives`.
+
+### Шаг 6 — синхронный документ: чертёж ↔ траектория ↔ постпроцессор (коммит `59b298b`)
+
+- **`CadDocument.ProgramWaypoints` / `ProgramOperations`** — программа движений
+  живёт в документе вместе с чертежом и сериализуется в `.kengacad`.
+- **`DocumentSerializer` v3.2.0**: CadDocumentDto.ProgramWaypoints/
+  ProgramOperations; старые файлы (3.1.0) читаются с пустой программой.
+- **UI-синхронизация**: `SyncProgramToDocument()` / `SyncProgramFromDocument()`
+  в MainWindow; вызывается при построении программы из контура, добавлении/
+  правке/очистке точек и операций, импорте JSON/CSV/программы контроллера,
+  обходе, загрузке сцены, открытии документа и перед сохранением.
+  «Новый чертёж» очищает программу.
+- **Тесты**: `KengaCAD.Tests/SynchronizedDocumentTests.cs` (5),
+  `MainWindowContourPipelineTests.BuildProgramSyncsProgramIntoDocument`.
+
+Следующий шаг: solid B-Rep, сборки в UI, панель свойств слоя, плагины/лицензия
+в WPF-окне. См. `NEXT_TASK.md`.
+
+## Предыдущая завершённая работа (Sprint 10 — «ещё 10%», часть 2: MTEXT и размеры)
 
 Закрыто (проверки: ядро 692/692, UI 111/111, 4 smoke exit=0, exe Responding=True):
 

@@ -43,9 +43,14 @@ base64url, срок действия, редакции Community/Professional/En
 offline-активация). Тесты: PluginHostTests (9), LicensingTests (10),
 PythonApiTests (9). Итого 654 теста ядра + 102 UI.
 
-Все этапы MASTER_ROADMAP пройдены. Следующий шаг — обсуждение с владельцем
-«ещё 10%» (Ellipse/Spline/Hatch, блоки, листы, нативный DWG, solid B-Rep,
-UI-диалоги CAM и сборок); см. `docs/development/NEXT_TASK.md`.
+Все этапы MASTER_ROADMAP пройдены. Sprint 11 («одна программа вместо двух»)
+закрыл: нативный DWG (ридер/райтер через авто-поиск ODA), атрибуты блоков
+(ATTDEF/ATTREF), CAM-диалоги в UI, PEDIT полный (JOIN/CLOSE/WIDTH), ARRAY
+круговой и по траектории, синхронный документ (программа движений в
+`.kengacad` 3.2.0). Итого 716 тестов ядра + 117 UI.
+
+Осталось «ещё 10%»: solid B-Rep, сборки в UI, панель свойств слоя, плагины/
+лицензия в WPF-окне; см. `docs/development/NEXT_TASK.md`.
 
 ## Правила
 

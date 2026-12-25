@@ -18,11 +18,10 @@
 ## Текущий фокус
 
 Все 10 этапов MASTER_ROADMAP (2.6.0 → 5.0.0) закрыты.
-Этап 9 (5.0.0) закрыт: плагины (`IPlugin`/`PluginHost` в `KengaCAD.Core/Plugins.cs`),
-SDK (`KengaCadSdk`), Python API (`ScriptSession` + `PythonApiGenerator` +
-консольный раннер `tools/KengaScript` + пример плагина `tools/ExamplePlugin`),
-корпоративная лицензия (`LicenseValidator`/`LicenseGenerator`/`LicenseService`,
-ECDSA P-256, offline-активация).
-Дальше — «ещё 10%» (обсуждение с владельцем): Ellipse/Spline/Hatch, блоки,
-листы, нативный DWG, solid B-Rep, UI-диалоги CAM и сборок.
+Sprint 11 («одна программа вместо двух»): нативный DWG (ридер и райтер через
+авто-поиск ODA), атрибуты блоков (ATTDEF/ATTREF), CAM-диалоги в UI,
+PEDIT полный (JOIN/CLOSE/WIDTH), ARRAY круговой и по траектории,
+синхронный документ (программа движений в `.kengacad` v3.2.0).
+Дальше — Sprint 12: solid B-Rep, сборки в UI, панель свойств слоя,
+плагины/лицензия в WPF-окне.
 См. `docs/development/CURRENT_SPRINT.md` и `docs/development/NEXT_TASK.md`.

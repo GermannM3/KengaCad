@@ -11,21 +11,21 @@
 
 | Подсистема | Статус | Комментарий |
 |---|---|---|
-| 2D-черчение: примитивы | `PARTIAL` | Line, Circle, Rectangle, Polyline, Arc, Text, DimLinear, DimRadius. Нет Ellipse, Spline, Hatch, Block как сущности. |
-| 2D-редактирование | `VERIFIED` | MOVE, COPY, ROTATE, SCALE, MIRROR, TRIM, EXTEND, FILLET, OFFSET, CHAMFER, STRETCH, ARRAY, PEDIT (JOIN) — командами ядра (`Commands.cs`), с тестами. |
+| 2D-черчение: примитивы | `PARTIAL` | Line, Circle, Rectangle, Polyline, Arc, Text, Ellipse, Spline, Hatch, MText, Block (резолв + атрибуты), DimLinear, DimRadius, DimDiameter, DimAngular. Нет solid B-Rep. |
+| 2D-редактирование | `VERIFIED` | MOVE, COPY, ROTATE, SCALE, MIRROR, TRIM, EXTEND, FILLET, OFFSET, CHAMFER, STRETCH, ARRAY (прямоугольный, круговой POLARARRAY, по траектории PATHARRAY), PEDIT (JOIN/CLOSE/WIDTH) — командами ядра (`Commands.cs`), с тестами. |
 | Командная система | `VERIFIED` | `CommandRegistry` (имя/алиасы), `CommandProcessor`, `InteractiveCommand`; `LINE 0,0 100,0` из строки, лента и строка запускают одни команды; `CommandSystemTests` (61), `MainWindowCommandTests` (12). |
 | Объектные привязки (OSNAP) | **`VERIFIED`** | Закрыто в Sprint 01: `OsnapService` (8 видов, допуск, приоритет, пересечения), `CadSnapGeometryTests`, `OsnapServiceTests`. |
-| Слои | `PARTIAL` | `LayerManager`/`CadLayer` (видимость, заморозка, блокировка, цвет/тип линии/толщина), формат 3.1.0; 13+4 теста. Нет панели свойств слоя и стиля по слою. |
+| Слои | `PARTIAL` | `LayerManager`/`CadLayer` (видимость, заморозка, блокировка, цвет/тип линии/толщина), формат 3.2.0; 13+4 теста. Нет панели свойств слоя и стиля по слою. |
 | Undo/Redo | `VERIFIED` | `UndoRedoManager` + команды (`AddEntityCommand`/`RemoveEntityCommand`/`EditEntityCommand`/`ReplaceEntityCommand`/`CompositeCommand`); точечная отмена и повтор, `MainWindowHistoryTests`. |
-| Документная модель | `VERIFIED` | `CadDocument`, `EntityCollection`, `EntityId`, `DocumentSerializer` 3.1.0 (слои), `DocumentMigration`, `ProjectRecovery`; `DocumentModelTests`, `ProjectRecoveryTests`. |
+| Документная модель | `VERIFIED` | `CadDocument` (сущности, блоки, слои, листы, программа движений), `EntityCollection`, `EntityId`, `DocumentSerializer` 3.2.0 (слои + программа), `DocumentMigration`, `ProjectRecovery`; `DocumentModelTests`, `SynchronizedDocumentTests`, `ProjectRecoveryTests`. |
 | Размеры | `PARTIAL` | DimLinear, DimRadius — статические, без ассоциативности и стилей. |
 | Печать/PDF | `PARTIAL` | `PdfExporter.ExportDrawing` — растр 1200×800, не лист и не масштаб. |
 | DXF | `VERIFIED` | `NetDxfIO` (netDxf), round-trip тест `DxfRoundTripTests`; слои (цвет/видимость/заморозка/блокировка/linetype/толщина) round-trip через `ImportDocument`. |
-| DWG | `PARTIAL` | Только через внешний ODA File Converter (может отсутствовать); без него честный отказ (null + сообщение), тесты `ExternalCadConverterTests`. |
+| DWG | `PARTIAL` | Ридер и райтер через авто-поиск внешнего ODA File Converter (DXF→DWG экспорт, DWG→DXF импорт); без него честный отказ (null + сообщение), тесты `ExternalCadConverterTests`. |
 | STEP/IGES | **`PARTIAL`** | Только через внешний FreeCAD → STL → **сетка**. Полигональный B-Rep (`PolygonalBrep`: вершины/рёбра/грани поверх mesh, `IsClosed`/`IsManifold`, `Volume`/`SurfaceArea`, `Merge`); solid B-Rep/OCCT нет — честный отказ. |
 | STL/OBJ/glTF | `VERIFIED` | Свои загрузчики, импорт как `WorkcellObject` (mesh). |
 | 3D-моделирование | `PARTIAL` | Профиль → выдавлено (Extrude), объекты ячейки — примитивы mesh. Полигональный B-Rep (`PolygonalBrep`), сборки (`Assembly`/`AssemblySolver`: Coincident/Distance/Parallel/Perpendicular). Нет solid B-Rep, булевых операций. |
-| 3D-обработка по модели (CAM) | `PARTIAL` | `MeshSlicer` (срезы, контуры, слои), `LayerCamToolpath` (подвод/врезание/обход/отвод), коррекция на радиус (`toolRadiusMm` → `ContourOffset`), внешние/внутренние контуры (even-odd). В UI — кнопка «CAM слои». Нет выбора направления обхода и диалога параметров. |
+| 3D-обработка по модели (CAM) | `PARTIAL` | `MeshSlicer` (срезы, контуры, слои), `LayerCamToolpath` (подвод/врезание/обход/отвод), коррекция на радиус (`toolRadiusMm` → `ContourOffset`), внешние/внутренние контуры (even-odd). В UI — кнопка «CAM слои» и диалог параметров (`CamParamsDialog`: выбор модели, шаг Z, контур, safeZ, радиус). Нет выбора направления обхода. |
 | FK | `VERIFIED` | `RobotKinematics.FkFull`, `KinematicsFkTests`. |
 | IK | `VERIFIED` | `SolveIkPosition`, `SolveIkPositionWithRetries`, `SolveIkFull` (LM, DLS, мульти-старт), `IkRobustnessTests`. |
 | Reach / сингулярности | `VERIFIED` | `CheckReach`, `CheckSingularity`; `ReachAndSingularityTests`. |
