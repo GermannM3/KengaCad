@@ -5170,7 +5170,8 @@ namespace KengaCAD
             var worldMesh = new MeshData { Positions = worldPos, Indices = meshData.Indices };
 
             worldMesh.GetBounds(out _, out _, out float minZ, out _, out _, out float maxZ);
-            var traj = LayerCamToolpath.Build(worldMesh, minZ, maxZ, p.StepZ, p.ContourStep, p.SafeZ, p.ToolRadius);
+            var traj = LayerCamToolpath.Build(worldMesh, minZ, maxZ, p.StepZ, p.ContourStep,
+                p.SafeZ, p.ToolRadius, p.ClimbCut);
 
             if (traj.Count == 0)
             {

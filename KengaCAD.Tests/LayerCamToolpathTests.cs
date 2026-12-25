@@ -177,6 +177,53 @@ public class LayerCamToolpathTests
     }
 
     [Fact]
+    public void ClimbCutReversesTraversalDirection()
+    {
+        // Встречное (conventional) и попутное (climb) обход — разное направление
+        // обхода одного и того же контура: последовательность точек разная.
+        var conv = LayerCamToolpath.Build(Cube(), 5, 5, 1, contourStepMm: 2, safeZMm: 10, climbCut: false);
+        var climb = LayerCamToolpath.Build(Cube(), 5, 5, 1, contourStepMm: 2, safeZMm: 10, climbCut: true);
+
+        Assert.NotEmpty(conv);
+        Assert.NotEmpty(climb);
+        Assert.Equal(conv.Count, climb.Count);
+
+        // Первая точка обхода (после врезания) у разных направлений разная:
+        // обход идёт в противоположные стороны.
+        Assert.False(
+            Math.Abs(conv[2].X - climb[2].X) < 1e-6 && Math.Abs(conv[2].Y - climb[2].Y) < 1e-6,
+            "направление обхода не изменилось");
+    }
+
+    [Fact]
+    public void ClimbCutKeepsToolOffsetOutward()
+    {
+        // Направление обхода не должно менять сторону коррекции:
+        // при радиусе контур смещён наружу и в climb, и в conventional.
+        var conv = LayerCamToolpath.Build(Cube(), 5, 5, 1, contourStepMm: 2, safeZMm: 10,
+            toolRadiusMm: 2, climbCut: false);
+        var climb = LayerCamToolpath.Build(Cube(), 5, 5, 1, contourStepMm: 2, safeZMm: 10,
+            toolRadiusMm: 2, climbCut: true);
+
+        Assert.All(climb, p =>
+        {
+            bool outside = p.X < -1e-6 || p.X > 10 + 1e-6 || p.Y < -1e-6 || p.Y > 10 + 1e-6;
+            Assert.True(outside, $"точка ({p.X:F3},{p.Y:F3}) внутри контура при climb");
+        });
+
+        // Множества точек обхода (z слоя) совпадают, различается только порядок.
+        // Подвод/врезание/отвод (z≠5) исключены; замыкающий дубль кольца
+        // (последняя точка равна первой) удалён — он зависит от направления.
+        var convXY = conv.Where(p => Math.Abs(p.Z - 5) < 1e-6)
+            .Select(p => (Math.Round(p.X, 3), Math.Round(p.Y, 3))).ToList();
+        if (convXY.Count >= 2 && convXY[0] == convXY[^1]) convXY.RemoveAt(convXY.Count - 1);
+        var climbXY = climb.Where(p => Math.Abs(p.Z - 5) < 1e-6)
+            .Select(p => (Math.Round(p.X, 3), Math.Round(p.Y, 3))).ToList();
+        if (climbXY.Count >= 2 && climbXY[0] == climbXY[^1]) climbXY.RemoveAt(climbXY.Count - 1);
+        Assert.Equal(convXY.OrderBy(t => t), climbXY.OrderBy(t => t));
+    }
+
+    [Fact]
     public void ToolRadiusIncreasesContourLength()
     {
         var plain = LayerCamToolpath.Build(Cube(), 5, 5, 1, contourStepMm: 2);

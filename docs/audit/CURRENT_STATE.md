@@ -25,7 +25,7 @@
 | STEP/IGES | **`PARTIAL`** | Только через внешний FreeCAD → STL → **сетка**. Полигональный B-Rep (`PolygonalBrep`: вершины/рёбра/грани поверх mesh, `IsClosed`/`IsManifold`, `Volume`/`SurfaceArea`, `Merge`); solid B-Rep/OCCT нет — честный отказ. |
 | STL/OBJ/glTF | `VERIFIED` | Свои загрузчики, импорт как `WorkcellObject` (mesh). |
 | 3D-моделирование | `PARTIAL` | Профиль → выдавлено (Extrude), объекты ячейки — примитивы mesh. Полигональный B-Rep (`PolygonalBrep`), сборки (`Assembly`/`AssemblySolver`: Coincident/Distance/Parallel/Perpendicular). Нет solid B-Rep, булевых операций. |
-| 3D-обработка по модели (CAM) | `PARTIAL` | `MeshSlicer` (срезы, контуры, слои), `LayerCamToolpath` (подвод/врезание/обход/отвод), коррекция на радиус (`toolRadiusMm` → `ContourOffset`), внешние/внутренние контуры (even-odd). В UI — кнопка «CAM слои» и диалог параметров (`CamParamsDialog`: выбор модели, шаг Z, контур, safeZ, радиус). Нет выбора направления обхода. |
+| 3D-обработка по модели (CAM) | `PARTIAL` | `MeshSlicer` (срезы, контуры, слои), `LayerCamToolpath` (подвод/врезание/обход/отвод), коррекция на радиус (`toolRadiusMm` → `ContourOffset`), направление обхода (`climbCut`), внешние/внутренние контуры (even-odd). В UI — кнопка «CAM слои» и диалог параметров (`CamParamsDialog`: выбор модели, шаг Z, контур, safeZ, радиус, направление обхода). |
 | FK | `VERIFIED` | `RobotKinematics.FkFull`, `KinematicsFkTests`. |
 | IK | `VERIFIED` | `SolveIkPosition`, `SolveIkPositionWithRetries`, `SolveIkFull` (LM, DLS, мульти-старт), `IkRobustnessTests`. |
 | Reach / сингулярности | `VERIFIED` | `CheckReach`, `CheckSingularity`; `ReachAndSingularityTests`. |
@@ -57,13 +57,16 @@
 
 1. Нет solid B-Rep/OCCT (только полигональный B-Rep); STEP/IGES — через
    FreeCAD → сетка.
-2. Сборки и CAM-параметры — в ядре, без диалогов настроек в UI (выбор
-   направления обхода, параметры слоёв, выбор модели).
+2. Сборки — в ядре, без диалога настроек в UI (закрепления, коллизии
+   компонентов). CAM-диалог в UI есть.
 3. `MainWindow` — ~5400 строк UI-адаптера; команды уже в ядре, но часть
    обработчиков (блоки) всё ещё в окне.
-4. Нет панели свойств слоя и стиля (цвет/тип линии/толщина по слою).
-5. PEDIT — только JOIN; ARRAY — только прямоугольный.
-6. Нет Ellipse, Spline, Hatch, Block как сущности 2D-черчения.
+4. ~~Нет панели свойств слоя и стиля~~ — ✅ закрыто (цвет/тип линии/толщина
+   по слою, стиль сущностей, сериализация).
+5. ~~PEDIT — только JOIN; ARRAY — только прямоугольный~~ — ✅ закрыто
+   (PEDIT JOIN/CLOSE/WIDTH; ARRAY прямоугольный + POLARARRAY + PATHARRAY).
+6. ~~Нет Ellipse, Spline, Hatch, Block как сущности 2D-черчения~~ — ✅ закрыто
+   (все сущности есть, DXF round-trip).
 7. Плагины и лицензия — только в ядре/KengaScript; в WPF-окне нет загрузки
    плагинов и диалога активации лицензии.
 

@@ -70,6 +70,7 @@ public partial class CamParamsDialog : Window
         Params.ContourStep = contourStep;
         Params.SafeZ = safeZ;
         Params.ToolRadius = toolRadius;
+        Params.ClimbCut = ClimbCutCheck.IsChecked == true;
         DialogResult = true;
         Close();
     }

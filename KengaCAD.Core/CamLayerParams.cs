@@ -17,4 +17,7 @@ public class CamLayerParams
 
     /// <summary>Радиус фрезы, мм (0 — без смещения контура).</summary>
     public double ToolRadius { get; set; } = 0;
+
+    /// <summary>Направление обхода: true — попутное (climb), false — встречное (conventional).</summary>
+    public bool ClimbCut { get; set; } = false;
 }

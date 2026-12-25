@@ -11,9 +11,9 @@ namespace KengaCAD.Core;
 /// обход контура с шагом → отвод. Инструмент ориентирован вниз (Rx=180°, Ry=Rz=0).
 ///
 /// Честно: черновая траектория по слоям — коррекция на радиус фрезы есть
-/// (`toolRadiusMm` → `ContourOffset`), но нет выбора направления обхода
-/// (попутное/встречное) и нет различения внешних/внутренних контуров
-/// (смещение всегда наружу).
+/// (`toolRadiusMm` → `ContourOffset`), направление обхода (попутное/встречное)
+/// есть (`climbCut`), но нет различения внешних/внутренних контуров
+/// (смещение всегда в пустоту: внешний — наружу, отверстие — внутрь).
 /// </summary>
 public static class LayerCamToolpath
 {
@@ -35,6 +35,10 @@ public static class LayerCamToolpath
     /// <param name="toolRadiusMm">Радиус фрезы, мм. При &gt; 0 контур смещается
     /// наружу на радиус (<see cref="ContourOffset"/>): траектория центра фрезы
     /// идёт снаружи контура, чтобы фреза резала по контуру.</param>
+    /// <param name="climbCut">Направление обхода. true — попутное (climb):
+    /// внешний контур обходится по часовой стрелке, отверстие — против;
+    /// false — встречное (conventional), наоборот. Для фрезы, вращающейся по
+    /// часовой стрелке, попутное — подача совпадает с направлением резания.</param>
     public static List<TrajectoryPoint> Build(
         MeshData mesh,
         double zStart,
@@ -42,7 +46,8 @@ public static class LayerCamToolpath
         double stepZ,
         double contourStepMm = DefaultStepMm,
         double safeZMm = DefaultSafeZMm,
-        double toolRadiusMm = 0)
+        double toolRadiusMm = 0,
+        bool climbCut = false)
     {
         var result = new List<TrajectoryPoint>();
         if (mesh == null || stepZ <= 0) return result;
@@ -62,7 +67,7 @@ public static class LayerCamToolpath
                 if (contour.Points.Count < 2) continue;
                 bool outward = toolRadiusMm <= 1e-12 || IsOuterContour(contours, contour);
                 AppendContour(result, contour, layer.Z, contourStepMm, safeZMm,
-                    toolRadiusMm, outward);
+                    toolRadiusMm, outward, climbCut);
             }
         }
 
@@ -112,12 +117,26 @@ public static class LayerCamToolpath
         double stepMm,
         double safeZMm,
         double toolRadiusMm,
-        bool outward)
+        bool outward,
+        bool climbCut)
     {
         // Ориентация фрезы: сверху вниз (Z инструмента = -Z мира).
         const double rx = 180.0, ry = 0.0, rz = 0.0;
 
         var c = contour.Points;
+
+        // Направление обхода: попутное (climb) — внешний контур по часовой,
+        // отверстие против часовой; встречное — наоборот. Разворот списка
+        // точек меняет направление обхода. Знак площади считается по
+        // исходным точкам до разворота: ContourOffset внутри сам определяет
+        // «наружу» по знаку площади, поэтому радиус не инвертируется.
+        double signedArea = ContourOffset.SignedAreaMm2(
+            c.Select(p => TrajectoryPoint.FromXyz(p.X, p.Y, z)).ToList());
+        bool clockwise = signedArea < 0;
+        bool targetClockwise = outward ? climbCut : !climbCut;
+        bool reversed = clockwise != targetClockwise;
+        if (reversed) c = Enumerable.Reverse(c).ToList();
+
         if (toolRadiusMm > 1e-12)
         {
             // Коррекция на радиус в пустоту: внешний контур — наружу (+R),
