@@ -297,10 +297,28 @@ namespace KengaCAD
             // что и геометрия; 0 — обычная тонкая линия.
             float strokeW = poly.Width > 0 ? (float)poly.Width : (poly.IsSelected ? 3f : 2f);
             using var paint = StrokePaint(poly, strokeW);
-            for (int i = 0; i < poly.Points.Count - 1; i++)
-                canvas.DrawLine(ToSk(poly.Points[i]), ToSk(poly.Points[i + 1]), paint);
-            if (poly.IsClosed)
-                canvas.DrawLine(ToSk(poly.Points[^1]), ToSk(poly.Points[0]), paint);
+            int segCount = poly.IsClosed ? poly.Points.Count : poly.Points.Count - 1;
+            for (int i = 0; i < segCount; i++)
+            {
+                var a = poly.Points[i];
+                var b = poly.Points[(i + 1) % poly.Points.Count];
+                double bulge = poly.BulgeAt(i);
+                if (Math.Abs(bulge) > 1e-12 &&
+                    PolylineArc.TryFromSegment(a, b, bulge, out var arc))
+                {
+                    // Дуговой сегмент: та же система углов, что у ArcEntity.
+                    var rect = new SKRect(
+                        (float)(arc.Center.X - arc.Radius), (float)(arc.Center.Y - arc.Radius),
+                        (float)(arc.Center.X + arc.Radius), (float)(arc.Center.Y + arc.Radius));
+                    using var path = new SKPath();
+                    path.AddArc(rect, (float)arc.StartAngleDeg, (float)arc.SweepAngleDeg);
+                    canvas.DrawPath(path, paint);
+                }
+                else
+                {
+                    canvas.DrawLine(ToSk(a), ToSk(b), paint);
+                }
+            }
         }
 
         private static void DrawArc(ArcEntity arc, SKCanvas canvas)

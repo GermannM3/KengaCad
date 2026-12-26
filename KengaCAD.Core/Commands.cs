@@ -1280,7 +1280,9 @@ public class PathArrayCommand : InteractiveCommand
 /// Редактирование полилинии (PEDIT/PE), полный набор:
 /// — JOIN: собрать отрезки в одну ломаную (Enter при выбранных отрезках);
 /// — CLOSE: замкнуть/разомкнуть полилинию (Enter при выбранной полилинии);
-/// — WIDTH: задать ширину полилинии (число при выбранной полилинии).
+/// — WIDTH: задать ширину полилинии (число при выбранной полилинии);
+/// — вершина: клик по вершине выбранной полилинии, затем число — дуга
+///   сегмента (bulge), Enter — удалить вершину.
 /// Объекты выбираются кликом или берутся из выделения; Enter применяет действие.
 /// </summary>
 public class PeditCommand : InteractiveCommand
@@ -1288,16 +1290,21 @@ public class PeditCommand : InteractiveCommand
     private readonly List<LineEntity> _lines = new();
     private readonly List<PolylineEntity> _polys = new();
     private double _tolerance = 1e-6;
+    private PolylineEntity? _vertexPoly;
+    private int _vertexIndex = -1;
 
     public PeditCommand(CommandContext ctx) : base(ctx, "PEDIT") { }
 
     public override bool AcceptsNumbers => true;
 
-    public override string Prompt => (_lines.Count, _polys.Count) switch
-    {
-        (0, 0) => "PEDIT: отрезки (Enter — объединить) или полилиния (Enter — замкнуть, число — ширина)",
-        _ => $"PEDIT: отрезков {_lines.Count}, полилиний {_polys.Count}; Enter — объединить/замкнуть, число — ширина"
-    };
+    public override string Prompt =>
+        _vertexPoly != null && _vertexIndex >= 0
+            ? $"PEDIT: вершина {_vertexIndex}; число — дуга сегмента (bulge), Enter — удалить вершину"
+            : (_lines.Count, _polys.Count) switch
+            {
+                (0, 0) => "PEDIT: отрезки (Enter — объединить) или полилиния (Enter — замкнуть, число — ширина)",
+                _ => $"PEDIT: отрезков {_lines.Count}, полилиний {_polys.Count}; Enter — объединить/замкнуть, число — ширина"
+            };
 
     /// <summary>Допуск совпадения концов отрезков.</summary>
     public double Tolerance
@@ -1305,6 +1312,9 @@ public class PeditCommand : InteractiveCommand
         get => _tolerance;
         set => _tolerance = value > 0 ? value : 1e-6;
     }
+
+    /// <summary>Допуск клика по вершине полилинии, мм.</summary>
+    public double VertexTolerance { get; set; } = 10.0;
 
     public override bool OnPoint(Point2D point)
     {
@@ -1319,6 +1329,11 @@ public class PeditCommand : InteractiveCommand
         }
         if (hit is PolylineEntity poly)
         {
+            // Клик по вершине уже выбранной полилинии выбирает вершину:
+            // дальше число задаёт дугу сегмента, Enter — удаляет вершину.
+            if ((_polys.Contains(poly) || Context.Selected.Contains(poly)) &&
+                TrySelectVertex(poly, point))
+                return true;
             if (!_polys.Contains(poly)) _polys.Add(poly);
             LastMessage = $"PEDIT: полилиний {_polys.Count}";
             return true;
@@ -1327,9 +1342,44 @@ public class PeditCommand : InteractiveCommand
         return true;
     }
 
-    /// <summary>WIDTH: задать ширину выбранным полилиниям.</summary>
+    /// <summary>Выбрать вершину полилинии, если клик попал рядом с ней.</summary>
+    private bool TrySelectVertex(PolylineEntity poly, Point2D point)
+    {
+        int best = -1;
+        double bestDist = VertexTolerance;
+        for (int i = 0; i < poly.Points.Count; i++)
+        {
+            double d = point.DistanceTo(poly.Points[i]);
+            if (d <= bestDist) { bestDist = d; best = i; }
+        }
+        if (best < 0) return false;
+        _vertexPoly = poly;
+        _vertexIndex = best;
+        LastMessage = $"PEDIT: вершина {best} (всего точек {poly.Points.Count}); число — дуга, Enter — удалить";
+        return true;
+    }
+
+    /// <summary>WIDTH: задать ширину выбранным полилиниям. Выбранная вершина — дуга сегмента.</summary>
     public override bool OnNumber(double value)
     {
+        // Выбрана вершина — число задаёт выпуклость сегмента от неё к следующей
+        // точке (0 — выпрямить, 1 — полуокружность против часовой).
+        if (_vertexPoly != null && _vertexIndex >= 0)
+        {
+            var poly = _vertexPoly;
+            int index = _vertexIndex;
+            var batch = new CompositeCommand(Context.Document, "Дуга полилинии");
+            batch.Add(new EditEntityCommand(Context.Document, poly,
+                e => ((PolylineEntity)e).SetBulge(index, value), "PEDIT: дуга"));
+            Context.Execute(batch);
+            double angleDeg = 4.0 * Math.Atan(value) * 180.0 / Math.PI;
+            LastMessage = Math.Abs(value) < 1e-12
+                ? "PEDIT: сегмент выпрямлен"
+                : $"PEDIT: дуга bulge={value:0.####} (угол {angleDeg:0.#}°)";
+            IsFinished = true;
+            return true;
+        }
+
         var polys = _polys.Count > 0
             ? _polys.ToList()
             : Context.Selected.OfType<PolylineEntity>().ToList();
@@ -1348,6 +1398,29 @@ public class PeditCommand : InteractiveCommand
 
     public override bool OnEnter()
     {
+        // Вершина выбрана — Enter удаляет её: смежные сегменты сливаются в один прямой.
+        if (_vertexPoly != null && _vertexIndex >= 0)
+        {
+            var poly = _vertexPoly;
+            int index = _vertexIndex;
+            _vertexPoly = null;
+            _vertexIndex = -1;
+            int minPoints = poly.IsClosed ? 3 : 2;
+            if (poly.Points.Count - 1 < minPoints)
+            {
+                LastMessage = $"PEDIT: удалить вершину нельзя — останется {poly.Points.Count - 1} точек";
+                IsFinished = true;
+                return false;
+            }
+            var batch = new CompositeCommand(Context.Document, "Удалить вершину");
+            batch.Add(new EditEntityCommand(Context.Document, poly,
+                e => ((PolylineEntity)e).RemoveVertex(index), "PEDIT: удалить вершину"));
+            Context.Execute(batch);
+            LastMessage = $"PEDIT: вершина удалена (осталось точек {poly.Points.Count - 1})";
+            IsFinished = true;
+            return true;
+        }
+
         // Если ничего не выбирали кликом — берём выделенные объекты.
         if (_lines.Count == 0)
             foreach (var entity in Context.Selected)
@@ -1401,6 +1474,8 @@ public class PeditCommand : InteractiveCommand
     {
         _lines.Clear();
         _polys.Clear();
+        _vertexPoly = null;
+        _vertexIndex = -1;
         base.OnCancel();
     }
 }

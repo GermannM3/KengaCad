@@ -265,17 +265,108 @@ public class PolylineEntity : CadEntity
     /// <summary>Глобальная ширина полилинии (PEDIT Width), мм. 0 — тонкая.</summary>
     public double Width { get; set; }
 
+    /// <summary>
+    /// Выпуклость сегментов (DXF bulge = tan(включённого угла/4)). Элемент i —
+    /// сегмент Points[i] → Points[i+1] (у замкнутой полилинии последний сегмент —
+    /// Points[^1] → Points[0]). Ноль — прямой отрезок; 1 — полуокружность против
+    /// часовой, −1 — по часовой. Список всегда той же длины, что и Points.
+    /// </summary>
+    public List<double> Bulges { get; }
+
     public PolylineEntity(IEnumerable<Point2D> points, CadColor? color = null, string layer = "0",
-        bool isClosed = false, double width = 0)
+        bool isClosed = false, double width = 0, IEnumerable<double>? bulges = null)
     {
         Points = new List<Point2D>(points);
         if (color.HasValue) Color = color.Value;
         Layer = layer;
         IsClosed = isClosed;
         Width = width;
+        Bulges = new List<double>(Points.Count);
+        for (int i = 0; i < Points.Count; i++) Bulges.Add(0);
+        if (bulges != null)
+        {
+            int i = 0;
+            foreach (var b in bulges)
+            {
+                if (i >= Bulges.Count) break;
+                Bulges[i++] = b;
+            }
+        }
     }
 
-    public override CadEntity CloneCore() => new PolylineEntity(Points, Color, Layer, IsClosed, Width);
+    public override CadEntity CloneCore() =>
+        new PolylineEntity(Points, Color, Layer, IsClosed, Width, Bulges);
+
+    /// <summary>Есть ли у полилинии хотя бы одна дуга.</summary>
+    public bool HasBulges
+    {
+        get
+        {
+            foreach (var b in Bulges)
+                if (Math.Abs(b) > 1e-12) return true;
+            return false;
+        }
+    }
+
+    /// <summary>Выпуклость сегмента i; вне диапазона — 0 (прямой).</summary>
+    public double BulgeAt(int index) =>
+        index >= 0 && index < Bulges.Count ? Bulges[index] : 0;
+
+    /// <summary>Задать выпуклость сегмента i (PEDIT, число при выбранной вершине).</summary>
+    public void SetBulge(int index, double value)
+    {
+        if (index < 0 || index >= Points.Count) return;
+        Bulges[index] = Math.Abs(value) < 1e-12 ? 0 : value;
+    }
+
+    /// <summary>
+    /// Удалить вершину (PEDIT, Enter при выбранной вершине). Смежные сегменты
+    /// сливаются в один прямой. Нельзя удалить, если останется меньше двух точек
+    /// (у замкнутой — меньше трёх). Возвращает false, если удаление невозможно.
+    /// </summary>
+    public bool RemoveVertex(int index)
+    {
+        if (index < 0 || index >= Points.Count) return false;
+        int minPoints = IsClosed ? 3 : 2;
+        if (Points.Count - 1 < minPoints) return false;
+
+        Points.RemoveAt(index);
+        Bulges.RemoveAt(index);
+        // Смежные сегменты (i−1 и i) сливаются в один прямой.
+        if (index > 0) Bulges[index - 1] = 0;
+        else if (IsClosed && Bulges.Count > 0) Bulges[^1] = 0;
+        // Хвостовой bulge открытой полилинии после последней точки не нужен.
+        if (!IsClosed && Bulges.Count > 0) Bulges[^1] = 0;
+        return true;
+    }
+
+    /// <summary>
+    /// Полилиния, разложенная точками: дуговые сегменты заменены хордами.
+    /// Нужен там, где дуга не различима (смещение, растяжка траектории,
+    /// выдавливание). IsClosed сохраняется.
+    /// </summary>
+    public List<Point2D> Flatten(int maxStepDeg = 15.0)
+    {
+        var result = new List<Point2D>();
+        int segCount = IsClosed ? Points.Count : Points.Count - 1;
+        for (int i = 0; i < segCount; i++)
+        {
+            double bulge = BulgeAt(i);
+            if (Math.Abs(bulge) > 1e-12 &&
+                PolylineArc.TryFromSegment(Points[i], Points[(i + 1) % Points.Count], bulge, out var arc))
+            {
+                int n = arc.SegmentCount(maxStepDeg);
+                for (int k = 0; k < n; k++)
+                    result.Add(arc.PointAt((double)k / n));
+            }
+            else
+            {
+                result.Add(Points[i]);
+            }
+        }
+        if (!IsClosed && Points.Count > 0) result.Add(Points[^1]);
+        return result;
+    }
 
     public override CadBounds GetBounds()
     {
@@ -283,17 +374,33 @@ public class PolylineEntity : CadEntity
         var b = CadBounds.Empty;
         foreach (var p in Points)
             b = b.Union(new CadBounds(p.X, p.Y, p.X, p.Y));
+        // Дуги: габарит по фактической дуге, а не по хорде.
+        int segCount = IsClosed ? Points.Count : Points.Count - 1;
+        for (int i = 0; i < segCount; i++)
+        {
+            double bulge = BulgeAt(i);
+            if (Math.Abs(bulge) <= 1e-12) continue;
+            if (PolylineArc.TryFromSegment(Points[i], Points[(i + 1) % Points.Count], bulge, out var arc))
+                b = b.Union(arc.GetBounds());
+        }
         return b;
     }
 
     public override bool HitTest(Point2D point, double tol)
     {
-        for (int i = 0; i < Points.Count - 1; i++)
-            if (CadGeometry.DistancePointToSegment(point, Points[i], Points[i + 1]) <= tol)
+        int segCount = IsClosed ? Points.Count : Points.Count - 1;
+        for (int i = 0; i < segCount; i++)
+        {
+            var a = Points[i];
+            var b = Points[(i + 1) % Points.Count];
+            double bulge = BulgeAt(i);
+            if (Math.Abs(bulge) > 1e-12 && PolylineArc.TryFromSegment(a, b, bulge, out var arc))
+            {
+                if (arc.DistanceTo(point) <= tol) return true;
+            }
+            else if (CadGeometry.DistancePointToSegment(point, a, b) <= tol)
                 return true;
-        if (IsClosed && Points.Count > 2 &&
-            CadGeometry.DistancePointToSegment(point, Points[^1], Points[0]) <= tol)
-            return true;
+        }
         return false;
     }
 }

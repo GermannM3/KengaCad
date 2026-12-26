@@ -97,8 +97,10 @@
     `net9.0-android` (MAUI 9): без пина SDK джоб падал на `NETSDK1202`
     (workload out of support) и `NU1015` (нет `MauiVersion`). В `ci.yml`
     добавлен шаг «Pin .NET SDK for MAUI» (global.json 9.0.100, rollForward
-    latestFeature). Проверено: прогон CI от 22.12.2026 — все 7 джобов
-    success.     Проект на MAUI 10/11 не переводился — это отдельная задача.
+    latestFeature). 17. **Проект на MAUI 10/11 не переводился** — это отдельная задача.
+    Android-сборка в CI заморожена (build-android continue-on-error, релизы
+    публикуются без APK). Локально net9.0-android ещё собирается (SDK 8/9);
+    на раннере SDK 11 workload «out of support» — NU1015/NETSDK1202.
 18. **3D-обработка по модели** — `MeshSlicer` режет треугольный mesh
     плоскостью Z=const (отрезки, контуры, слои), `LayerCamToolpath` строит
     черновую траекторию фрезы по слоям (подвод на `z+safeZ`, врезание, обход

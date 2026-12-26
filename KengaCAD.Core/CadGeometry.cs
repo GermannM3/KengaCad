@@ -97,6 +97,9 @@ public static class CadGeometry
             case PolylineEntity pl:
                 for (int i = 0; i < pl.Points.Count; i++)
                     pl.Points[i] = MirrorPt(pl.Points[i]);
+                // Зеркало меняет направление обхода: дуга переворачивается.
+                for (int i = 0; i < pl.Bulges.Count; i++)
+                    pl.Bulges[i] = -pl.Bulges[i];
                 break;
             case ArcEntity arc:
                 arc.Center = MirrorPt(arc.Center);
@@ -858,7 +861,9 @@ public static class CadGeometry
     /// </summary>
     private static PolylineEntity? OffsetPolyline(PolylineEntity pl, double distance, Point2D side)
     {
-        var pts = pl.Points;
+        // Дуги раскладываем точками: смещение работает с хордами, иначе дуга
+        // потерялась бы (точное смещение дуги — отдельная тяжёлая задача).
+        var pts = pl.HasBulges ? pl.Flatten() : pl.Points;
         int n = pts.Count;
         if (n < 2) return null;
 

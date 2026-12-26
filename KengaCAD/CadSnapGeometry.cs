@@ -51,12 +51,27 @@ namespace KengaCAD
                     break;
 
                 case PolylineEntity poly:
-                    for (int i = 0; i + 1 < poly.Points.Count; i++)
-                        result._segments.Add(new Segment2D(poly.Points[i], poly.Points[i + 1]));
-                    if (poly.IsClosed && poly.Points.Count > 2)
-                        result._segments.Add(new Segment2D(poly.Points[poly.Points.Count - 1],
-                                                           poly.Points[0]));
+                {
+                    int segCount = poly.IsClosed ? poly.Points.Count : poly.Points.Count - 1;
+                    for (int i = 0; i < segCount; i++)
+                    {
+                        var a = poly.Points[i];
+                        var b = poly.Points[(i + 1) % poly.Points.Count];
+                        double bulge = poly.BulgeAt(i);
+                        if (Math.Abs(bulge) > 1e-12 &&
+                            PolylineArc.TryFromSegment(a, b, bulge, out var arc))
+                        {
+                            // Дуговой сегмент — привязка видит его как дугу.
+                            result._arcs.Add(new Arc2D(arc.Center, arc.Radius,
+                                arc.StartAngleDeg, arc.SweepAngleDeg));
+                        }
+                        else
+                        {
+                            result._segments.Add(new Segment2D(a, b));
+                        }
+                    }
                     break;
+                }
 
                 case ArcEntity arc:
                     // дуга задаётся центром, радиусом, начальным углом и развёрткой (CCW)
